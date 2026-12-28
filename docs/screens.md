@@ -1,6 +1,6 @@
 # Screens
 
-Designs for every page of the first release. They show layout and wording. People, companies and figures are made up. Nothing here is built yet.
+Designs for the pages of the first release. They show layout and wording. People, companies and figures are made up. Nothing here is built yet.
 
 ## Rules for every page
 
@@ -246,6 +246,12 @@ A preview of the direction only. A native speaker must check the words before Ar
 ### Overview on a phone
 
 ![Overview on a phone](../diagrams/screens/overview-phone.png)
+
+## Still to design
+
+- **Platform owner:** first setup of a region, and the list of organizations
+- **Small forms:** invite a person, new project, add a model, add a route, and model abilities
+- **Phone:** all pages except Overview
 
 ## Later releases
 

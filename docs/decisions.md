@@ -44,4 +44,4 @@ What has been decided, and what is still open. All decisions below are from Dece
 
 ## Design documents
 
-All planned design documents are written, and every page of the first release is drawn, see [Screens](screens.md). Pages of later releases are drawn when the first release is in use.
+All planned design documents are written, and the main pages of the first release are drawn. A few are left, see [Screens](screens.md#still-to-design). Pages of later releases are drawn when the first release is in use.
