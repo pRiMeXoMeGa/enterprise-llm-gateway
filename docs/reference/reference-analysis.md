@@ -1,7 +1,5 @@
 # Reference system analysis
 
-> Private. This describes problems and usage figures from an existing system. Do not publish it.
-
 ## Summary
 
 We are building one secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability. This spec combines 112 reference screenshots with the research report on enterprise gateways.
