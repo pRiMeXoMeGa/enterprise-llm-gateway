@@ -1,13 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -150 1200 1364" width="1200" height="1364" role="img" aria-labelledby="t" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
-<title id="t">Two backend services now, four when we grow</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -150 1632 1450" width="1632" height="1450" role="img" aria-labelledby="t" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">One full copy per region, two services in each</title>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6e7781"/></marker></defs>
-<rect x="-32" y="-150" width="1200" height="1364" fill="#ffffff"/>
+<rect x="-32" y="-150" width="1632" height="1450" fill="#ffffff"/>
 <rect x="0" y="40" width="1136" height="152" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
 <text x="0" y="30" font-size="16" font-weight="600" text-anchor="start" fill="#57606a">Management</text>
 <rect x="0" y="268" width="760" height="264" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
 <text x="0" y="258" font-size="16" font-weight="600" text-anchor="start" fill="#57606a">Live path</text>
 <rect x="0" y="608" width="1136" height="152" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
 <text x="0" y="598" font-size="16" font-weight="600" text-anchor="start" fill="#57606a">Background work, inside Control</text>
+<rect x="1200" y="40" width="368" height="720" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="1200" y="30" font-size="16" font-weight="600" text-anchor="start" fill="#57606a">The same copy in every region</text>
 <path d="M260 116L184 116" fill="none" stroke="#6e7781" stroke-width="1.6"  marker-end="url(#a)"/>
 <path d="M952 116L460 116" fill="none" stroke="#6e7781" stroke-width="1.6"  marker-end="url(#a)"/>
 <rect x="670.355" y="105" width="71.2894" height="22" fill="#ffffff"/>
@@ -27,10 +29,10 @@
 <path d="M1032 168L1032 632" fill="none" stroke="#6e7781" stroke-width="1.6"  marker-end="url(#a)"/>
 <rect x="988.341" y="389" width="87.3188" height="22" fill="#ffffff"/>
 <text x="1032" y="405" font-size="14" font-weight="400" text-anchor="middle" fill="#57606a">dashboards</text>
-<text x="0" y="-96" font-size="44" font-weight="600" text-anchor="start" fill="#1f2328">Two backend services now, four when we grow</text>
-<text x="0" y="-46" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">One developer and Claude are building this for about 5,000 requests a day, so it starts with two services. The Gateway answers every AI request by itself,</text>
-<text x="0" y="-24.4" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">so a slow report or an admin release cannot stop live traffic. Worker and Reporting live inside Control and can become services later. All data, including</text>
-<text x="0" y="-2.8" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">prompts sent to AI providers, stays in one country.</text>
+<text x="0" y="-96" font-size="44" font-weight="600" text-anchor="start" fill="#1f2328">One full copy per region, two services in each</text>
+<text x="0" y="-46" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">The UAE copy is built first. EU, India and US copies use the same code, and each keeps its own data, backups and models inside its region. The Gateway</text>
+<text x="0" y="-24.4" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">answers every AI request by itself, so a slow report or an admin release cannot stop live traffic. Worker and Reporting live inside Control and can become</text>
+<text x="0" y="-2.8" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">services later. Planned load: about 5,000 requests a day.</text>
 <path d="M24 73A80.0 9 0 0 1 184 73V159A80.0 9 0 0 1 24 159Z" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/><path d="M24 73A80.0 9 0 0 0 184 73" fill="none" stroke="#6e7781" stroke-width="1.25"/>
 <text x="104" y="115" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">Main database</text>
 <text x="104" y="136" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Users, keys, prices</text>
@@ -51,8 +53,8 @@
 <text x="360" y="437" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">model. Two copies run</text>
 <rect x="556" y="292" width="180" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
 <text x="646" y="328.5" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">AI providers</text>
-<text x="646" y="349.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Only regions in the</text>
-<text x="646" y="370.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">chosen country</text>
+<text x="646" y="349.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Only models that run</text>
+<text x="646" y="370.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">in this region</text>
 <path d="M556 413A90.0 9 0 0 1 736 413V499A90.0 9 0 0 1 556 499Z" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/><path d="M556 413A90.0 9 0 0 0 736 413" fill="none" stroke="#6e7781" stroke-width="1.25"/>
 <text x="646" y="455" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">Shared counters</text>
 <text x="646" y="476" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Limits and budgets</text>
@@ -116,13 +118,36 @@
 <text x="452" y="1111" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">More delay, harder debugging</text>
 <text x="452" y="1132" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">and more work to run</text>
 <path d="M0 1147H710" stroke="#d0d7de"/>
-<text x="780" y="840" font-size="28" font-weight="600" text-anchor="start" fill="#1f2328">Open questions</text>
+<text x="780" y="840" font-size="28" font-weight="600" text-anchor="start" fill="#1f2328">Questions and answers</text>
 <text x="780" y="884" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">How many developers will build this?</text>
 <text x="780" y="916" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">One developer, working with Claude</text>
 <text x="780" y="970" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">How many requests a day in the first year?</text>
 <text x="780" y="1002" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">About 5,000</text>
-<text x="780" y="1056" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">Must data stay in one country?</text>
-<text x="780" y="1088" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">Yes</text>
-<text x="780" y="1142" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">Which country?</text>
-<text x="780" y="1174" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">To be decided</text>
+<text x="780" y="1056" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">Must data stay in one place?</text>
+<text x="780" y="1088" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">Yes, inside each region</text>
+<text x="780" y="1142" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">Which regions?</text>
+<text x="780" y="1174" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">UAE first, then EU, India and US</text>
+<rect x="1224" y="64" width="320" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
+<text x="1384" y="100.5" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">UAE, built first</text>
+<text x="1384" y="121.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI (needs approval), Amazon</text>
+<text x="1384" y="142.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Nova, or our own hosted models</text>
+<rect x="1224" y="192" width="320" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
+<text x="1384" y="239" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">EU</text>
+<text x="1384" y="260" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI and Claude</text>
+<rect x="1224" y="320" width="320" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
+<text x="1384" y="367" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">India</text>
+<text x="1384" y="388" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI (one model) and Claude</text>
+<rect x="1224" y="448" width="320" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
+<text x="1384" y="495" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">US</text>
+<text x="1384" y="516" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI and Claude</text>
+<text x="1224" y="582" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">Regions never talk to each other: no</text>
+<text x="1224" y="603.6" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">shared database and no fallback to another</text>
+<text x="1224" y="625.2" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">region.</text>
+<rect x="1224" y="640" width="320" height="96" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
+<text x="1384" y="683" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">Shared by all regions</text>
+<text x="1384" y="704" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Code, releases and public prices</text>
+<text x="1200" y="790" font-size="14" font-weight="400" text-anchor="start" fill="#57606a">Examples of models that run in each region, checked</text>
+<text x="1200" y="808.9" font-size="14" font-weight="400" text-anchor="start" fill="#57606a">December 28, 2026.</text>
+<text x="780" y="1228" font-size="16" font-weight="400" text-anchor="start" fill="#1f2328">Will OpenAI approve access to its UAE region?</text>
+<text x="780" y="1260" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">Not answered yet</text>
 </svg>

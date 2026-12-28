@@ -1,6 +1,6 @@
 # Extended features
 
-These are features 33 to 46 in the feature list. All numeric limits are starting proposals.
+These are features 33 to 47 in the feature list. All numeric limits are starting proposals.
 
 ## 33. Load balancing (release 1)
 
@@ -156,3 +156,16 @@ People ask questions such as “Why did cost rise yesterday?” and get an answe
 - **Rule:** answers use only data the person is allowed to see, and never show prompts or replies
 - **Depends on:** 4, 14, 24
 - **Done when:** answers match the dashboards on a fixed set of test questions
+
+## 47. Regional deployment (release 1)
+
+Each region runs a complete, separate copy of the product. The UAE is first, followed by the EU, India and the US. See [Regions](architecture/regions.md).
+
+- **Inside each copy:** both services, the admin website, databases, secrets, logs, backups and AI models
+- **Shared by all copies:** source code, releases and public price lists, never customer data
+- **Customer choice:** an organization picks one region at sign-up and uses that region's web address
+- **Model rule:** only models that process requests inside the region can be switched on
+- **Rule:** no shared database, no sign-in shared between regions and no fallback to another region
+- **Supporting tools:** email, alerts and error tracking must follow the same region rule or carry no customer data
+- **Depends on:** 3, 6, 7, 10
+- **Done when:** a new region is created from settings alone, and tests show that no request, record or backup leaves it

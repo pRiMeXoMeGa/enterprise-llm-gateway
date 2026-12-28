@@ -1,0 +1,66 @@
+# Regions
+
+Each region runs a complete, separate copy of the product. The UAE copy is built first, followed by the EU, India and the US. More regions can be added in the same way.
+
+## What stays inside a region
+
+| Inside each region | Shared by all regions |
+| --- | --- |
+| Gateway and Control services | Source code |
+| Admin website and its web address | Tested releases |
+| Main database, fast store and event queue | Public model prices and capabilities |
+| Users, sign-in records, keys and secrets | Public documentation |
+| Prompts, replies, logs, reports and audit records | |
+| Backups and the standby copy | |
+| AI models | |
+
+## Rules
+
+- An organization belongs to one region, chosen at sign-up. A company working in two regions has a separate organization in each.
+- There is no shared database, no shared sign-in and no fallback between regions.
+- Only a model that **processes** requests inside the region can be switched on. Storing data in the region is not enough.
+- The Gateway refuses to start if a provider address or data store does not match its region.
+- Network rules block calls to any address outside the approved list.
+- Email, alerts and error tracking follow the same rule, or carry no customer data.
+- Staff who support several regions sign in to each one separately.
+
+## Adding a region
+
+One settings file describes each region. The code is identical everywhere.
+
+| Setting | Example for the UAE |
+| --- | --- |
+| Region name | `uae` |
+| Web address | `uae.<product domain>` |
+| Cloud location | Chosen in the tech stack step |
+| Approved providers and addresses | Listed one by one |
+| Approved models | Listed one by one, with the date they were checked |
+| Data retention | Set by local rules |
+| Default currency and time zone | AED, Asia/Dubai |
+
+## Models that run inside each region
+
+Checked on December 28, 2026. These are examples, not full lists, and providers change them often. Check again before each release.
+
+| Region | Confirmed | Not suitable |
+| --- | --- | --- |
+| UAE | OpenAI through its UAE address, for selected models, after contacting its sales team. Amazon Nova Pro and Nova Lite on Bedrock. Open models hosted on our own UAE servers. | Claude Sonnet 5 on Bedrock, which is offered from the UAE only through worldwide routing |
+| EU | OpenAI through its EU address, which covers the EEA and Switzerland. Claude Sonnet 5 on Bedrock in Ireland and Stockholm. | The Bedrock `eu.` profile for strict EU-only data, because it can include Zurich and London |
+| India | OpenAI `gpt-6-luna`. Claude Sonnet 5 on Bedrock through the `in.` profile, which uses only Mumbai and Hyderabad. | Other OpenAI models at the India address until confirmed |
+| US | OpenAI through its US address. Claude Sonnet 5 on Bedrock in N. Virginia, or through the `us.` profile. | Any profile that starts with `global.` |
+
+### Still to confirm
+
+- **Azure in UAE North:** sources disagree. Several say chat models process in the UAE only with reserved capacity, and that pay-as-you-go covers only embeddings and speech to text. Get written confirmation from Microsoft before using it.
+- **OpenAI in the UAE:** which exact models process there, and whether access is approved. Batch jobs and audio are storage-only there.
+- **OpenAI account data:** its residency terms do not cover system data such as account, usage, billing and support records.
+- **Local law:** a legal adviser should confirm the rules for each region. This document is a technical design, not legal advice.
+
+### Sources
+
+- [OpenAI data residency guide](https://developers.openai.com/api/docs/guides/data-residency)
+- [Amazon Bedrock availability by region](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html)
+- [Claude Sonnet 5 on Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html)
+- [Azure model availability by region](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability)
+- [Azure OpenAI data processing in UAE North, Microsoft Q&A](https://learn.microsoft.com/en-us/answers/questions/6085781/azure-openai-data-processing-in-uae-north)
+- [Azure OpenAI in UAE North, Yatisphere](https://yatisphere.com/insights/azure-openai-uae-north-data-residency)

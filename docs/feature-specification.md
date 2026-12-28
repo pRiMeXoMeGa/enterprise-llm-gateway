@@ -1,6 +1,6 @@
 # Feature specification
 
-What each page and module contains. See the [feature list](feature-list.md) for numbers and releases, and [extended features](extended-features.md) for features 33 to 46.
+What each page and module contains. See the [feature list](feature-list.md) for numbers and releases, and [extended features](extended-features.md) for features 33 to 47.
 
 ## Workspace features
 

@@ -8,12 +8,13 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 | Document | What it covers |
 | --- | --- |
-| [Feature list](docs/feature-list.md) | All 46 features, numbered and grouped by release |
+| [Feature list](docs/feature-list.md) | All 47 features, numbered and grouped by release |
 | [Feature specification](docs/feature-specification.md) | Every page and module in detail |
-| [Extended features](docs/extended-features.md) | Features 33 to 46: contents, rules, dependencies and finish line |
+| [Extended features](docs/extended-features.md) | Features 33 to 47: contents, rules, dependencies and finish line |
 | [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
 | [Backend architecture](docs/architecture/backend-architecture.md) | Services, data stores, how they communicate, and the options considered |
+| [Regions](docs/architecture/regions.md) | What stays inside each region, and which models run there |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
 | [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
 | [Reference analysis](docs/reference/reference-analysis.md) | Problems and gaps found in an existing gateway, with the rule to build instead |
@@ -21,7 +22,7 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 ## Backend architecture
 
-![Backend architecture: two services now, four when we grow](diagrams/backend-architecture.svg)
+![Backend architecture: one full copy per region, two services in each](diagrams/backend-architecture.svg)
 
 ## Request path
 
@@ -33,8 +34,7 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 ## Next steps
 
-1. Choose the country where data must stay
-2. Database design
-3. API design
-4. Tech stack
-5. Deployment
+1. Database design
+2. API design
+3. Tech stack
+4. Deployment

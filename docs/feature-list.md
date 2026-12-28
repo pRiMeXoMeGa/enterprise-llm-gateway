@@ -1,6 +1,6 @@
 # Feature list
 
-The product has 46 features across three releases. The numbers are permanent references, so they do not run in order within each table.
+The product has 47 features across three releases. The numbers are permanent references, so they do not run in order within each table.
 
 ## Release 1: core product
 
@@ -27,6 +27,7 @@ The product has 46 features across three releases. The numbers are permanent ref
 | 33 | Load balancing | Traffic shared across accounts and regions |
 | 34 | Emergency stop | Instant block on a model, key, user, project or provider |
 | 35 | Access requests | Request and approve models, keys, limits and budgets |
+| 47 | Regional deployment | A full, separate copy in each region, UAE first |
 
 ## Release 2: enterprise depth
 
@@ -39,7 +40,7 @@ The product has 46 features across three releases. The numbers are permanent ref
 | 23 | Detailed cost tracking | Cost by run, agent, operation and process |
 | 24 | Remaining dashboards | All other monitoring pages and anomaly alerts |
 | 25 | Chargeback | Monthly statements and invoice matching |
-| 26 | Enterprise operations | Security-tool export, retention, private networking, multiple regions |
+| 26 | Enterprise operations | Security-tool export, retention, private networking |
 | 27 | More SDKs | TypeScript, LangChain, AutoGen, CrewAI |
 | 36 | Prompt library | Versions, approval, rollback |
 | 37 | Batch jobs and priority queues | Delayed work at lower priority |

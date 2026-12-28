@@ -4,7 +4,7 @@ Build identity, request tagging and correct counting first, because access, cost
 
 ## First release
 
-1. Organizations, projects, teams and data isolation (3)
+1. One region-locked copy for the UAE, with organizations, projects, teams and data isolation (47, 3)
 2. Sign-in, sessions and refresh tokens (1, 2)
 3. User management, roles and audit log (4, 5)
 4. Credential vault, model catalog and model retirement (6, 7)
@@ -27,7 +27,7 @@ Build identity, request tagging and correct counting first, because access, cost
 3. Detailed cost tracking, then runaway agent protection (23, 44)
 4. Remaining dashboards and anomaly alerts (24)
 5. Routing rules and aliases, then safe model changes and the retirement assistant (22, 39, 41)
-6. Security-tool export, retention, private networking and multiple regions, then privacy-based routing (26, 43)
+6. Security-tool export, retention and private networking, then privacy-based routing (26, 43)
 7. Prompt library (36)
 8. Settings as code (40)
 9. Response caching (21)

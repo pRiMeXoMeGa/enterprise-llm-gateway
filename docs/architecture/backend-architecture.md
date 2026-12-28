@@ -1,8 +1,8 @@
 # Backend architecture
 
-The backend starts as two services, Gateway and Control. Two parts of Control, Worker and Reporting, can become services of their own when traffic grows.
+Each region runs its own complete copy of the backend, starting with the UAE. See [Regions](regions.md). Every copy has two services, Gateway and Control. Two parts of Control, Worker and Reporting, can become services of their own when traffic grows.
 
-![Backend architecture: two services now, four when we grow](../../diagrams/backend-architecture.svg)
+![Backend architecture: one full copy per region, two services in each](../../diagrams/backend-architecture.svg)
 
 ## Starting facts
 
@@ -10,8 +10,8 @@ The backend starts as two services, Gateway and Control. Two parts of Control, W
 | --- | --- |
 | Who builds it | One developer, working with Claude |
 | Expected load in the first year | About 5,000 requests a day |
-| Data location | One country, including prompts sent to AI providers |
-| Which country | To be decided |
+| Data location | Inside each region, including prompts sent to AI providers |
+| Regions | UAE first, then EU, India and US |
 
 ## Services
 
@@ -53,8 +53,9 @@ Each part keeps to its own module, so moving it out later does not need a rewrit
 - The Gateway never waits for Control, Worker or Reporting during a model call.
 - The Gateway keeps its own copy of the settings, so model calls continue if Control stops.
 - The estimated cost is reserved from the budget before each call, so budgets are not overspent.
-- Only AI provider regions inside the chosen country may be used.
-- Fallback, backups and logs stay in the same country.
+- Only models that process requests inside the same region may be used.
+- Fallback, backups and logs stay in the same region.
+- Regions share no database and never call each other.
 
 ## Options considered
 
