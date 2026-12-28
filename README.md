@@ -15,6 +15,8 @@ One secure front door for every AI model a company uses: a single API, two ways 
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
 | [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
+| [Reference analysis](docs/reference/reference-analysis.md) | Problems and gaps found in an existing gateway, with the rule to build instead |
+| [Research report](docs/reference/research-report.md) | Competitor comparison, sign-in research, suggested architecture and data model, with sources |
 
 ## Request path
 
