@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 770" width="1240" height="770" role="img" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Two APIs: one for applications, one for the admin website</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker></defs>
+<rect width="1240" height="770" fill="#fff"/>
+<text x="32" y="56" font-size="34" font-weight="700" fill="#1f2328" text-anchor="start">Two APIs, each with one job</text>
+<text x="32" y="94" font-size="17" font-weight="400" fill="#1f2328" text-anchor="start">Applications talk to the Gateway. People use the admin website, which talks to Control. Shown for the UAE; every region has its own pair.</text>
+<rect x="32" y="140" width="220" height="232" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="142.0" y="240.0" font-size="18" font-weight="700" fill="#1f2328" text-anchor="middle">Your applications</text>
+<text x="142.0" y="264.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">API key or</text>
+<text x="142.0" y="285.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">signed token</text>
+<rect x="340" y="140" width="500" height="232" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="364" y="178" font-size="20" font-weight="700" fill="#1f2328" text-anchor="start">Gateway API</text>
+<text x="364" y="210" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">api.uae.example.com/v1</text>
+<text x="364" y="237" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start"></text>
+<text x="364" y="264" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">POST /chat/completions</text>
+<text x="364" y="291" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">POST /responses</text>
+<text x="364" y="318" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">POST /embeddings</text>
+<text x="364" y="345" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">GET /models</text>
+<rect x="928" y="140" width="280" height="232" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="1068.0" y="240.0" font-size="18" font-weight="700" fill="#1f2328" text-anchor="middle">AI models</text>
+<text x="1068.0" y="264.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">Only those that run</text>
+<text x="1068.0" y="285.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">inside the region</text>
+<path d="M252 256H338" fill="none" stroke="#6b7280" stroke-width="1.6"  marker-end="url(#a)"/>
+<path d="M840 256H926" fill="none" stroke="#6b7280" stroke-width="1.6"  marker-end="url(#a)"/>
+<rect x="32" y="482" width="220" height="250" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="142.0" y="591.0" font-size="18" font-weight="700" fill="#1f2328" text-anchor="middle">Admin website</text>
+<text x="142.0" y="615.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">Microsoft, or email</text>
+<text x="142.0" y="636.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">and password</text>
+<rect x="340" y="482" width="500" height="250" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="364" y="520" font-size="20" font-weight="700" fill="#1f2328" text-anchor="start">Control API</text>
+<text x="364" y="552" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">uae.example.com/api/v1</text>
+<text x="364" y="579" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start"></text>
+<text x="364" y="606" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">Sign-in, people, roles, projects</text>
+<text x="364" y="633" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">Providers, models, prices, routes, keys</text>
+<text x="364" y="660" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">Budgets, approvals, emergency stops</text>
+<text x="364" y="687" font-size="16" font-weight="400" fill="#1f2328" text-anchor="start">Dashboards, alerts, audit log</text>
+<rect x="928" y="482" width="280" height="250" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="1068.0" y="591.0" font-size="18" font-weight="700" fill="#1f2328" text-anchor="middle">Main database</text>
+<text x="1068.0" y="615.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">Settings, usage</text>
+<text x="1068.0" y="636.0" font-size="15" font-weight="400" fill="#1f2328" text-anchor="middle">and audit log</text>
+<path d="M252 607H338" fill="none" stroke="#6b7280" stroke-width="1.6"  marker-end="url(#a)"/>
+<path d="M840 607H926" fill="none" stroke="#6b7280" stroke-width="1.6"  marker-end="url(#a)"/>
+<path d="M500 482V374" fill="none" stroke="#6b7280" stroke-width="1.6" stroke-dasharray='6 5' marker-end="url(#a)"/>
+<path d="M680 372V480" fill="none" stroke="#6b7280" stroke-width="1.6" stroke-dasharray='6 5' marker-end="url(#a)"/>
+<text x="488" y="432" font-size="15" font-weight="400" fill="#57606a" text-anchor="end">published settings</text>
+<text x="692" y="432" font-size="15" font-weight="400" fill="#57606a" text-anchor="start">usage records, through the queue</text>
+</svg>

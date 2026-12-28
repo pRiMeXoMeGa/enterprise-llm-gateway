@@ -144,6 +144,7 @@ create table tenancy.organizations (
   status         text not null default 'active' check (status in ('active','suspended','closed')),
   display_currency char(3) not null default 'USD',
   time_zone      text not null default 'UTC',
+  usage_retention_months int not null default 24 check (usage_retention_months between 1 and 120),
   created_at     timestamptz not null default now()
 );
 
@@ -246,6 +247,21 @@ create table tenancy.service_accounts (
   foreign key (organization_id, owner_id) references tenancy.organization_members (organization_id, user_id)
 );
 
+-- Lets an application sign in with a short-lived token from its own cloud, with no stored key.
+create table tenancy.workload_identities (
+  organization_id uuid not null,
+  id             uuid not null default gen_random_uuid() primary key,
+  service_account_id uuid not null,
+  issuer         text not null check (issuer like 'https://%'),
+  subject        text not null,
+  audience       text not null,
+  created_by     uuid not null references identity.users,
+  created_at     timestamptz not null default now(),
+  revoked_at     timestamptz,
+  foreign key (organization_id, service_account_id) references tenancy.service_accounts (organization_id, id)
+);
+create unique index on tenancy.workload_identities (issuer, subject, audience) where revoked_at is null;
+
 -- A role held by a person, for the whole organization or for one project.
 create table tenancy.role_assignments (
   organization_id uuid not null references tenancy.organizations,
@@ -260,6 +276,7 @@ create table tenancy.role_assignments (
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
   check (role_code not in ('platform_owner','service_account')),
+  constraint prompt_reading_ends check (role_code <> 'prompt_reader' or expires_at is not null),
   check (role_code not in ('project_admin','developer') or project_id is not null)
 );
 
@@ -704,6 +721,7 @@ create table usage.requests (
   api_key_id     uuid,
   kind           text not null check (kind in ('chat','embedding','speech_to_text','text_to_speech','rerank','image','live_voice')),
   source         text not null check (source in ('api','playground','documentation','test_call')),
+  api_format     text not null check (api_format in ('chat_completions','responses','embeddings','other')),
   gateway_environment text not null,
   caller_environment text,
 
@@ -716,6 +734,7 @@ create table usage.requests (
   gateway_status int not null,
   error_type     text check (error_type in ('model_retired','rate_limited','timeout','sign_in_failed','invalid_request',
                    'limit_reached','budget_reached','guardrail_block','emergency_stop','provider_outage','provider_error','gateway_error')),
+  error_code     text,                             -- the exact code the caller received
   finish_reason  text,
 
   started_at     timestamptz not null,
@@ -1082,6 +1101,10 @@ grant insert, update, delete on usage.playground_conversations, usage.playground
 grant insert on ops.audit_events to app_control;
 revoke select on usage.request_contents from app_control;
 revoke insert, update, delete on tenancy.organizations, tenancy.roles, tenancy.role_permissions from app_control;
+grant update (name, display_currency, time_zone, usage_retention_months) on tenancy.organizations to app_control;
+-- Contract prices only: row-level security refuses a price without the current organization.
+grant insert, update on catalog.price_versions to app_control;
+grant insert on catalog.price_lines to app_control;
 
 -- Used only after the prompt-reading permission is checked. Every view is written to the audit log.
 grant select on usage.requests, usage.request_contents to app_prompt_reader;
@@ -1109,6 +1132,7 @@ grant select on tenancy.organizations, tenancy.projects, tenancy.teams, tenancy.
 grant select on all tables in schema tenancy, catalog, gateway, ops to app_platform;
 grant insert, update on tenancy.organizations, catalog.providers, catalog.models, catalog.model_capabilities,
   catalog.price_versions, catalog.price_lines, catalog.exchange_rates, ops.approved_locations, ops.region to app_platform;
+grant delete on ops.approved_locations to app_platform;  -- refused while a deployment uses it
 grant insert on ops.audit_events to app_platform;
 
 -- ---------------------------------------------------------------------------
@@ -1147,6 +1171,9 @@ create policy public_prices on catalog.price_versions for select
 alter table catalog.price_lines enable row level security;
 create policy visible_with_version on catalog.price_lines for select to app_control, app_worker, app_reporting
   using (exists (select from catalog.price_versions v where v.id = price_version_id));
+create policy own_contract_lines on catalog.price_lines for insert to app_control
+  with check (exists (select from catalog.price_versions v where v.id = price_version_id
+                      and v.organization_id = (select ops.current_organization())));
 create policy whole_region on catalog.price_lines to app_platform using (true) with check (true);
 
 -- A person is visible to an organization only as a member of it.
@@ -1184,4 +1211,21 @@ insert into tenancy.roles (code, name, traffic_scope, assignable_to) values
   ('developer',          'Developer',          'own',               'user'),
   ('analyst',            'Analyst',            'organization',      'user'),
   ('auditor',            'Auditor',            'organization',      'user'),
-  ('service_account',    'Service account',    'none',              'service_account');
+  ('service_account',    'Service account',    'none',              'service_account'),
+  -- An extra role, held beside another one and given for a limited time.
+  ('prompt_reader',      'Prompt reader',      'none',              'user');
+
+-- What each role may do. The API checks these names. Project admins and developers are limited to their own projects.
+insert into tenancy.role_permissions (role_code, permission)
+  select role_code, unnest(string_to_array(permissions, ' ')) from (values
+    ('platform_owner', 'organization.read organization.manage sign_in.manage members.read members.manage projects.read projects.manage service_accounts.manage access_reviews.manage audit.read providers.read providers.manage credentials.manage models.read models.manage prices.read prices.manage routes.read routes.manage keys.read keys.manage keys.manage_own limits.read limits.manage budgets.read budgets.manage stops.read stops.manage access_requests.read access_requests.create access_requests.decide usage.read cost.read alerts.read alerts.manage settings.read settings.restore playground.use models.call region.manage'),
+    ('organization_admin', 'organization.read organization.manage sign_in.manage members.read members.manage projects.read projects.manage service_accounts.manage access_reviews.manage audit.read providers.read providers.manage credentials.manage models.read models.manage prices.read routes.read routes.manage keys.read keys.manage keys.manage_own limits.read limits.manage budgets.read budgets.manage stops.read stops.manage access_requests.read access_requests.create access_requests.decide usage.read cost.read alerts.read alerts.manage settings.read settings.restore playground.use models.call'),
+    ('security_admin', 'organization.read members.read projects.read access_reviews.manage audit.read providers.read models.read routes.read keys.read stops.read stops.manage usage.read alerts.read alerts.manage settings.read'),
+    ('finance_admin', 'organization.read projects.read models.read prices.read prices.manage budgets.read budgets.manage cost.read'),
+    ('project_admin', 'organization.read members.read projects.read projects.manage service_accounts.manage models.read prices.read routes.read routes.manage keys.read keys.manage keys.manage_own limits.read limits.manage budgets.read stops.read stops.manage access_requests.read access_requests.create access_requests.decide usage.read cost.read alerts.read playground.use models.call'),
+    ('developer', 'organization.read projects.read models.read prices.read routes.read keys.manage_own limits.read budgets.read stops.read access_requests.read access_requests.create usage.read cost.read playground.use models.call'),
+    ('analyst', 'organization.read projects.read models.read prices.read usage.read cost.read alerts.read'),
+    ('auditor', 'organization.read members.read projects.read audit.read providers.read models.read prices.read routes.read keys.read limits.read budgets.read stops.read access_requests.read usage.read cost.read alerts.read settings.read'),
+    ('service_account', 'models.call'),
+    ('prompt_reader', 'prompts.read')
+  ) as starting_roles (role_code, permissions);

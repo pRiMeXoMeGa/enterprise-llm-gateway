@@ -18,12 +18,12 @@ Each region has one PostgreSQL database holding people, customers, settings, usa
 
 ## Tables
 
-There are 65 tables in six groups.
+There are 66 tables in six groups.
 
 | Group | Tables | What it holds |
 | --- | --- | --- |
 | `identity` | 9 | People, Microsoft identities, passwords, second factors, sessions, refresh tokens, platform owners |
-| `tenancy` | 18 | Organizations, projects, teams, roles, service accounts, invitations, access requests, access reviews |
+| `tenancy` | 19 | Organizations, projects, teams, roles, service accounts and their cloud sign-in, invitations, access requests, access reviews |
 | `catalog` | 6 | Providers, models, abilities, prices with dates, exchange rates |
 | `gateway` | 13 | Provider accounts, credentials, deployments, routes, API keys, limits, budgets, emergency stops |
 | `usage` | 8 | Tags, requests, attempts, cost lines, warnings, prompts and replies, playground chats |
@@ -83,12 +83,12 @@ Passwords use Argon2id. API keys and tokens are stored only as fingerprints. Pro
 
 ## How long data is kept
 
-These are starting proposals. A legal adviser should confirm them for each region.
+A legal adviser should confirm these periods for each region.
 
 | Data | Kept for |
 | --- | --- |
 | Prompts and replies | Off by default; 30 days when switched on, set per project |
-| Request and cost records | 24 months |
+| Request and cost records | 24 months for now, and can be changed for each organization |
 | Health checks | 30 days |
 | Audit log | Never deleted in release 1 |
 
@@ -98,17 +98,17 @@ When a person is erased, their name, email and sign-in details are removed. Usag
 
 Tested on PostgreSQL 16 on December 28, 2026.
 
-**Rules:** all 32 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
+**Rules:** all 38 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
 
 **Speed:** one year of made-up traffic, 1.8 million requests at 5,000 a day, used 2.6 GB. These times are from a small two-processor test computer, with one person using it.
 
 | Question | Time |
 | --- | --- |
-| Overview, last 24 hours | 0.03 s |
+| Overview, last 24 hours | 0.05 s |
 | Overview, last 30 days | 0.15 s |
-| Overview, last 90 days | 0.35 s |
-| Daily cost by project, 90 days | 0.36 s |
-| Cost by type, 30 days | 1.0 s |
+| Overview, last 90 days | 0.4 s |
+| Daily cost by project, 90 days | 0.4 s |
+| Cost by type, 30 days | 1.1 s |
 | Find one run | under 0.01 s |
 
 Add summary tables when a common dashboard takes more than two seconds. Build them in 15-minute steps, because India's time zone is offset by a half hour and hourly totals cannot be regrouped into Indian days.
@@ -147,5 +147,4 @@ New features add tables and should not need changes to the main ones.
 
 ## Still to decide
 
-- How long to keep request and cost records. The proposal is 24 months.
 - How long to keep the audit log after release 1.

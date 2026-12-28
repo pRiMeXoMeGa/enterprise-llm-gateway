@@ -1,0 +1,511 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Usage record",
+  "description": "One finished request, sent by the Gateway through the queue. The Worker saves it in one step and ignores repeats of the same id. Tags are names here; the Worker turns them into registered tags.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record_version",
+    "request",
+    "attempts",
+    "tags"
+  ],
+  "properties": {
+    "record_version": {
+      "const": 1
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization_id",
+        "id",
+        "project_id",
+        "kind",
+        "source",
+        "api_format",
+        "gateway_environment",
+        "requested_name",
+        "outcome",
+        "gateway_status",
+        "started_at",
+        "total_ms",
+        "attempt_count",
+        "run_id"
+      ],
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "project_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "user_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "service_account_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "api_key_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "embedding",
+            "image",
+            "live_voice",
+            "rerank",
+            "speech_to_text",
+            "text_to_speech"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "api",
+            "documentation",
+            "playground",
+            "test_call"
+          ]
+        },
+        "api_format": {
+          "type": "string",
+          "enum": [
+            "chat_completions",
+            "embeddings",
+            "other",
+            "responses"
+          ]
+        },
+        "gateway_environment": {
+          "type": "string"
+        },
+        "caller_environment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_name": {
+          "type": "string"
+        },
+        "route_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "final_model_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "fallback_setting_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "organization",
+            "project",
+            "request",
+            null
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "blocked",
+            "cancelled",
+            "failed",
+            "partial",
+            "success"
+          ]
+        },
+        "gateway_status": {
+          "type": "integer"
+        },
+        "error_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "budget_reached",
+            "emergency_stop",
+            "gateway_error",
+            "guardrail_block",
+            "invalid_request",
+            "limit_reached",
+            "model_retired",
+            "provider_error",
+            "provider_outage",
+            "rate_limited",
+            "sign_in_failed",
+            "timeout",
+            null
+          ]
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finish_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "total_ms": {
+          "type": "integer"
+        },
+        "gateway_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_token_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "is_streaming": {
+          "type": "boolean"
+        },
+        "chunk_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attempt_count": {
+          "type": "integer"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "cached_input_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "reasoning_tokens": {
+          "type": "integer"
+        },
+        "cost_usd": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Decimal text, so nothing is lost to rounding."
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "run_id_was_created": {
+          "type": "boolean"
+        },
+        "work_item": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tags": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "type": "string"
+        },
+        "module": {
+          "type": "string"
+        },
+        "sub_module": {
+          "type": "string"
+        },
+        "process": {
+          "type": "string"
+        },
+        "api_operation": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "work_scope": {
+          "type": "string"
+        },
+        "cost_centre": {
+          "type": "string"
+        }
+      }
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attempt",
+          "cost_lines"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "attempt_number",
+              "stage",
+              "deployment_id",
+              "processing_location",
+              "succeeded",
+              "started_at",
+              "model_ms"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "attempt_number": {
+                "type": "integer"
+              },
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "fallback",
+                  "first",
+                  "retry"
+                ]
+              },
+              "deployment_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "processing_location": {
+                "type": "string"
+              },
+              "succeeded": {
+                "type": "boolean"
+              },
+              "provider_status": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "provider_request_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error_message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error_group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "finish_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "credential_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "first_token_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "model_ms": {
+                "type": "integer"
+              },
+              "price_version_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "cost_usd": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Decimal text, so nothing is lost to rounding."
+              }
+            }
+          },
+          "cost_lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "unit",
+                "quantity"
+              ],
+              "properties": {
+                "unit": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "string",
+                  "description": "Decimal text, so nothing is lost to rounding."
+                },
+                "cost_usd": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Decimal text, so nothing is lost to rounding."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "position",
+          "code"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asked_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "used": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "content": {
+      "description": "Present only when the project saves prompts. Already encrypted.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "capture",
+        "encrypted_body",
+        "vault_key_ref",
+        "expires_at"
+      ],
+      "properties": {
+        "capture": {
+          "enum": [
+            "redacted",
+            "full"
+          ]
+        },
+        "encrypted_body": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "vault_key_ref": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

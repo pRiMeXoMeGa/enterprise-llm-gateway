@@ -2,7 +2,7 @@
 
 One secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements, backend architecture and database design are written. API design comes next.
+**Status:** requirements, backend architecture, database and API design are written. The tech stack comes next.
 
 ## Documents
 
@@ -16,6 +16,8 @@ One secure front door for every AI model a company uses: a single API, two ways 
 | [Backend architecture](docs/architecture/backend-architecture.md) | Services, data stores, how they communicate, and the options considered |
 | [Regions](docs/architecture/regions.md) | What stays inside each region, and which models run there |
 | [Database](docs/architecture/database.md) | Tables, how customers are kept apart, and test results |
+| [API](docs/architecture/api.md) | What applications and the admin website can call, errors, and test results |
+| [API files](api/) | Machine-readable [Gateway API](api/gateway.openapi.yaml) and [Control API](api/control.openapi.yaml) |
 | [Database files](database/schema.sql) | The table definitions, with [rule checks](database/tests/checks.sql) and a [one-year traffic test](database/tests/one-year-of-traffic.sql) |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
 | [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
@@ -30,6 +32,10 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 ![The most important database tables and how they connect](diagrams/database.svg)
 
+## APIs
+
+![Two APIs: one for applications, one for the admin website](diagrams/api.svg)
+
 ## Request path
 
 ![Request path in nine steps](diagrams/request-path.svg)
@@ -40,6 +46,5 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 ## Next steps
 
-1. API design
-2. Tech stack
-3. Deployment
+1. Tech stack
+2. Deployment

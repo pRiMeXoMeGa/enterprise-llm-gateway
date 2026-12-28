@@ -29,10 +29,10 @@ create temp table r as
    1+floor(random()*20)::int p, 1+floor(random()*100)::int u, 1+floor(random()*10)::int m, 1+floor(random()*30)::int o,
    random() luck, (400+random()*4000)::int ms, (100+random()*4000)::int i, (20+random()*900)::int t
   from generate_series(1,1825000) g;
-insert into usage.requests(organization_id,id,project_id,user_id,kind,source,gateway_environment,requested_name,final_model_id,outcome,gateway_status,error_type,
+insert into usage.requests(organization_id,id,project_id,user_id,kind,source,api_format,gateway_environment,requested_name,final_model_id,outcome,gateway_status,error_type,
    started_at,recorded_at,total_ms,gateway_ms,first_token_ms,attempt_count,input_tokens,output_tokens,cost_usd,api_operation_id,run_id)
   select 'aaaaaaaa-0000-0000-0000-000000000000',id,('b0000000-0000-0000-0000-'||lpad(p::text,12,'0'))::uuid,('a0000000-0000-0000-0000-'||lpad(u::text,12,'0'))::uuid,
-   'chat','api','production','chat-default',('d0000000-0000-0000-0000-'||lpad(m::text,12,'0'))::uuid,
+   'chat','api','chat_completions','production','chat-default',('d0000000-0000-0000-0000-'||lpad(m::text,12,'0'))::uuid,
    case when luck<0.02 then 'failed' else 'success' end, case when luck<0.02 then 502 else 200 end, case when luck<0.02 then 'provider_error' end,
    at,at,ms,15,ms/3,case when luck<0.1 then 2 else 1 end,i,t,i*0.000001+t*0.000004,
    case when o<=25 then ('10000000-0000-0000-0000-'||lpad(o::text,12,'0'))::uuid end,'run-'||(g/4) from r;

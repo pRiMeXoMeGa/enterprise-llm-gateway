@@ -1,0 +1,423 @@
+"""Builds control.openapi.yaml and usage-record.schema.json from the database design.
+
+Usage: psql -Atq -d <database with schema.sql> -f api/tools/columns.sql | python3 api/tools/build_control_api.py
+Once the Control service exists, its own code should produce this file instead.
+"""
+import json, pathlib, sys
+import yaml
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+COLUMNS = {}
+for c in json.load(sys.stdin):
+    COLUMNS.setdefault(c["table"], []).append(c)
+
+# Never returned by the API, whatever the table.
+HIDDEN = ("_hash", "vault_ref", "vault_key_ref", "encrypted_data", "encrypted_body", "checksum")
+TYPES = {
+    "uuid": {"type": "string", "format": "uuid"}, "text": {"type": "string"}, "citext": {"type": "string"},
+    "character": {"type": "string"}, "boolean": {"type": "boolean"}, "integer": {"type": "integer"},
+    "bigint": {"type": "integer"}, "date": {"type": "string", "format": "date"}, "inet": {"type": "string"},
+    "numeric": {"type": "string", "description": "Decimal text, so nothing is lost to rounding."},
+    "timestamp with time zone": {"type": "string", "format": "date-time"}, "jsonb": {"type": "object"},
+    "tstzrange": {"type": "object", "properties": {"from": {"type": "string", "format": "date-time"},
+                  "until": {"type": ["string", "null"], "format": "date-time"}}},
+    "_text": {"type": "array", "items": {"type": "string"}}, "_cidr": {"type": "array", "items": {"type": "string"}},
+    "_int4": {"type": "array", "items": {"type": "integer"}},
+}
+
+
+def field(c, null_ok=True):
+    s = dict(TYPES[c["udt"] if c["type"] == "ARRAY" else c["type"]])
+    if c.get("allowed"):
+        s["enum"] = sorted(c["allowed"])
+    if c["nullable"] and null_ok:
+        s["type"] = [s["type"], "null"]
+        if "enum" in s:
+            s["enum"] = s["enum"] + [None]
+    return s
+
+
+def columns(table):
+    return [c for c in COLUMNS[table] if not c["name"].endswith(HIDDEN)]
+
+
+# ---- Resources: API name -> table, and fields a caller may write ---------------------------------
+R = {
+    "User": ("identity.users", "display_name time_zone"),
+    "Session": ("identity.sessions", ""),
+    "SecondFactor": ("identity.second_factors", "kind label"),
+    "Organization": ("tenancy.organizations", "name display_currency time_zone usage_retention_months"),
+    "Domain": ("tenancy.organization_domains", "domain require_microsoft"),
+    "MicrosoftTenant": ("tenancy.microsoft_tenants", "tenant_id create_users_on_first_sign_in"),
+    "MicrosoftRole": ("tenancy.microsoft_role_mappings", "tenant_id entra_role role_code"),
+    "Member": ("tenancy.organization_members", "status"),
+    "RoleAssignment": ("tenancy.role_assignments", "user_id role_code project_id expires_at"),
+    "Invitation": ("tenancy.invitations", "email role_code project_id"),
+    "Project": ("tenancy.projects", "name owner_id cost_centre environment status data_level content_logging content_retention_days on_mismatch"),
+    "Team": ("tenancy.teams", "project_id name"),
+    "ServiceAccount": ("tenancy.service_accounts", "project_id name owner_id status"),
+    "WorkloadIdentity": ("tenancy.workload_identities", "issuer subject audience"),
+    "AccessReview": ("tenancy.access_reviews", "name reviewer_id due_at"),
+    "AccessReviewItem": ("tenancy.access_review_items", "decision"),
+    "AccessRequest": ("tenancy.access_requests", "project_id kind details reason access_expires_at"),
+    "AccessDecision": ("tenancy.access_request_decisions", "decision comment"),
+    "Comment": ("tenancy.access_request_comments", "body"),
+    "Provider": ("catalog.providers", "code name status_page_url"),
+    "Model": ("catalog.models", "provider_id name kind lifecycle vector_space released_on retires_on"),
+    "Price": ("catalog.price_versions", "model_id service_tier valid_during source"),
+    "Subscription": ("gateway.provider_subscriptions", "provider_id name renews_on"),
+    "Account": ("gateway.provider_accounts", "subscription_id name endpoint_host owner_id status requests_per_minute tokens_per_minute"),
+    "Credential": ("gateway.credential_versions", "rotate_by"),
+    "Deployment": ("gateway.deployments", "account_id model_id provider_model_name service_tier processing_location status"),
+    "ProjectModel": ("gateway.project_models", "model_id expires_at"),
+    "Route": ("gateway.routes", "project_id name balance_by max_retries timeout_seconds status"),
+    "RouteTarget": ("gateway.route_targets", "deployment_id step weight"),
+    "ApiKey": ("gateway.api_keys", "project_id service_account_id name allowed_ips expires_at"),
+    "Limit": ("gateway.limits", "project_id user_id api_key_id model_id measure maximum expires_at"),
+    "Budget": ("gateway.budgets", "project_id user_id api_key_id period time_zone amount_usd alert_percents at_limit cheaper_route_id status"),
+    "BudgetPeriod": ("gateway.budget_periods", ""),
+    "EmergencyStop": ("gateway.emergency_stops", "provider_id model_id project_id user_id api_key_id reason is_security running_requests ends_at"),
+    "Tag": ("usage.tag_values", "name parent_id status merged_into"),
+    "Request": ("usage.requests", ""),
+    "Attempt": ("usage.attempts", ""),
+    "CostLine": ("usage.cost_lines", ""),
+    "Warning": ("usage.request_warnings", ""),
+    "Conversation": ("usage.playground_conversations", "project_id title is_pinned settings"),
+    "SettingsRelease": ("ops.settings_releases", ""),
+    "GatewayInstance": ("ops.gateway_instances", ""),
+    "HealthCheck": ("ops.health_checks", ""),
+    "Channel": ("ops.notification_channels", "kind name"),
+    "AlertRule": ("ops.alert_rules", "project_id name measure comparison threshold window_minutes minimum_requests channel_id is_active"),
+    "Alert": ("ops.alerts", ""),
+    "Notification": ("ops.notifications", ""),
+    "AuditEvent": ("ops.audit_events", ""),
+    "JobRun": ("ops.job_runs", ""),
+    "Location": ("ops.approved_locations", "code description source_url"),
+}
+ref = lambda n: {"$ref": f"#/components/schemas/{n}"}
+schemas = {}
+for name, (table, writable) in R.items():
+    cols = columns(table)
+    schemas[name] = {"type": "object", "required": [c["name"] for c in cols if not c["nullable"]],
+                     "properties": {c["name"]: field(c) for c in cols}}
+    if writable:
+        w = writable.split()
+        by = {c["name"]: c for c in cols}
+        schemas[name + "Input"] = {"type": "object", "additionalProperties": False,
+                                   "required": [x for x in w if not by[x]["nullable"] and not by[x]["has_default"]],
+                                   "properties": {x: field(by[x]) for x in w}}
+        schemas[name + "Change"] = {"type": "object", "additionalProperties": False, "minProperties": 1,
+                                    "properties": {x: field(by[x]) for x in w}}
+
+for n, t in (("display_name", {"type": "string"}), ("contact_email", {"type": "string"}), ("last_seen_at", {"type": ["string", "null"], "format": "date-time"}),
+             ("roles", {"type": "array", "items": ref("RoleAssignment")})):
+    schemas["Member"]["properties"][n] = t
+line = {"type": "object", "additionalProperties": False, "required": ["unit", "usd_per_million"],
+        "properties": {c["name"]: field(c) for c in COLUMNS["catalog.price_lines"] if c["name"] != "price_version_id"}}
+schemas["PriceLine"] = line
+schemas["Price"]["properties"]["lines"] = {"type": "array", "items": ref("PriceLine")}
+schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, "items": ref("PriceLine")}
+schemas["PriceInput"]["required"].append("lines")
+schemas["Model"]["properties"]["capabilities"] = {"type": "object", "properties": {
+    c["name"]: field(c) for c in COLUMNS["catalog.model_capabilities"] if c["name"] not in ("id", "model_id")}}
+schemas["Route"]["properties"]["targets"] = {"type": "array", "items": ref("RouteTarget")}
+for k in ("RouteInput", "RouteChange"):
+    schemas[k]["properties"]["targets"] = {"type": "array", "minItems": 1, "items": ref("RouteTargetInput")}
+schemas["RouteInput"]["required"].append("targets")
+schemas["AccessRequest"]["properties"]["decisions"] = {"type": "array", "items": ref("AccessDecision")}
+schemas["AttemptDetail"] = {"allOf": [ref("Attempt"), {"type": "object", "properties": {"cost_lines": {"type": "array", "items": ref("CostLine")}}}]}
+schemas["RequestDetail"] = {"allOf": [ref("Request"), {"type": "object", "properties": {
+    "attempts": {"type": "array", "items": ref("AttemptDetail")}, "warnings": {"type": "array", "items": ref("Warning")},
+    "has_saved_content": {"type": "boolean"}}}]}
+schemas["Error"] = yaml.safe_load((HERE / "gateway.openapi.yaml").read_text())["components"]["schemas"]["Error"]
+schemas["Error"] = json.loads(json.dumps(schemas["Error"]))
+e = schemas["Error"]["properties"]["error"]
+e["properties"].pop("gateway"); e["required"].remove("gateway")
+e["properties"]["type"].pop("enum")
+e["properties"]["request_id"] = {"type": "string", "format": "uuid"}
+e["properties"]["fields"] = {"type": "object", "additionalProperties": {"type": "string"}, "description": "One message for each field that needs fixing."}
+
+
+def obj(**props):
+    """Small inline body. A trailing underscore marks an optional field."""
+    kinds = {"s": {"type": "string"}, "b": {"type": "boolean"}, "u": {"type": "string", "format": "uuid"}, "i": {"type": "integer"},
+             "o": {"type": "object"}, "l": {"type": "array", "items": {"type": "string"}}, "secret": {"type": "string", "writeOnly": True}}
+    return {"type": "object", "additionalProperties": False, "required": [k for k in props if not k.endswith("_")],
+            "properties": {k.rstrip("_"): kinds[v] if isinstance(v, str) else v for k, v in props.items()}}
+
+
+reason = {"type": "string", "minLength": 1, "description": "Saved in the audit log."}
+report = {"type": "object", "required": ["report", "as_of", "time_zone", "has_data", "totals", "series", "tables"], "properties": {
+    "report": {"type": "string"}, "as_of": {"type": "string", "format": "date-time"}, "time_zone": {"type": "string"},
+    "has_data": {"type": "boolean", "description": "False means no traffic, so pages show No data and not 0%."},
+    "totals": {"type": "object"}, "series": {"type": "array", "items": {"type": "object"}}, "tables": {"type": "array", "items": {"type": "object"}}}}
+schemas["Report"] = report
+
+# ---- Operations ----------------------------------------------------------------------------------
+paths, tags = {}, []
+SHARED = "from until time_zone as_of scope project_id user_id provider_id model_id outcome environment tag run_id".split()
+
+
+def op(method, path, oid, summary, permission, body=None, reply=None, paged=False, step_up=False, filters=(), etag=False, status=None, notes=None, csv=False):
+    params = [{"name": p, "in": "path", "required": True, "schema": {"type": "string"}} for p in
+              [s[1:-1] for s in path.split("/") if s.startswith("{")]]
+    params += [{"$ref": f"#/components/parameters/{f}"} if f in SHARED + ["limit", "cursor"] else
+               {"name": f, "in": "query", "schema": {"type": "string"}} for f in list(filters) + (["limit", "cursor"] if paged else [])]
+    if etag:
+        params.append({"$ref": "#/components/parameters/IfMatch"})
+    o = {"operationId": oid, "tags": [tags[-1]["name"]], "summary": summary, "x-permission": permission}
+    text = " ".join(x for x in (notes, "Asks for the second factor again if the last check is more than 10 minutes old." if step_up else None) if x)
+    if text:
+        o["description"] = text
+    if step_up:
+        o["x-second-factor"] = True
+    if permission in ("public", "refresh_cookie"):
+        o["security"] = []
+    if params:
+        o["parameters"] = params
+    if body:
+        o["requestBody"] = {"required": True, "content": {"application/json": {"schema": ref(body) if isinstance(body, str) else body}}}
+    code = str(status or (201 if method == "post" and isinstance(reply, str) else 200 if reply else 204))
+    ok = {"description": "Done."}
+    if reply:
+        s = ref(reply) if isinstance(reply, str) else reply
+        if paged:
+            s = {"type": "object", "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "items": s}, "next_cursor": {"type": ["string", "null"]}}}
+        ok["content"] = {"application/json": {"schema": s}}
+        if csv:
+            ok["content"]["text/csv"] = {"schema": {"type": "string"}}
+        if method == "get" and etag is False and not paged and path.endswith("}"):
+            ok["headers"] = {"ETag": {"description": "Send it back in If-Match when changing the record.", "schema": {"type": "string"}}}
+    o["responses"] = {code: ok, "default": {"$ref": "#/components/responses/Error"}}
+    paths.setdefault(path, {})[method] = o
+
+
+def group(name, text):
+    tags.append({"name": name, "description": text})
+
+
+def crud(path, one, many, name, read, write, ops="lcgud", filters=(), step_up=False):
+    """l=list c=create g=get u=change d=remove"""
+    key = path + "/{" + one + "_id}"
+    label = one.replace("_", " ")
+    camel = "".join(w.title() for w in one.split("_")); camels = "".join(w.title() for w in many.split("_"))
+    a = "an" if label[0] in "aeiou" else "a"
+    if "l" in ops: op("get", path, "list" + camels, f"List {many.replace('_', ' ')}", read, reply=name, paged=True, filters=filters)
+    if "c" in ops: op("post", path, "create" + camel, f"Add {a} {label}", write, body=name + "Input", reply=name, step_up=step_up)
+    if "g" in ops: op("get", key, "get" + camel, f"Show {a} {label}", read, reply=name)
+    if "u" in ops: op("patch", key, "change" + camel, f"Change {a} {label}", write, body=name + "Change", reply=name, etag=True, step_up=step_up)
+    if "d" in ops: op("delete", key, "remove" + camel, f"Remove {a} {label}", write, step_up=step_up)
+
+
+O = "/organizations/{organization_id}"
+
+group("Sign-in", "Microsoft company sign-in, or email and password. Replies never reveal whether an email address has an account.")
+op("get", "/auth/microsoft/start", "startMicrosoftSignIn", "Go to Microsoft sign-in", "public", status=302, filters=["return_to"], notes="return_to accepts only addresses inside this website.")
+op("get", "/auth/microsoft/callback", "finishMicrosoftSignIn", "Return from Microsoft sign-in", "public", status=302, filters=["code", "state"])
+op("post", "/auth/sign-up", "signUp", "Create an account with email and password", "public", body=obj(email="s", password="secret", display_name="s", invitation_token_="secret"), status=202)
+op("post", "/auth/verify-email", "verifyEmail", "Confirm an email address", "public", body=obj(token="secret"))
+op("post", "/auth/sign-in", "signIn", "Sign in with email and password", "public", body=obj(email="s", password="secret"), reply=obj(status={"type": "string", "enum": ["signed_in", "second_factor_needed"]}))
+op("post", "/auth/second-factor", "finishSecondFactor", "Enter the second factor", "public", body=obj(code="secret"), notes="Works only with the short-lived cookie set by the first step.")
+op("post", "/auth/password/forgot", "forgotPassword", "Ask for a password reset email", "public", body=obj(email="s"), status=202)
+op("post", "/auth/password/reset", "resetPassword", "Set a new password", "public", body=obj(token="secret", password="secret"), notes="Ends every session of this person.")
+op("post", "/auth/refresh", "refreshSession", "Renew the session", "refresh_cookie", notes="Each refresh token works once. A second use within 10 seconds, for example from another tab, is refused without harm. A later second use ends the session.")
+op("post", "/auth/sign-out", "signOut", "Sign out on this device", "signed_in")
+
+group("My account", "What a signed-in person can do for themselves.")
+op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "required": ["user", "organizations"], "properties": {
+    "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}}})
+op("patch", "/me", "changeMe", "Change my name or time zone", "signed_in", body="UserChange", reply="User")
+op("post", "/me/confirm", "confirmSecondFactor", "Repeat the second factor before a sensitive action", "signed_in", body=obj(code="secret"))
+op("post", "/me/password", "changePassword", "Change my password", "signed_in", body=obj(current_password="secret", new_password="secret"), step_up=True)
+op("get", "/me/sessions", "listMySessions", "List my devices", "signed_in", reply="Session", paged=True)
+op("delete", "/me/sessions/{session_id}", "endMySession", "Sign out one device", "signed_in")
+op("delete", "/me/sessions", "endAllMySessions", "Sign out all devices", "signed_in")
+op("get", "/me/second-factors", "listMySecondFactors", "List my second factors", "signed_in", reply="SecondFactor", paged=True)
+op("post", "/me/second-factors", "addSecondFactor", "Add an authenticator app", "signed_in", body="SecondFactorInput", reply=obj(id="u", setup_address="s", recovery_codes="l"), status=201, step_up=True, notes="The setup address and recovery codes are shown once.")
+op("post", "/me/second-factors/{factor_id}/confirm", "confirmNewSecondFactor", "Switch on a new authenticator app", "signed_in", body=obj(code="secret"))
+op("delete", "/me/second-factors/{factor_id}", "removeSecondFactor", "Remove a second factor", "signed_in", step_up=True)
+op("post", "/me/microsoft-link", "linkMicrosoft", "Link my Microsoft account", "signed_in", reply=obj(address="s"), step_up=True)
+op("post", "/me/invitations/accept", "acceptInvitation", "Accept an invitation", "signed_in", body=obj(token="secret"))
+op("get", "/me/notifications", "listMyNotifications", "List my notifications", "signed_in", reply="Notification", paged=True)
+op("post", "/me/notifications/read", "markNotificationsRead", "Mark notifications as read", "signed_in", body=obj(ids="l"))
+
+group("Organization", "Settings, company sign-in, people and roles.")
+op("get", O, "getOrganization", "Show the organization", "organization.read", reply="Organization")
+op("patch", O, "changeOrganization", "Change the organization", "organization.manage", body="OrganizationChange", reply="Organization", etag=True)
+crud(O + "/domains", "domain", "domains", "Domain", "organization.read", "sign_in.manage", "lcud", step_up=True)
+op("post", O + "/domains/{domain_id}/verify", "verifyDomain", "Check that we own a domain", "sign_in.manage", reply="Domain", status=200)
+crud(O + "/microsoft-tenants", "microsoft_tenant", "microsoft_tenants", "MicrosoftTenant", "organization.read", "sign_in.manage", "lcud", step_up=True)
+op("get", O + "/microsoft-roles", "listMicrosoftRoles", "List links between Microsoft roles and ours", "organization.read", reply="MicrosoftRole", paged=True)
+op("put", O + "/microsoft-roles", "replaceMicrosoftRoles", "Replace links between Microsoft roles and ours", "sign_in.manage", body={"type": "array", "items": ref("MicrosoftRoleInput")}, step_up=True)
+op("get", O + "/members", "listMembers", "List people, with last activity", "members.read", reply="Member", paged=True, filters=["search", "status", "inactive_days"])
+op("get", O + "/members/{user_id}", "getMember", "Show a person", "members.read", reply="Member")
+op("patch", O + "/members/{user_id}", "changeMember", "Approve, suspend or restore a person", "members.manage", body="MemberChange", reply="Member", etag=True, notes="Suspending ends their sessions and blocks their keys.")
+op("delete", O + "/members/{user_id}", "removeMember", "Remove a person", "members.manage", step_up=True)
+op("post", O + "/members/{user_id}/end-sessions", "endMemberSessions", "Sign a person out everywhere", "members.manage", notes="Affects every organization this person belongs to in the region.")
+crud(O + "/role-assignments", "role_assignment", "role_assignments", "RoleAssignment", "members.read", "members.manage", "lcd", step_up=True)
+crud(O + "/invitations", "invitation", "invitations", "Invitation", "members.read", "members.manage", "lcd")
+
+group("Projects", "Projects, teams, applications and access.")
+crud(O + "/projects", "project", "projects", "Project", "projects.read", "projects.manage", "lcgu")
+op("get", O + "/projects/{project_id}/models", "listProjectModels", "List models a project may use", "projects.read", reply="ProjectModel", paged=True)
+op("post", O + "/projects/{project_id}/models", "allowProjectModel", "Allow a model in a project", "models.manage", body="ProjectModelInput", reply="ProjectModel")
+op("delete", O + "/projects/{project_id}/models/{model_id}", "removeProjectModel", "Remove a model from a project", "models.manage")
+crud(O + "/teams", "team", "teams", "Team", "projects.read", "projects.manage", "lcud", filters=["project_id"])
+op("put", O + "/teams/{team_id}/members", "replaceTeamMembers", "Set the people in a team", "projects.manage", body=obj(user_ids="l"))
+crud(O + "/service-accounts", "service_account", "service_accounts", "ServiceAccount", "projects.read", "service_accounts.manage", "lcgud", filters=["project_id"])
+crud(O + "/service-accounts/{service_account_id}/workload-identities", "workload_identity", "workload_identities", "WorkloadIdentity", "projects.read", "service_accounts.manage", "lcd", step_up=True)
+crud(O + "/access-requests", "access_request", "access_requests", "AccessRequest", "access_requests.read", "access_requests.create", "lcg", filters=["status", "project_id"])
+op("post", O + "/access-requests/{access_request_id}/decisions", "decideAccessRequest", "Approve or reject a request", "access_requests.decide", body="AccessDecisionInput", reply="AccessRequest", notes="An approval takes effect at once. Nobody can decide their own request.")
+op("post", O + "/access-requests/{access_request_id}/withdraw", "withdrawAccessRequest", "Withdraw my request", "access_requests.create")
+op("get", O + "/access-requests/{access_request_id}/comments", "listComments", "List comments on a request", "access_requests.read", reply="Comment", paged=True)
+op("post", O + "/access-requests/{access_request_id}/comments", "addComment", "Comment on a request", "access_requests.read", body="CommentInput", reply="Comment")
+crud(O + "/access-reviews", "access_review", "access_reviews", "AccessReview", "access_reviews.manage", "access_reviews.manage", "lcg")
+op("get", O + "/access-reviews/{access_review_id}/items", "listReviewItems", "List access to review", "access_reviews.manage", reply="AccessReviewItem", paged=True)
+op("post", O + "/access-reviews/{access_review_id}/decisions", "decideReviewItems", "Keep or remove access", "access_reviews.manage", body={"type": "array", "minItems": 1, "items": obj(subject_kind="s", subject_id="u", decision={"type": "string", "enum": ["keep", "remove"]})})
+
+group("Providers and models", "Provider accounts, secrets, models and prices.")
+crud(O + "/subscriptions", "subscription", "subscriptions", "Subscription", "providers.read", "providers.manage", "lcud")
+crud(O + "/accounts", "account", "accounts", "Account", "providers.read", "providers.manage", "lcgud", filters=["subscription_id"])
+op("post", O + "/accounts/{account_id}/test", "testAccount", "Test the connection", "providers.manage", reply=obj(is_working="b", message="s"), status=200)
+op("post", O + "/accounts/{account_id}/discover", "discoverModels", "Look for models in an account", "providers.manage", status=202)
+op("get", O + "/accounts/{account_id}/credentials", "listCredentials", "List secret versions, never the secrets", "providers.read", reply="Credential", paged=True)
+op("post", O + "/accounts/{account_id}/credentials", "saveCredential", "Save or rotate a secret", "credentials.manage", body=obj(secret="secret", rotate_by_={"type": "string", "format": "date"}), reply="Credential", step_up=True, notes="The secret goes straight to the vault and is never returned. It is tested before it replaces the old one.")
+op("post", O + "/accounts/{account_id}/credentials/{credential_id}/restore", "restoreCredential", "Return to an earlier secret", "credentials.manage", body=obj(reason=reason), reply="Credential", status=200, step_up=True, notes="Refused for the person who created it.")
+crud(O + "/deployments", "deployment", "deployments", "Deployment", "models.read", "models.manage", "lcgud", filters=["account_id", "status"])
+op("get", "/models", "listCatalogModels", "List the model catalog", "signed_in", reply="Model", paged=True, filters=["search", "kind", "lifecycle"])
+op("get", "/models/{model_id}", "getCatalogModel", "Show a model and its abilities", "signed_in", reply="Model")
+op("get", O + "/prices", "listPrices", "List prices, including contract prices", "prices.read", reply="Price", paged=True, filters=["model_id", "status", "on_date"], csv=True)
+op("post", O + "/prices", "proposeContractPrice", "Propose a contract price", "prices.manage", body="PriceInput", reply="Price")
+op("post", O + "/prices/{price_id}/approve", "approveContractPrice", "Approve a contract price", "prices.manage", reply="Price", status=200, step_up=True, notes="Refused for the person who proposed it.")
+op("post", O + "/cost-estimate", "estimateCost", "Calculate a cost", "prices.read", body=obj(model_id="u", quantities="o", on_date_="s"), reply=obj(total_usd="s", lines={"type": "array", "items": {"type": "object"}}), status=200)
+
+group("Traffic control", "Routes, keys, limits, budgets and emergency stops. A change reaches every Gateway copy within 10 seconds.")
+crud(O + "/routes", "route", "routes", "Route", "routes.read", "routes.manage", "lcgud", filters=["project_id"])
+op("get", O + "/api-keys", "listApiKeys", "List API keys, never the keys themselves", "keys.read or keys.manage_own", reply="ApiKey", paged=True, filters=["project_id", "user_id", "expires_before"])
+op("post", O + "/api-keys", "createApiKey", "Create an API key", "keys.manage or keys.manage_own", body="ApiKeyInput", reply={"type": "object", "required": ["key", "record"], "properties": {"key": {"type": "string", "description": "Shown once and never again."}, "record": ref("ApiKey")}}, status=201, step_up=True, notes="Without service_account_id, the key belongs to the person who creates it.")
+op("post", O + "/api-keys/{api_key_id}/rotate", "rotateApiKey", "Replace a key, with a short overlap", "keys.manage or keys.manage_own", body=obj(overlap_hours="i"), reply={"type": "object", "required": ["key", "record"], "properties": {"key": {"type": "string"}, "record": ref("ApiKey")}}, status=201, step_up=True)
+op("delete", O + "/api-keys/{api_key_id}", "revokeApiKey", "Revoke a key", "keys.manage or keys.manage_own")
+crud(O + "/limits", "limit", "limits", "Limit", "limits.read", "limits.manage", "lcud", filters=["project_id"])
+crud(O + "/budgets", "budget", "budgets", "Budget", "budgets.read", "budgets.manage", "lcgud", filters=["project_id"])
+op("get", O + "/budgets/{budget_id}/periods", "listBudgetPeriods", "Show spending in each period", "budgets.read", reply="BudgetPeriod", paged=True)
+op("get", O + "/emergency-stops", "listStops", "List emergency stops", "stops.read", reply="EmergencyStop", paged=True, filters=["active"])
+op("post", O + "/emergency-stops/preview", "previewStop", "Show who a stop would affect", "stops.manage", body="EmergencyStopInput", reply=obj(projects="l", api_keys="i", requests_last_hour="i"), status=200)
+op("post", O + "/emergency-stops", "startStop", "Stop a model, key, person, project or provider", "stops.manage", body="EmergencyStopInput", reply="EmergencyStop", notes="Needs no second factor, because speed matters more here.")
+op("post", O + "/emergency-stops/{stop_id}/lift", "liftStop", "Lift a stop", "stops.manage", body=obj(reason=reason), reply="EmergencyStop", status=200, step_up=True, notes="A security stop must be lifted by a second person.")
+
+group("Usage and cost", "Every page uses the same filters. scope is checked on the server, so changing a link never shows more.")
+op("get", O + "/reports/{report}", "getReport", "Show one dashboard", "usage.read or cost.read", reply="Report", filters=SHARED, status=200, csv=True, notes="report is one of overview, errors, latency, fallback, cost, projects, tag-coverage or live-health. People with cost.read alone receive cost figures only.")
+op("get", O + "/requests", "listRequests", "Search requests", "usage.read", reply="Request", paged=True, filters=SHARED + ["error_type", "minimum_cost_usd"], csv=True)
+op("get", O + "/requests/{request_id}", "getRequest", "Show a request with every attempt", "usage.read", reply="RequestDetail")
+op("post", O + "/requests/{request_id}/content", "readContent", "Read a saved prompt and reply", "prompts.read", body=obj(reason=reason), reply=obj(input="o", output="o", capture="s", expires_at="s"), status=200, step_up=True, notes="Uses POST because every view needs a reason and is logged.")
+op("get", O + "/runs/{run_id}", "getRun", "Show every request of a run", "usage.read", reply="Request", paged=True)
+op("get", O + "/tags", "listTags", "List tag names", "usage.read or cost.read", reply="Tag", paged=True, filters=["kind", "status"])
+op("post", O + "/tags", "createTag", "Add a tag name", "projects.manage", body={"allOf": [ref("TagInput"), obj(kind="s")]}, reply="Tag")
+op("patch", O + "/tags/{tag_id}", "changeTag", "Approve, block, rename or merge a tag", "projects.manage", body="TagChange", reply="Tag", etag=True)
+# allOf with closed objects would refuse every body, so the tag body is written out in full.
+paths[O + "/tags"]["post"]["requestBody"]["content"]["application/json"]["schema"] = {
+    "type": "object", "additionalProperties": False, "required": ["kind", "name"], "properties": {
+        "kind": schemas["Tag"]["properties"]["kind"], "name": {"type": "string"}, "parent_id": {"type": ["string", "null"], "format": "uuid"}}}
+
+group("Playground", "Test models in the browser. Control passes calls to the Gateway, so keys never reach the browser.")
+crud(O + "/playground/conversations", "conversation", "conversations", "Conversation", "playground.use", "playground.use", "lcgud")
+op("get", O + "/playground/conversations/{conversation_id}/messages", "listMessages", "List messages", "playground.use", reply=obj(position="i", author="s", content="o", request_id="u"), paged=True)
+op("post", O + "/playground/conversations/{conversation_id}/messages", "sendMessage", "Send a message and stream the reply", "playground.use", body=obj(content="o", model="s", settings_="o"), status=200, notes="Replies with a stream of events in the Gateway's Responses format.")
+op("post", O + "/playground/embeddings", "tryEmbeddings", "Try an embedding model", "playground.use", body=obj(model="s", input="l"), reply=obj(result="o"), status=200)
+
+group("Operations", "Health, alerts, settings history and the audit log.")
+op("get", O + "/health", "getHealth", "Show the health of each deployment", "usage.read", reply="HealthCheck", paged=True)
+crud(O + "/notification-channels", "channel", "channels", "Channel", "alerts.read", "alerts.manage", "lud")
+op("post", O + "/notification-channels", "createChannel", "Add a notification channel", "alerts.manage", body=obj(kind="s", name="s", address_="secret"), reply="Channel", notes="A webhook address is saved in the vault and never returned.")
+op("post", O + "/notification-channels/{channel_id}/test", "testChannel", "Send a test notification", "alerts.manage")
+crud(O + "/alert-rules", "alert_rule", "alert_rules", "AlertRule", "alerts.read", "alerts.manage", "lcgud")
+op("get", O + "/alerts", "listAlerts", "List alerts", "alerts.read", reply="Alert", paged=True, filters=["severity", "open"])
+op("post", O + "/alerts/{alert_id}/acknowledge", "acknowledgeAlert", "Take responsibility for an alert", "alerts.manage", reply="Alert", status=200)
+op("get", O + "/settings-releases", "listReleases", "List published settings", "settings.read", reply="SettingsRelease", paged=True)
+op("get", O + "/settings-releases/{version}", "getRelease", "Show one settings version and its changes", "settings.read", reply="SettingsRelease")
+op("post", O + "/settings-releases/{version}/restore", "askRestore", "Ask to return to an earlier version", "settings.restore", body=obj(reason=reason), reply="SettingsRelease", step_up=True)
+op("post", O + "/settings-releases/{version}/approve", "approveRestore", "Approve a restore", "settings.restore", reply="SettingsRelease", status=200, step_up=True, notes="Refused for the person who asked.")
+op("post", O + "/settings-check", "checkSettings", "Find missing or broken settings", "settings.read", reply=obj(problems={"type": "array", "items": obj(area="s", message="s")}), status=200)
+op("get", O + "/gateway-instances", "listInstances", "Show which settings each Gateway copy uses", "settings.read", reply="GatewayInstance", paged=True)
+op("get", O + "/audit-events", "listAuditEvents", "Search the audit log", "audit.read", reply="AuditEvent", paged=True, filters=["from", "until", "actor_id", "action", "resource_kind", "include_reads"], csv=True)
+op("post", O + "/audit-events/verify", "verifyAudit", "Check that the audit log is intact", "audit.read", reply=obj(is_intact="b", first_broken_position={"type": ["integer", "null"]}), status=200)
+
+group("Region", "For platform owners only. Applies to this region and no other.")
+op("get", "/region/organizations", "listOrganizations", "List organizations", "region.manage", reply="Organization", paged=True)
+op("post", "/region/organizations", "createOrganization", "Create an organization", "region.manage", body=obj(name="s", slug="s", first_admin_email="s"), reply="Organization", step_up=True)
+op("post", "/region/organizations/{organization_id}/suspend", "suspendOrganization", "Suspend an organization", "region.manage", body=obj(reason=reason), step_up=True)
+crud("/region/locations", "location", "locations", "Location", "region.manage", "region.manage", "lcd", step_up=True)
+crud("/region/providers", "provider", "providers", "Provider", "region.manage", "region.manage", "lcu")
+op("post", "/region/models", "addCatalogModel", "Add a model to the catalog", "region.manage", body="ModelInput", reply="Model")
+op("patch", "/region/models/{model_id}", "changeCatalogModel", "Change a catalog model", "region.manage", body="ModelChange", reply="Model", etag=True)
+op("post", "/region/prices", "proposePublicPrice", "Propose a public price", "region.manage", body="PriceInput", reply="Price")
+op("post", "/region/prices/{price_id}/approve", "approvePublicPrice", "Approve a public price", "region.manage", reply="Price", status=200, step_up=True, notes="Refused for the person who proposed it.")
+op("get", "/region/jobs", "listJobs", "Show background jobs", "region.manage", reply="JobRun", paged=True, filters=["job_name", "status"])
+
+P = lambda n, t, d, **k: {"name": n, "in": "query", "description": d, "schema": {"type": t, **k}}
+parameters = {
+    "from": P("from", "string", "Start of the period, included.", format="date-time"), "until": P("until", "string", "End of the period, not included.", format="date-time"),
+    "time_zone": P("time_zone", "string", "Used to group days. Defaults to the person's own."), "as_of": P("as_of", "string", "Freezes the totals while a person moves between pages.", format="date-time"),
+    "scope": P("scope", "string", "My own usage, or all that my role allows.", enum=["mine", "all"], default="mine"),
+    "project_id": P("project_id", "string", "", format="uuid"), "user_id": P("user_id", "string", "", format="uuid"), "provider_id": P("provider_id", "string", "", format="uuid"),
+    "model_id": P("model_id", "string", "", format="uuid"), "outcome": P("outcome", "string", "", enum=["success", "partial", "failed", "blocked", "cancelled"]),
+    "environment": P("environment", "string", ""), "tag": {"name": "tag", "in": "query", "description": "kind:name, and can be repeated.", "schema": {"type": "array", "items": {"type": "string"}}},
+    "run_id": P("run_id", "string", ""), "limit": P("limit", "integer", "", minimum=1, maximum=200, default=50), "cursor": P("cursor", "string", "next_cursor from the page before."),
+    "IfMatch": {"name": "If-Match", "in": "header", "required": True, "description": "The ETag that was read. Refused with 412 if someone else changed the record.", "schema": {"type": "string"}},
+}
+for p in parameters.values():
+    if not p.get("description"): p.pop("description", None)
+spec = {
+    "openapi": "3.1.0",
+    "info": {"title": "Control API", "version": "1.0.0-draft", "summary": "The API behind the admin website.",
+             "description": "Built from the database design by tools/build_control_api.py. x-permission names the permission each call needs, and x-second-factor marks calls that ask for the second factor again."},
+    "servers": [{"url": "https://{region}.{domain}/api/v1", "variables": {"region": {"default": "uae", "enum": ["uae", "eu", "india", "us"]}, "domain": {"default": "example.com"}}}],
+    "security": [{"session": []}], "tags": tags, "paths": paths,
+    "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "__Host-session", "description": "Short-lived, HttpOnly, Secure, SameSite=Lax. Every change must also come from this website's own address."}},
+                   "parameters": parameters, "schemas": schemas,
+                   "responses": {"Error": {"description": "The same shape as the Gateway API.", "content": {"application/json": {"schema": ref("Error")}}}}},
+}
+for old, new in (("domain_id", "domain"), ("location_id", "code")):   # these records are named, not numbered
+    for path in [p for p in paths if "{%s}" % old in p]:
+        ops = paths.pop(path)
+        for o in ops.values():
+            for q in o["parameters"]:
+                if q.get("name") == old: q["name"] = new
+        paths[path.replace("{%s}" % old, "{%s}" % new)] = ops
+text = json.dumps(spec)
+for name in [n for n in schemas if f"schemas/{n}\"" not in text]:
+    del schemas[name]
+
+
+class Plain(yaml.SafeDumper):
+    ignore_aliases = lambda self, data: True
+
+
+(HERE / "control.openapi.yaml").write_text(yaml.dump(spec, Dumper=Plain, sort_keys=False, allow_unicode=True, width=120))
+
+# ---- The record the Gateway puts on the queue for the Worker ----------------------------------------
+
+
+def record(table, leave_out):
+    cols = [c for c in COLUMNS[table] if c["name"] not in leave_out]
+    return {"type": "object", "additionalProperties": False, "required": [c["name"] for c in cols if not c["nullable"] and not c["has_default"]],
+            "properties": {c["name"]: field(c) for c in cols}}
+
+
+tag_ids = [c["name"] for c in COLUMNS["usage.requests"] if c["name"] in
+           [k + "_id" for k in "platform module sub_module process api_operation agent work_scope cost_centre".split()]]
+usage = {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Usage record", "description":
+         "One finished request, sent by the Gateway through the queue. The Worker saves it in one step and ignores repeats of the same id. Tags are names here; the Worker turns them into registered tags.",
+         "type": "object", "additionalProperties": False, "required": ["record_version", "request", "attempts", "tags"], "properties": {
+             "record_version": {"const": 1}, "request": record("usage.requests", ["recorded_at"] + tag_ids),
+             "tags": {"type": "object", "additionalProperties": False, "properties": {t[:-3]: {"type": "string"} for t in tag_ids}},
+             "attempts": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["attempt", "cost_lines"], "properties": {
+                 "attempt": record("usage.attempts", ["organization_id", "request_id"]),
+                 "cost_lines": {"type": "array", "items": record("usage.cost_lines", ["organization_id", "attempt_id"])}}}},
+             "warnings": {"type": "array", "items": record("usage.request_warnings", ["organization_id", "request_id"])},
+             "content": {"description": "Present only when the project saves prompts. Already encrypted.", "type": ["object", "null"], "additionalProperties": False,
+                         "required": ["capture", "encrypted_body", "vault_key_ref", "expires_at"], "properties": {
+                             "capture": {"enum": ["redacted", "full"]}, "encrypted_body": {"type": "string", "contentEncoding": "base64"},
+                             "vault_key_ref": {"type": "string"}, "expires_at": {"type": "string", "format": "date-time"}}}}}
+(HERE / "usage-record.schema.json").write_text(json.dumps(usage, indent=2) + "\n")
+print(sum(len(v) for v in paths.values()), "operations,", len(paths), "paths,", len(schemas), "schemas")

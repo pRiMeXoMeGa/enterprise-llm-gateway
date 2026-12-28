@@ -86,6 +86,14 @@ select pg_temp.must_be('A sees public prices but not B''s contract price', (sele
 select pg_temp.must_fail('A cannot write into B', 'row-level security', $$
  insert into tenancy.projects(organization_id,name,owner_id) values ('bbbbbbbb-0000-0000-0000-000000000000','X','b0000000-0000-0000-0000-000000000001')$$);
 
+update tenancy.organizations set name='A2';
+select pg_temp.must_be('An admin can rename only its own organization', (select count(*)=1 and min(name)='A2' from tenancy.organizations));
+insert into catalog.price_versions(id,model_id,organization_id,valid_during,source,proposed_by) values
+ ('e0000000-0000-0000-0000-000000000009','d0000000-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-000000000000','[2026-01-01,)','contract of A','a0000000-0000-0000-0000-000000000001');
+insert into catalog.price_lines values ('e0000000-0000-0000-0000-000000000009','input_token',0,1);
+select pg_temp.must_fail('A customer cannot add a public price', 'row-level security', $$
+ insert into catalog.price_versions(model_id,valid_during,source) values ('d0000000-0000-0000-0000-000000000002','[2026-01-01,)','x')$$);
+
 -- Secrets and prompts ----------------------------------------------------------
 select pg_temp.must_fail('The admin website cannot read passwords', 'permission denied', 'select * from identity.password_logins');
 select pg_temp.must_fail('The admin website cannot read sessions', 'permission denied', 'select * from identity.refresh_tokens');
@@ -119,6 +127,16 @@ insert into gateway.emergency_stops(organization_id,model_id,reason,is_security,
 select pg_temp.must_fail('Lifting a security stop needs a second person', 'second_person', $$
  update gateway.emergency_stops set lifted_by=started_by, lifted_at=now()$$);
 
+select pg_temp.must_fail('Permission to read prompts always has an end date', 'prompt_reading_ends', $$
+ insert into tenancy.role_assignments(organization_id,user_id,role_code) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000000001','prompt_reader')$$);
+select pg_temp.must_be('Only the prompt reader role can read prompts',
+ (select array_agg(role_code)='{prompt_reader}' from tenancy.role_permissions where permission='prompts.read'));
+select pg_temp.must_be('Auditors and analysts can only read',
+ (select bool_and(permission like '%.read') from tenancy.role_permissions where role_code in ('auditor','analyst')));
+select pg_temp.must_be('Service accounts can only call models',
+ (select array_agg(permission)='{models.call}' from tenancy.role_permissions where role_code='service_account'));
+
 -- Prices ------------------------------------------------------------------------------
 select pg_temp.must_fail('Two approved prices cannot cover the same day', 'one_price_at_a_time', $$
  insert into catalog.price_versions(model_id,valid_during,status,source,approved_by) values
@@ -131,12 +149,12 @@ select pg_temp.must_be('An approved price can be ended', (select upper(valid_dur
 
 -- One failed attempt, then a fallback that worked ----------------------------------------
 set local role app_worker; set local app.organization_id = 'aaaaaaaa-0000-0000-0000-000000000000';
-insert into usage.requests(organization_id,id,project_id,user_id,kind,source,gateway_environment,requested_name,outcome,gateway_status,
+insert into usage.requests(organization_id,id,project_id,user_id,kind,source,api_format,gateway_environment,requested_name,outcome,gateway_status,
   started_at,total_ms,attempt_count,input_tokens,output_tokens,cost_usd,run_id) values
  ('aaaaaaaa-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','a0000000-0000-0000-0000-000000000001',
-  'chat','api','production','chat-default','success',200,now(),900,2,100,50,0.0003,'r1');
-insert into usage.requests(organization_id,id,project_id,kind,source,gateway_environment,requested_name,outcome,gateway_status,started_at,total_ms,attempt_count,run_id)
- values ('aaaaaaaa-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','chat','api','production','x','success',200,now(),1,1,'r1')
+  'chat','api','chat_completions','production','chat-default','success',200,now(),900,2,100,50,0.0003,'r1');
+insert into usage.requests(organization_id,id,project_id,kind,source,api_format,gateway_environment,requested_name,outcome,gateway_status,started_at,total_ms,attempt_count,run_id)
+ values ('aaaaaaaa-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','chat','api','chat_completions','production','x','success',200,now(),1,1,'r1')
  on conflict (id) do nothing;
 insert into usage.attempts(organization_id,id,request_id,attempt_number,stage,deployment_id,processing_location,succeeded,provider_status,error_type,started_at,model_ms,cost_usd) values
  ('aaaaaaaa-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',1,'first','aaaaaaaa-0000-0000-0000-0000000000a4','uae-1',false,404,'model_retired',now(),80,0),

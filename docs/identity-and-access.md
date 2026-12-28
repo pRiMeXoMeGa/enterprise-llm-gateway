@@ -32,7 +32,7 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 
 - The browser holds only a secure, HttpOnly cookie, with no tokens in browser storage
 - Access tokens last 5 to 15 minutes
-- Each refresh token works once; reuse of an old one cancels the whole session family ([RFC 9700](https://www.rfc-editor.org/info/rfc9700/))
+- Each refresh token works once; reuse of an old one more than 10 seconds later cancels the whole session family ([RFC 9700](https://www.rfc-editor.org/info/rfc9700/))
 - Sessions end after inactivity and at a fixed maximum age
 - Users see their devices and can sign out of any or all of them
 - Ask for the second factor again before viewing credentials, creating admin keys or restoring backups
@@ -59,7 +59,8 @@ Access follows a hierarchy of organization, project, team, then user or service 
 | Analyst | Read dashboards | Whole organization, no prompts or replies |
 | Auditor | Read settings and the audit log | Whole organization, no prompts or replies |
 | Service account | Call approved models only | None |
+| Prompt reader | Read saved prompts and replies; an extra role held beside another one, always with an end date | None |
 
-- Reading prompts and replies is a separate permission, and every view is logged.
+- Reading prompts and replies is a separate permission held only by the Prompt reader role. Every view needs a reason and is logged.
 - Extra conditions can limit access by region, data classification, model cost or environment.
 - The person who creates a credential cannot also approve its restore.

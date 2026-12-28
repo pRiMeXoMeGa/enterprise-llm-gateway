@@ -1,0 +1,513 @@
+openapi: 3.1.0
+info:
+  title: Gateway API
+  version: 1.0.0-draft
+  summary: The API that applications call to reach AI models.
+  description: |
+    Follows OpenAI's request formats, so existing OpenAI libraries work after changing the address and the key.
+
+    - Everything specific to this gateway is in one optional `gateway` object, in requests and in replies.
+    - A field that is not listed here is refused with `unsupported_field`. It is never dropped silently.
+    - Provider-side storage is always switched off, because stored replies would sit outside our control.
+servers:
+  - url: https://api.{region}.{domain}/v1
+    variables:
+      region: {default: uae, enum: [uae, eu, india, us]}
+      domain: {default: example.com}
+security:
+  - bearer: []
+tags:
+  - name: Text
+  - name: Embeddings
+  - name: Models
+paths:
+  /chat/completions:
+    post:
+      operationId: createChatCompletion
+      tags: [Text]
+      summary: Get a chat reply, in the Chat Completions format
+      description: |
+        Use this format for existing applications. Newer OpenAI models do not combine tools with reasoning in this
+        format, so use `/responses` when an application needs both.
+      parameters: &call_headers
+        - $ref: '#/components/parameters/Project'
+        - $ref: '#/components/parameters/Tags'
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceParent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatRequest'}
+            example:
+              model: chat-default
+              messages: [{role: user, content: Summarise this contract in three lines.}]
+              gateway:
+                tags: {platform: legal-portal, api_operation: summarise}
+      responses:
+        '200':
+          description: The reply. With `stream` set to true, a series of `chat.completion.chunk` events that ends with `[DONE]`.
+          headers: &reply_headers
+            x-request-id: {$ref: '#/components/headers/RequestId'}
+            Gateway-Model: {$ref: '#/components/headers/Model'}
+            x-ratelimit-limit-requests: {$ref: '#/components/headers/LimitRequests'}
+            x-ratelimit-remaining-requests: {$ref: '#/components/headers/RemainingRequests'}
+            x-ratelimit-limit-tokens: {$ref: '#/components/headers/LimitTokens'}
+            x-ratelimit-remaining-tokens: {$ref: '#/components/headers/RemainingTokens'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatReply'}
+              example:
+                id: chatcmpl-0197f3a2
+                object: chat.completion
+                created: 1798470000
+                model: gpt-5.6-luna
+                choices:
+                  - index: 0
+                    message: {role: assistant, content: The contract runs for two years.}
+                    finish_reason: stop
+                usage:
+                  prompt_tokens: 812
+                  completion_tokens: 64
+                  total_tokens: 876
+                  prompt_tokens_details: {cached_tokens: 512}
+                  completion_tokens_details: {reasoning_tokens: 0}
+                gateway: &gateway_reply
+                  request_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e55
+                  run_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e56
+                  model: gpt-5.6-luna
+                  region: uae
+                  attempts: 2
+                  used_fallback: true
+                  cost: {total_usd: '0.0006640000', is_complete: true}
+                  warnings:
+                    - {code: value_reduced, field: max_completion_tokens, asked_for: '200000', used: '128000'}
+            text/event-stream:
+              schema: {$ref: '#/components/schemas/ChatChunk'}
+        default: {$ref: '#/components/responses/Error'}
+  /responses:
+    post:
+      operationId: createResponse
+      tags: [Text]
+      summary: Get a reply, in the newer Responses format
+      description: |
+        Recommended for new applications, and needed for tools together with reasoning.
+
+        Refused in every region: `store: true`, `previous_response_id`, `conversation` and `background`, because they
+        need the provider to keep the data. Send the earlier messages in `input` instead.
+        Only `function` tools are accepted in release 1.
+      parameters: *call_headers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResponseRequest'}
+            example:
+              model: chat-default
+              input: Summarise this contract in three lines.
+              reasoning: {effort: low}
+              gateway:
+                tags: {platform: legal-portal, api_operation: summarise}
+      responses:
+        '200':
+          description: The reply. With `stream` set to true, a series of `response.*` events. The final event carries the `gateway` object.
+          headers: *reply_headers
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResponseReply'}
+              example:
+                id: resp_0197f3a2
+                object: response
+                created_at: 1798470000
+                status: completed
+                model: gpt-5.6-luna
+                output:
+                  - id: msg_1
+                    type: message
+                    role: assistant
+                    status: completed
+                    content: [{type: output_text, text: The contract runs for two years., annotations: []}]
+                parallel_tool_calls: true
+                tool_choice: auto
+                tools: []
+                store: false
+                usage:
+                  input_tokens: 812
+                  input_tokens_details: {cached_tokens: 512}
+                  output_tokens: 64
+                  output_tokens_details: {reasoning_tokens: 0}
+                  total_tokens: 876
+                gateway: *gateway_reply
+            text/event-stream:
+              schema: {type: object, required: [type], properties: {type: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
+  /embeddings:
+    post:
+      operationId: createEmbedding
+      tags: [Embeddings]
+      summary: Turn text into vectors
+      description: Fallback is allowed only to a model with the same vector space, because mixed vectors damage a search index.
+      parameters: *call_headers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmbeddingRequest'}
+            example: {model: text-embedding-3-large, input: [First text, Second text]}
+      responses:
+        '200':
+          description: One vector for each input.
+          headers: *reply_headers
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmbeddingReply'}
+              example:
+                object: list
+                model: text-embedding-3-large
+                data:
+                  - {object: embedding, index: 0, embedding: [0.01, -0.02]}
+                  - {object: embedding, index: 1, embedding: [0.03, 0.04]}
+                usage: {prompt_tokens: 4, total_tokens: 4}
+                gateway: *gateway_reply
+        default: {$ref: '#/components/responses/Error'}
+  /models:
+    get:
+      operationId: listModels
+      tags: [Models]
+      summary: List the models and names this key may use
+      responses:
+        '200':
+          description: Only models that are enabled for the project and run inside this region.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data]
+                properties:
+                  object: {const: list}
+                  data: {type: array, items: {$ref: '#/components/schemas/Model'}}
+              example:
+                object: list
+                data: [&model {id: chat-default, object: model, created: 1798470000, owned_by: gateway, gateway: {kind: chat, context_tokens: 400000, max_output_tokens: 128000, input_media: [text, image], supports_tools: true, retires_on: null}}]
+        default: {$ref: '#/components/responses/Error'}
+  /models/{name}:
+    get:
+      operationId: getModel
+      tags: [Models]
+      summary: Show one model and its abilities
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The model.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Model'}
+              example: *model
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Either an API key, or a short-lived signed token from an issuer that the organization approved.
+        A key names its region, for example `gw_uae_...`, so a key sent to the wrong region gets a clear error.
+  parameters:
+    Project:
+      name: Gateway-Project
+      in: header
+      description: Project ID. Needed only with a signed token that can use several projects. A key already belongs to one project.
+      schema: {type: string, format: uuid}
+    Tags:
+      name: Gateway-Tags
+      in: header
+      description: Default tags for tools that cannot change the request body. A tag in the body wins. Percent-encode special characters.
+      schema: {type: string}
+      example: platform=legal-portal, api_operation=summarise
+    RunId:
+      name: Gateway-Run-Id
+      in: header
+      description: Groups the calls of one job. Created automatically when missing.
+      schema: {type: string, maxLength: 200}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        Makes a repeat safe. The same key and body within one hour return the first reply without a second charge.
+        The reply is kept encrypted for that hour, only when this header is sent.
+      schema: {type: string, minLength: 8, maxLength: 200}
+    TraceParent:
+      name: traceparent
+      in: header
+      description: Standard W3C trace header, to follow a request across systems.
+      schema: {type: string}
+  headers:
+    RequestId: {description: The request ID to quote in support questions., schema: {type: string, format: uuid}}
+    Model: {description: The model that answered., schema: {type: string}}
+    LimitRequests: {schema: {type: integer}}
+    RemainingRequests: {schema: {type: integer}}
+    LimitTokens: {schema: {type: integer}}
+    RemainingTokens: {schema: {type: integer}}
+  responses:
+    Error:
+      description: |
+        Every error has the same shape. `x-should-retry` tells OpenAI libraries whether to try again.
+        The gateway has already retried provider failures, so those are marked `false` to avoid repeating the work.
+      headers:
+        x-request-id: {$ref: '#/components/headers/RequestId'}
+        x-should-retry: {schema: {type: string, enum: ['true', 'false']}}
+        Retry-After: {description: Seconds to wait., schema: {type: integer}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example:
+            error:
+              message: This project has reached its budget for December.
+              type: budget_error
+              param: null
+              code: budget_reached
+              gateway: {request_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e55, should_retry: false}
+  schemas:
+    GatewayOptions:
+      type: object
+      additionalProperties: false
+      properties:
+        tags: {$ref: '#/components/schemas/Tags'}
+        run_id: {type: string, maxLength: 200}
+        work_item: {type: string, maxLength: 200}
+        environment: {type: string, enum: [development, test, production], description: The caller's own environment.}
+        fallback:
+          type: array
+          maxItems: 5
+          items: {type: string}
+          description: Models to try next, in order. An empty list switches fallback off for this call. Each must already be allowed for the project.
+        on_mismatch:
+          type: string
+          enum: [adjust, reject]
+          description: What to do when a value does not fit the model. The project setting applies when this is missing.
+    Tags:
+      type: object
+      additionalProperties: false
+      properties:
+        platform: &tag {type: string, minLength: 1, maxLength: 100}
+        module: *tag
+        sub_module: *tag
+        process: *tag
+        api_operation: *tag
+        agent: *tag
+        work_scope: *tag
+        cost_centre: *tag
+    GatewayReply:
+      type: object
+      required: [request_id, run_id, model, region, attempts, used_fallback, cost, warnings]
+      properties:
+        request_id: {type: string, format: uuid}
+        run_id: {type: string}
+        model: {type: string}
+        region: {type: string}
+        attempts: {type: integer, minimum: 1}
+        used_fallback: {type: boolean}
+        cost:
+          type: object
+          required: [total_usd, is_complete]
+          properties:
+            total_usd: {type: [string, 'null'], pattern: '^[0-9]+\.[0-9]+$', description: 'Decimal text, so nothing is lost to rounding.'}
+            is_complete: {type: boolean, description: False when part of the price is unknown.}
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [code]
+            properties:
+              code: {type: string, enum: [value_reduced, value_removed, value_replaced, format_converted, model_retiring, tag_missing, tag_unreviewed, budget_near_limit]}
+              field: {type: [string, 'null']}
+              asked_for: {type: [string, 'null']}
+              used: {type: [string, 'null']}
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [model, messages]
+      properties:
+        model: &model_name {type: string, description: A route name such as `chat-default`, or a model name.}
+        messages:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [role]
+            properties:
+              role: {type: string, enum: [developer, system, user, assistant, tool]}
+              content: {type: [string, array, 'null']}
+              name: {type: string}
+              tool_calls: {type: array, items: {type: object}}
+              tool_call_id: {type: string}
+        stream: &stream {type: boolean, default: false}
+        stream_options:
+          type: object
+          properties:
+            include_usage: {type: boolean, description: 'Adds a last chunk with usage and the `gateway` object.'}
+        temperature: &temperature {type: number, minimum: 0, maximum: 2}
+        top_p: &top_p {type: number, minimum: 0, maximum: 1}
+        max_completion_tokens: {type: integer, minimum: 1}
+        max_tokens: {type: integer, minimum: 1, deprecated: true, description: Older name for max_completion_tokens.}
+        n: {type: integer, minimum: 1, maximum: 8, default: 1}
+        seed: {type: integer}
+        stop: {type: [string, array]}
+        presence_penalty: {type: number, minimum: -2, maximum: 2}
+        frequency_penalty: {type: number, minimum: -2, maximum: 2}
+        logprobs: {type: boolean}
+        top_logprobs: {type: integer, minimum: 0, maximum: 20}
+        reasoning_effort: {type: string}
+        verbosity: {type: string}
+        response_format: {type: object}
+        tools: &function_tools
+          type: array
+          items: {type: object, required: [type], properties: {type: {const: function}}}
+        tool_choice: {type: [string, object]}
+        parallel_tool_calls: {type: boolean}
+        prompt_cache_key: {type: string}
+        store: &store {const: false, description: Provider-side storage is not available.}
+        metadata: &not_sent {description: Accepted for compatibility but not sent to the provider. Returned as a warning.}
+        user: *not_sent
+        gateway: {$ref: '#/components/schemas/GatewayOptions'}
+    ChatReply:
+      type: object
+      required: [id, object, created, model, choices, usage, gateway]
+      properties:
+        id: {type: string}
+        object: {const: chat.completion}
+        created: {type: integer}
+        model: {type: string}
+        choices: {type: array, items: {type: object, required: [index, message, finish_reason]}}
+        usage: {type: object, required: [prompt_tokens, completion_tokens, total_tokens]}
+        gateway: {$ref: '#/components/schemas/GatewayReply'}
+    ChatChunk:
+      type: object
+      required: [id, object, created, model, choices]
+      properties:
+        id: {type: string}
+        object: {const: chat.completion.chunk}
+        created: {type: integer}
+        model: {type: string}
+        choices: {type: array, items: {type: object}}
+        usage: {type: [object, 'null']}
+        gateway: {$ref: '#/components/schemas/GatewayReply'}
+    ResponseRequest:
+      type: object
+      additionalProperties: false
+      required: [model, input]
+      properties:
+        model: *model_name
+        input: {type: [string, array]}
+        instructions: {type: [string, 'null']}
+        stream: *stream
+        stream_options: {type: object}
+        temperature: *temperature
+        top_p: *top_p
+        max_output_tokens: {type: integer, minimum: 1}
+        reasoning: {type: object}
+        text: {type: object}
+        tools: *function_tools
+        tool_choice: {type: [string, object]}
+        parallel_tool_calls: {type: boolean}
+        include: {type: array, items: {type: string}}
+        prompt_cache_key: {type: string}
+        store: *store
+        metadata: *not_sent
+        user: *not_sent
+        gateway: {$ref: '#/components/schemas/GatewayOptions'}
+    ResponseReply:
+      type: object
+      required: [id, object, created_at, status, model, output, store, usage, gateway]
+      properties:
+        id: {type: string}
+        object: {const: response}
+        created_at: {type: integer}
+        status: {type: string, enum: [completed, incomplete, failed, in_progress]}
+        model: {type: string}
+        output: {type: array, items: {type: object}}
+        store: {const: false}
+        usage: {type: [object, 'null']}
+        gateway: {$ref: '#/components/schemas/GatewayReply'}
+    EmbeddingRequest:
+      type: object
+      additionalProperties: false
+      required: [model, input]
+      properties:
+        model: *model_name
+        input: {type: [string, array], description: 'One text, a list of texts, or token lists.'}
+        dimensions: {type: integer, minimum: 1}
+        encoding_format: {type: string, enum: [float, base64], default: float}
+        user: *not_sent
+        gateway: {$ref: '#/components/schemas/GatewayOptions'}
+    EmbeddingReply:
+      type: object
+      required: [object, model, data, usage, gateway]
+      properties:
+        object: {const: list}
+        model: {type: string}
+        data: {type: array, items: {type: object, required: [object, index, embedding]}}
+        usage: {type: object, required: [prompt_tokens, total_tokens]}
+        gateway: {$ref: '#/components/schemas/GatewayReply'}
+    Model:
+      type: object
+      required: [id, object, created, owned_by, gateway]
+      properties:
+        id: {type: string}
+        object: {const: model}
+        created: {type: integer}
+        owned_by: {type: string}
+        gateway:
+          type: object
+          required: [kind]
+          properties:
+            kind: {type: string, enum: [chat, embedding]}
+            context_tokens: {type: [integer, 'null']}
+            max_output_tokens: {type: [integer, 'null']}
+            input_media: {type: array, items: {type: string}}
+            supports_tools: {type: boolean}
+            retires_on: {type: [string, 'null'], format: date}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message, type, param, code, gateway]
+          properties:
+            message: {type: string, description: Plain words. Never contains prompts, secrets or internal addresses.}
+            type: {type: string, enum: [invalid_request_error, authentication_error, permission_error, budget_error, rate_limit_error, provider_error, gateway_error]}
+            param: {type: [string, 'null']}
+            code: {type: string}
+            gateway:
+              type: object
+              required: [request_id, should_retry]
+              properties:
+                request_id: {type: string, format: uuid}
+                should_retry: {type: boolean}
+# Every error code. recorded_as is the error type saved with the request; "not saved" means the caller was never identified.
+x-error-codes:
+  - {code: invalid_request,      status: 400, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: The request is not valid.}
+  - {code: unsupported_field,    status: 400, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: A field is unknown or not allowed.}
+  - {code: model_mismatch,       status: 400, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: 'The model cannot do what was asked, and the project does not allow changes.'}
+  - {code: context_too_long,     status: 400, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: The input is longer than the model accepts.}
+  - {code: tag_required,         status: 400, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: A required tag is missing in production.}
+  - {code: invalid_key,          status: 401, type: authentication_error,  retry: false, recorded_as: not saved,       meaning: 'The key or token is wrong, expired or revoked.'}
+  - {code: wrong_region,         status: 401, type: authentication_error,  retry: false, recorded_as: not saved,       meaning: The key belongs to another region.}
+  - {code: budget_reached,       status: 402, type: budget_error,          retry: false, recorded_as: budget_reached,  meaning: The budget for this period is used up.}
+  - {code: model_not_allowed,    status: 403, type: permission_error,      retry: false, recorded_as: invalid_request, meaning: The project or key may not use this model.}
+  - {code: address_not_allowed,  status: 403, type: permission_error,      retry: false, recorded_as: sign_in_failed,  meaning: The call came from an IP address outside the key's list.}
+  - {code: emergency_stop,       status: 403, type: permission_error,      retry: false, recorded_as: emergency_stop,  meaning: 'An administrator has stopped this model, key, user, project or provider.'}
+  - {code: model_not_found,      status: 404, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: There is no model or route with this name.}
+  - {code: model_retired,        status: 404, type: invalid_request_error, retry: false, recorded_as: model_retired,   meaning: The provider has withdrawn the model and no fallback worked.}
+  - {code: request_in_progress,  status: 409, type: invalid_request_error, retry: true,  recorded_as: not saved,       meaning: The first call with this idempotency key is still running.}
+  - {code: request_too_large,    status: 413, type: invalid_request_error, retry: false, recorded_as: invalid_request, meaning: The body is larger than the limit.}
+  - {code: idempotency_mismatch, status: 422, type: invalid_request_error, retry: false, recorded_as: not saved,       meaning: The same idempotency key was used with a different body.}
+  - {code: limit_reached,        status: 429, type: rate_limit_error,      retry: true,  recorded_as: limit_reached,   meaning: A gateway limit is reached. Wait for Retry-After.}
+  - {code: provider_busy,        status: 429, type: rate_limit_error,      retry: true,  recorded_as: rate_limited,    meaning: Every allowed provider account is at its limit. Wait for Retry-After.}
+  - {code: gateway_error,        status: 500, type: gateway_error,         retry: true,  recorded_as: gateway_error,   meaning: The gateway failed.}
+  - {code: provider_error,       status: 502, type: provider_error,        retry: false, recorded_as: provider_error,  meaning: The provider failed after all retries.}
+  - {code: no_healthy_route,     status: 503, type: provider_error,        retry: false, recorded_as: provider_outage, meaning: No allowed provider is healthy.}
+  - {code: timeout,              status: 504, type: provider_error,        retry: false, recorded_as: timeout,         meaning: The model did not answer in time.}

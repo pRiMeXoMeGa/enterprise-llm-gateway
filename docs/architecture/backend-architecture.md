@@ -36,7 +36,7 @@ Each part keeps to its own module, so moving it out later does not need a rewrit
 | Main database | Users, keys, prices, settings, audit log and report data |
 | Small fast store | Live counters for limits and budgets, and the event queue |
 
-See [Database](database.md) for the tables and rules.
+See [Database](database.md) for the tables and rules, and [API](api.md) for how applications and the admin website connect.
 
 ## How the parts communicate
 

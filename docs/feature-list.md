@@ -9,7 +9,7 @@ The product has 47 features across three releases. The numbers are permanent ref
 | 1 | Sign-in | Microsoft company sign-in, or email and password with a sign-up page |
 | 2 | Sessions and account security | Refresh tokens, password reset, two-step verification, device list |
 | 3 | Organizations, projects and teams | Separate data for each customer |
-| 4 | User management and roles | Invitations, nine roles, suspension, access reviews |
+| 4 | User management and roles | Invitations, nine roles plus a prompt reader role, suspension, access reviews |
 | 5 | Audit log | Reads, writes, sign-ins, before and after values |
 | 6 | Credential vault | Provider secrets, rotation, masked display, connection test |
 | 7 | Model catalog | Live discovery, approval, retirement of old models |

@@ -45,7 +45,7 @@ Checked on December 28, 2026. These are examples, not full lists, and providers 
 
 | Region | Confirmed | Not suitable |
 | --- | --- | --- |
-| UAE | OpenAI through its UAE address, for selected models, after contacting its sales team. Amazon Nova Pro and Nova Lite on Bedrock. Open models hosted on our own UAE servers. | Claude Sonnet 5 on Bedrock, which is offered from the UAE only through worldwide routing |
+| UAE | OpenAI through its UAE address, for selected models such as `gpt-5.6-luna` and `text-embedding-3-large`, after contacting its sales team. Amazon Nova Pro and Nova Lite on Bedrock. Open models hosted on our own UAE servers. | Claude Sonnet 5 on Bedrock, which is offered from the UAE only through worldwide routing |
 | EU | OpenAI through its EU address, which covers the EEA and Switzerland. Claude Sonnet 5 on Bedrock in Ireland and Stockholm. | The Bedrock `eu.` profile for strict EU-only data, because it can include Zurich and London |
 | India | OpenAI `gpt-6-luna`. Claude Sonnet 5 on Bedrock through the `in.` profile, which uses only Mumbai and Hyderabad. | Other OpenAI models at the India address until confirmed |
 | US | OpenAI through its US address. Claude Sonnet 5 on Bedrock in N. Virginia, or through the `us.` profile. | Any profile that starts with `global.` |
@@ -53,7 +53,8 @@ Checked on December 28, 2026. These are examples, not full lists, and providers 
 ### Still to confirm
 
 - **Azure in UAE North:** sources disagree. Several say chat models process in the UAE only with reserved capacity, and that pay-as-you-go covers only embeddings and speech to text. Get written confirmation from Microsoft before using it.
-- **OpenAI in the UAE:** which exact models process there, and whether access is approved. Batch jobs and audio are storage-only there.
+- **OpenAI in the UAE:** whether access is approved, and which models our account receives. Batch jobs and audio are storage-only there.
+- **OpenAI tools:** Code Interpreter, File Search and remote MCP servers process only in the US and Europe, so the Gateway refuses them in release 1. See [API](api.md).
 - **OpenAI account data:** its residency terms do not cover system data such as account, usage, billing and support records.
 - **Local law:** a legal adviser should confirm the rules for each region. This document is a technical design, not legal advice.
 
