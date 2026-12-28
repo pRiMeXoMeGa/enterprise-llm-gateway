@@ -20,6 +20,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 - There is no shared database, no shared sign-in and no fallback between regions.
 - Only a model that **processes** requests inside the region can be switched on. Storing data in the region is not enough.
 - The Gateway refuses to start if a provider address or data store does not match its region.
+- The database accepts a model only if its processing location is on the approved list. See [Database](database.md).
 - Network rules block calls to any address outside the approved list.
 - Email, alerts and error tracking follow the same rule, or carry no customer data.
 - Staff who support several regions sign in to each one separately.

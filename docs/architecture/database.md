@@ -1,0 +1,151 @@
+# Database
+
+Each region has one PostgreSQL database holding people, customers, settings, usage and the audit log. This design covers release 1. The full table definitions are in [schema.sql](../../database/schema.sql).
+
+![The most important database tables and how they connect](../../diagrams/database.svg)
+
+## Main decisions
+
+| Decision | Reason |
+| --- | --- |
+| PostgreSQL | One product covers settings, money and reports, and can hide each customer's rows from the others |
+| One database per region | Nothing is shared, so no customer data can leave through the database |
+| One database for all customers in a region | Far less to run than one per customer, with separation enforced by the database itself |
+| Requests and attempts in separate tables | A retry never counts as a second request |
+| Costs stored in US dollars | Providers mostly charge in dollars; other currencies are converted for display |
+| No summary tables at launch | One year of expected traffic is fast enough without them |
+| The Gateway has no database login | It reads published settings and writes to the queue, so a stolen Gateway login exposes no database |
+
+## Tables
+
+There are 65 tables in six groups.
+
+| Group | Tables | What it holds |
+| --- | --- | --- |
+| `identity` | 9 | People, Microsoft identities, passwords, second factors, sessions, refresh tokens, platform owners |
+| `tenancy` | 18 | Organizations, projects, teams, roles, service accounts, invitations, access requests, access reviews |
+| `catalog` | 6 | Providers, models, abilities, prices with dates, exchange rates |
+| `gateway` | 13 | Provider accounts, credentials, deployments, routes, API keys, limits, budgets, emergency stops |
+| `usage` | 8 | Tags, requests, attempts, cost lines, warnings, prompts and replies, playground chats |
+| `ops` | 11 | Region settings, settings releases, health checks, alerts, notifications, audit log, jobs |
+
+## How a request is stored
+
+1. The Gateway gives the request an ID, reserves its estimated cost and calls the model.
+2. When the reply ends, the Gateway puts one usage record on the queue.
+3. The Worker saves the request, each attempt and its cost lines together, then removes the record from the queue.
+4. If the same record arrives twice, the second copy is ignored because the ID already exists.
+
+An attempt keeps a link to the exact price it used, so later price changes never alter old costs. If no price was known, the cost stays empty instead of showing zero.
+
+## Rules the database enforces
+
+These hold even if the application has a bug.
+
+| Rule | How |
+| --- | --- |
+| Customers cannot see each other | Every customer table has row-level security. With no organization set, nothing is visible |
+| Records cannot point at another customer | Every link between customer tables includes the organization |
+| Models outside the region cannot be added | A deployment must use an approved processing location |
+| Nobody approves their own access request | The decision is refused if both people are the same |
+| Lifting a security stop needs a second person | The same check on emergency stops |
+| Old prices stay fixed, with one price at a time | An approved price can only be ended, never edited, and approved periods cannot overlap |
+| Refresh tokens work once | A session can hold only one unused token |
+| The audit log cannot be edited | Changes are refused, and each entry carries a fingerprint of the one before it |
+
+The fingerprints reveal an edited or missing entry inside the log, but not entries cut from the end. The newest fingerprint must therefore be copied to separate storage in the same region every hour.
+
+## Who can read what
+
+Each part of the application signs in with its own database login.
+
+| Login | Can use | Cannot see |
+| --- | --- | --- |
+| Sign-in | People, passwords, sessions, roles | Usage, provider accounts |
+| Admin website | One organization's settings and usage | Passwords, sessions, prompts in the log |
+| Prompt reader | Saved prompts of one organization, with each view logged | Everything else except request records |
+| Worker | One organization at a time, to save usage | Passwords, sessions |
+| Dashboards | Read-only usage and cost | Prompts, credentials, API keys |
+| Platform owner | Settings of all organizations in the region | Usage, prompts, passwords |
+
+Passwords use Argon2id. API keys and tokens are stored only as fingerprints. Provider secrets stay in the key vault, and the database holds just their address.
+
+## What is kept elsewhere
+
+| Place | What it holds |
+| --- | --- |
+| Fast store | Live limit and budget counters, cost reservations, circuit breakers, published settings, repeat-request keys and the usage queue |
+| Key vault | Provider secrets and encryption keys |
+| File storage | Uploaded images, audio and documents, plus backups |
+
+- The queue must save to disk. If it cannot be reached, each Gateway copy keeps records on its own disk and sends them later.
+- Live counters can be rebuilt from the request records after a failure.
+
+## How long data is kept
+
+These are starting proposals. A legal adviser should confirm them for each region.
+
+| Data | Kept for |
+| --- | --- |
+| Prompts and replies | Off by default; 30 days when switched on, set per project |
+| Request and cost records | 24 months |
+| Health checks | 30 days |
+| Audit log | Never deleted in release 1 |
+
+When a person is erased, their name, email and sign-in details are removed. Usage totals stay, linked to an anonymous ID.
+
+## Test results
+
+Tested on PostgreSQL 16 on December 28, 2026.
+
+**Rules:** all 32 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
+
+**Speed:** one year of made-up traffic, 1.8 million requests at 5,000 a day, used 2.6 GB. These times are from a small two-processor test computer, with one person using it.
+
+| Question | Time |
+| --- | --- |
+| Overview, last 24 hours | 0.03 s |
+| Overview, last 30 days | 0.15 s |
+| Overview, last 90 days | 0.35 s |
+| Daily cost by project, 90 days | 0.36 s |
+| Cost by type, 30 days | 1.0 s |
+| Find one run | under 0.01 s |
+
+Add summary tables when a common dashboard takes more than two seconds. Build them in 15-minute steps, because India's time zone is offset by a half hour and hourly totals cannot be regrouped into Indian days.
+
+### Run the tests
+
+Use a new, empty database for each test, never a real one.
+
+```bash
+createdb gateway_checks
+psql -v ON_ERROR_STOP=1 -1 -d gateway_checks -f database/schema.sql
+psql -v ON_ERROR_STOP=1 -d gateway_checks -f database/tests/checks.sql
+
+createdb gateway_speed
+psql -v ON_ERROR_STOP=1 -1 -d gateway_speed -f database/schema.sql
+psql -d gateway_speed -f database/tests/one-year-of-traffic.sql
+```
+
+## Later releases
+
+New features add tables and should not need changes to the main ones.
+
+| Release | Feature | New tables |
+| --- | --- | --- |
+| 2 | Company identity (19) | Automatic user removal records |
+| 2 | Guardrails (20) | Policies, findings |
+| 2 | Response caching (21) | Cache settings; replies stay in the fast store |
+| 2 | Routing rules (22) | Conditions on existing routes |
+| 2 | Chargeback (25) | Statements, provider invoices |
+| 2 | Prompt library (36) | Prompts, versions, test cases |
+| 2 | Batch jobs (37) | Jobs, job rows |
+| 2 | Safe model changes (39) | Experiments, results |
+| 2 | Runaway agent protection (44) | Runs, run limits |
+| 3 | Agent and MCP gateway (28) | Tools, permissions, tool calls |
+| 3 | Quality scoring (29) | Ratings, scores |
+
+## Still to decide
+
+- How long to keep request and cost records. The proposal is 24 months.
+- How long to keep the audit log after release 1.

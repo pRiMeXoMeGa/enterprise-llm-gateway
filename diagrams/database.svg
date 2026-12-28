@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 880" width="1240" height="880" role="img" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Main database tables and how they connect</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker></defs>
+<rect width="1240" height="880" fill="#fff"/>
+<text x="32" y="56" font-size="34" font-weight="700" fill="#1f2328">Main database: the most important tables</text>
+<text x="32" y="94" font-size="17" fill="#1f2328">Every request is one row. Every try to reach a model is a separate row, so retries never inflate the totals.</text>
+<text x="32" y="120" font-size="17" fill="#1f2328">Each region has its own copy of this database.</text>
+<path d="M157 262L157 323" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M457 262L457 323" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M582 206L631 206" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M757 262L757 323" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M757 436L757 497" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M1057 262L1057 323" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M932 554L883 554" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M582 554L631 554" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M457 436L457 497" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M332 380L283 380" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M157 436L157 497" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M457 610L457 671" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M757 610L757 671" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M582 728L631 728" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M882 728L931 728" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M332 728L283 728" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<path d="M932 380.0H912V700H883" stroke="#6b7280" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<rect x="32" y="150" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="157.0" y="178" font-size="13" text-anchor="middle" fill="#57606a">People</text><text x="157.0" y="206" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">User</text>
+<text x="157.0" y="232" font-size="15" text-anchor="middle" fill="#1f2328">Name, status</text>
+<rect x="332" y="150" width="250" height="112" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="457.0" y="178" font-size="13" text-anchor="middle" fill="#57606a">Customer</text><text x="457.0" y="206" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Organization</text>
+<text x="457.0" y="232" font-size="15" text-anchor="middle" fill="#1f2328">One customer</text>
+<rect x="632" y="150" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="757.0" y="178" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="757.0" y="206" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Provider subscription</text>
+<text x="757.0" y="232" font-size="15" text-anchor="middle" fill="#1f2328">Contract, renewal date</text>
+<rect x="932" y="150" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="1057.0" y="178" font-size="13" text-anchor="middle" fill="#57606a">Catalog</text><text x="1057.0" y="206" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Model</text>
+<text x="1057.0" y="232" font-size="15" text-anchor="middle" fill="#1f2328">Abilities, retirement date</text>
+<rect x="32" y="324" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="157.0" y="352" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="157.0" y="380" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">API key</text>
+<text x="157.0" y="406" font-size="15" text-anchor="middle" fill="#1f2328">Fingerprint only, expiry</text>
+<rect x="332" y="324" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="457.0" y="352" font-size="13" text-anchor="middle" fill="#57606a">Customer</text><text x="457.0" y="380" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Project</text>
+<text x="457.0" y="406" font-size="15" text-anchor="middle" fill="#1f2328">Owner, privacy settings</text>
+<rect x="632" y="324" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="757.0" y="352" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="757.0" y="380" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Provider account</text>
+<text x="757.0" y="406" font-size="15" text-anchor="middle" fill="#1f2328">Vault address of its secret</text>
+<rect x="932" y="324" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="1057.0" y="352" font-size="13" text-anchor="middle" fill="#57606a">Catalog</text><text x="1057.0" y="380" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Price version</text>
+<text x="1057.0" y="406" font-size="15" text-anchor="middle" fill="#1f2328">Valid from and until</text>
+<rect x="32" y="498" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="157.0" y="526" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="157.0" y="554" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Limits and budgets</text>
+<text x="157.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">By project, user or key</text>
+<rect x="332" y="498" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="457.0" y="526" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="457.0" y="554" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Route</text>
+<text x="457.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">Load sharing and fallback</text>
+<rect x="632" y="498" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="757.0" y="526" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="757.0" y="554" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Deployment</text>
+<text x="757.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">One model in one account</text>
+<rect x="932" y="498" width="250" height="112" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="1057.0" y="526" font-size="13" text-anchor="middle" fill="#57606a">Region</text><text x="1057.0" y="554" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Approved location</text>
+<text x="1057.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">The region lock</text>
+<rect x="32" y="672" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
+<text x="157.0" y="700" font-size="13" text-anchor="middle" fill="#57606a">Usage</text><text x="157.0" y="728" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Prompt and reply</text>
+<text x="157.0" y="754" font-size="15" text-anchor="middle" fill="#1f2328">Encrypted, off by default</text>
+<rect x="332" y="672" width="250" height="112" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="457.0" y="700" font-size="13" text-anchor="middle" fill="#57606a">Usage</text><text x="457.0" y="728" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Request</text>
+<text x="457.0" y="754" font-size="15" text-anchor="middle" fill="#1f2328">Who, tags, result, total cost</text>
+<rect x="632" y="672" width="250" height="112" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="757.0" y="700" font-size="13" text-anchor="middle" fill="#57606a">Usage</text><text x="757.0" y="728" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Attempt</text>
+<text x="757.0" y="754" font-size="15" text-anchor="middle" fill="#1f2328">Model, delay, error, cost</text>
+<rect x="932" y="672" width="250" height="112" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="1057.0" y="700" font-size="13" text-anchor="middle" fill="#57606a">Usage</text><text x="1057.0" y="728" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Cost line</text>
+<text x="1057.0" y="754" font-size="15" text-anchor="middle" fill="#1f2328">Input, output, cached, ...</text>
+<text x="32" y="826" font-size="15" fill="#57606a">An arrow points to the records that belong to, or use, the box it starts from. Blue marks the tables that matter most.</text>
+<text x="32" y="850" font-size="15" fill="#57606a">Not shown: sign-in, roles, approvals, emergency stops, alerts, settings releases and the audit log.</text></svg>

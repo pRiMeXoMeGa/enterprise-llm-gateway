@@ -49,5 +49,5 @@ Rules that keep the gateway's figures trustworthy and its controls effective.
 
 - Run the gateway and the monitoring service separately, so a slow report cannot delay a model call.
 - Keep only secrets in the key vault. Keep prices and capabilities in a versioned database.
-- Build report data with hourly and daily jobs, and alert when a repair job is late.
+- Read dashboards from the request records at first. If summary tables are added later, build them in 15-minute steps and alert when a job is late.
 - Share cache state between gateway instances.

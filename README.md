@@ -2,7 +2,7 @@
 
 One secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements and the first backend architecture are written. Database and API design come next.
+**Status:** requirements, backend architecture and database design are written. API design comes next.
 
 ## Documents
 
@@ -15,6 +15,8 @@ One secure front door for every AI model a company uses: a single API, two ways 
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
 | [Backend architecture](docs/architecture/backend-architecture.md) | Services, data stores, how they communicate, and the options considered |
 | [Regions](docs/architecture/regions.md) | What stays inside each region, and which models run there |
+| [Database](docs/architecture/database.md) | Tables, how customers are kept apart, and test results |
+| [Database files](database/schema.sql) | The table definitions, with [rule checks](database/tests/checks.sql) and a [one-year traffic test](database/tests/one-year-of-traffic.sql) |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
 | [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
 | [Reference analysis](docs/reference/reference-analysis.md) | Problems and gaps found in an existing gateway, with the rule to build instead |
@@ -23,6 +25,10 @@ One secure front door for every AI model a company uses: a single API, two ways 
 ## Backend architecture
 
 ![Backend architecture: one full copy per region, two services in each](diagrams/backend-architecture.svg)
+
+## Main database
+
+![The most important database tables and how they connect](diagrams/database.svg)
 
 ## Request path
 
@@ -34,7 +40,6 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 ## Next steps
 
-1. Database design
-2. API design
-3. Tech stack
-4. Deployment
+1. API design
+2. Tech stack
+3. Deployment
