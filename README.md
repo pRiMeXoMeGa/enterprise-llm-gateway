@@ -2,7 +2,7 @@
 
 One secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements are written. Architecture, database and API design come next.
+**Status:** requirements and the first backend architecture are written. Database and API design come next.
 
 ## Documents
 
@@ -13,10 +13,15 @@ One secure front door for every AI model a company uses: a single API, two ways 
 | [Extended features](docs/extended-features.md) | Features 33 to 46: contents, rules, dependencies and finish line |
 | [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
+| [Backend architecture](docs/architecture/backend-architecture.md) | Services, data stores, how they communicate, and the options considered |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
 | [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
 | [Reference analysis](docs/reference/reference-analysis.md) | Problems and gaps found in an existing gateway, with the rule to build instead |
 | [Research report](docs/reference/research-report.md) | Competitor comparison, sign-in research, suggested architecture and data model, with sources |
+
+## Backend architecture
+
+![Backend architecture: two services now, four when we grow](diagrams/backend-architecture.svg)
 
 ## Request path
 
@@ -28,7 +33,7 @@ One secure front door for every AI model a company uses: a single API, two ways 
 
 ## Next steps
 
-1. Architecture and technical diagram
+1. Choose the country where data must stay
 2. Database design
 3. API design
 4. Tech stack
