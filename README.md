@@ -2,7 +2,7 @@
 
 One secure front door for every AI model a company uses, from OpenAI, Claude, Azure and Amazon to open models it hosts itself: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements, architecture, database, API and tech stack are decided. Building release 1 comes next. Deployment is planned separately.
+**Status:** requirements, architecture, database, API and tech stack are decided. The design documents are complete. Building starts when the project owner decides. Deployment is planned separately.
 
 ## Documents
 
@@ -14,8 +14,13 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | [Extended features](docs/extended-features.md) | Features 33 to 47: contents, rules, dependencies and finish line |
 | [Feature enhancements](docs/feature-enhancements.md) | 14 ideas for later, not yet approved |
 | [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
+| [Screens](docs/screens.md) | Designs for the main pages of the admin website |
+| [Dashboard formulas](docs/dashboard-formulas.md) | The exact meaning of every number |
+| [Security plan](docs/security-plan.md) | Likely attacks, protections and what must be true before launch |
+| [Test plan](docs/test-plan.md) | What is tested, when, and what must pass |
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
 | [Backend architecture](docs/architecture/backend-architecture.md) | Services, data stores, how they communicate, and the options considered |
+| [Gateway inner workings](docs/architecture/gateway-internals.md) | Settings, budgets, limits, retries and what happens when a part fails |
 | [Regions](docs/architecture/regions.md) | What stays inside each region, and which models run there |
 | [Database](docs/architecture/database.md) | Tables, how customers are kept apart, and test results |
 | [API](docs/architecture/api.md) | What applications and the admin website can call, errors, and test results |
@@ -51,8 +56,8 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 
 ## Next steps
 
-1. Design the first screens of the admin website
-2. Build release 1, following the [build order](docs/build-order.md)
+1. Review the design documents and the [assumptions](docs/decisions.md#assumed-until-confirmed)
+2. Build release 1, following the [build order](docs/build-order.md), when the project owner decides
 3. Deployment plan, handled separately by the project owner
 
 ## License

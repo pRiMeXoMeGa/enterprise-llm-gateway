@@ -16,6 +16,7 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Arabic | English first, with everything needed to add Arabic built in from the start | [Languages](architecture/languages.md) |
 | Keeping usage records | 24 months for now | [Database](architecture/database.md) |
 | Deployment | Planned separately by the project owner | |
+| Building | Design documents only, until the project owner says to start building | |
 | Ideas for later | 14 ideas recorded, none approved yet | [Feature enhancements](feature-enhancements.md) |
 
 ## Assumed until confirmed
@@ -24,6 +25,9 @@ What has been decided, and what is still open. All decisions below are from Dece
 | --- | --- |
 | Who creates an organization | Only the platform owner; everyone else joins by invitation or company sign-in |
 | Cloud for the UAE | Azure |
+| Limits and budgets cannot be checked, because the fast store is down | Calls continue for 60 seconds, then are refused |
+| A caller sets no output limit | The project's standard limit of 8,000 tokens applies |
+| Look of the admin website | As drawn in [Screens](screens.md) |
 
 ## Still open
 
@@ -34,12 +38,6 @@ What has been decided, and what is still open. All decisions below are from Dece
 | How long to keep the audit log | The end of the first year of use |
 | Legal check for each region | The first real customer data |
 
-## Design documents still to write
+## Design documents
 
-| Document | Needed before |
-| --- | --- |
-| Screen designs for the admin website | Building the first pages |
-| Gateway inner workings: published settings, budget reservations and counters | Building the Gateway |
-| Dashboard formulas | Building the dashboards |
-| Security plan: likely attacks and protections | Launch, and best started early |
-| Test plan | Launch, and best started early |
+All planned design documents are written. Remaining pages of the admin website are drawn just before they are built, see [Screens](screens.md#still-to-design).

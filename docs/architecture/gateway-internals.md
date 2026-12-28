@@ -1,0 +1,144 @@
+# Gateway inner workings
+
+How the Gateway decides, reserves, calls and records. All numbers are starting proposals and can be changed in settings.
+
+## The life of one call
+
+1. Read the key or token, and find the organization, project, team and person.
+2. Check the request against the model's limits, and add missing tags.
+3. Choose the possible models from the route, leaving out any that are not allowed, not healthy or not in the region.
+4. Work out the highest possible cost.
+5. In one step in the fast store: check emergency stops, then limits, then budgets, and reserve the cost.
+6. Call the model. Retry or fall back if needed.
+7. Send the reply, part by part when streaming.
+8. Replace the reserved cost with the real cost.
+9. Put one usage record on the queue.
+
+Step 5 happens in a single visit to the fast store. Either everything is reserved or nothing is, so two calls arriving together can never both take the last of a budget.
+
+## Settings: from Control to the Gateway
+
+| Step | What happens |
+| --- | --- |
+| 1 | An administrator saves a change in Control |
+| 2 | Control checks all settings together and refuses broken ones |
+| 3 | Control publishes a new numbered version for that organization, with a signature |
+| 4 | Each Gateway copy is told at once, and also looks for itself every 5 seconds |
+| 5 | The Gateway checks the signature, then switches to the whole new version at once |
+| 6 | It saves a copy on its own disk and reports which version it uses |
+
+- **Bad version:** the Gateway keeps the old one and raises an alert.
+- **Control is down:** calls continue with the last version.
+- **Gateway restarts while the fast store is down:** it starts from the copy on its disk.
+- **What a version holds:** keys as fingerprints, projects, teams, routes, models, prices, limits, budgets and tag rules. Provider secrets are never included, only their address in the vault.
+- **Provider secrets:** read from the vault when needed and kept in memory for at most 5 minutes.
+
+## Budgets
+
+### Which budgets apply
+
+A call is checked against every budget it falls under: key, person, team, project and organization. The first one that is full stops it. A budget set to "alert only" never stops a call.
+
+### Reserving the cost
+
+- **Highest possible cost** = input tokens plus 10% for counting differences, plus the output limit, at the prices of the most expensive model the route may use.
+- **Output limit:** the caller's own, or the project's standard limit of 8,000 tokens if the caller sets none. The caller sees this as a warning.
+- **Check:** money spent, plus money reserved, plus this call must not pass the budget.
+- **Afterwards:** the reservation is given back and the real cost is added.
+
+Example: a team has $5.00 and has spent $4.60. One call is running with $0.30 reserved. A new call that could cost $0.15 is refused, because $4.60 + $0.30 + $0.15 is more than $5.00. If the running call ends at $0.10, the total is $4.70 and the new call fits.
+
+### When something goes wrong
+
+| Case | What happens |
+| --- | --- |
+| A Gateway copy dies during a call | The reservation is given back once the longest allowed call time has passed |
+| The usage record arrives later | The real cost is still added |
+| The same record arrives twice | It is counted once |
+| The fast store loses its data | Totals are rebuilt from the saved requests |
+| Real cost is higher than reserved | The real cost is counted, and the difference is reported so the estimate can be improved |
+
+### Near and at the limit
+
+- Alerts at 50%, 80% and 100%, each sent once per period.
+- **Block:** new calls get a clear "budget reached" error. Running calls may finish.
+- **Cheaper route:** from 80%, calls move to the cheaper route. At 100% they are blocked.
+- A budget period follows the time zone of the budget, so a month starts at midnight in Dubai for a Dubai budget.
+
+## Limits
+
+| Limit | How it is counted |
+| --- | --- |
+| Requests per minute | Over the last 60 seconds, not the clock minute, so nobody gets double at the change of a minute |
+| Tokens per minute | Reserved like money, then corrected to the real number |
+| Calls at the same time | A place is freed when the call ends, or after the longest allowed call time |
+
+A refused caller is told how long to wait.
+
+## Choosing a model
+
+A route has steps. Models in the same step share the traffic. The next step is the fallback.
+
+1. Remove models that the project may not use, that cannot do what was asked, that are stopped, or whose account is paused.
+2. Share the rest by weight, by fewest running calls or by shortest delay, as set for the route.
+3. Keep one conversation on one account where possible, so the provider's own cache keeps saving money.
+4. Move traffic away from an account before it reaches the provider's limit.
+
+If nothing is left in any step, the caller gets a clear error naming the reason.
+
+## Retries and fallback
+
+| Provider's answer | What the Gateway does |
+| --- | --- |
+| Too many requests (429) | Try another account; if there is none, wait as told and retry |
+| Server error or timeout | Retry after about 0.5 seconds, then 1 second, then fall back |
+| Bad request (400) | Return the error, no retry |
+| Sign-in refused (401, 403) | Pause the account, alert its owner, fall back |
+| Model withdrawn (404) | Mark it as retired, alert the owner, fall back |
+
+- At most 2 retries for one model and 5 attempts for one request.
+- After the first part of a stream has been sent, the Gateway never switches models. It ends with a clear error and marks the reply as partial.
+- **Pausing a failing account:** if half of at least 10 calls fail within 30 seconds, the account is paused for 30 seconds. One trial call then decides whether it returns.
+
+## Time limits
+
+| Limit | Start value |
+| --- | --- |
+| Connecting to a provider | 5 seconds |
+| Waiting for the first part of a reply | 60 seconds |
+| Silence in the middle of a stream | 30 seconds |
+| The whole request, with retries and fallback | 120 seconds, set per route |
+
+If the caller leaves, the Gateway stops the model call and records what was used so far.
+
+## Emergency stop
+
+The list of stops is checked in step 5 of every call. A stop therefore works from the next call, without waiting for a new settings version. Running calls finish or are cancelled, as chosen by the person who started the stop.
+
+## Repeated requests
+
+With an `Idempotency-Key`, the first reply is kept encrypted for one hour.
+
+| Second request | Answer |
+| --- | --- |
+| Same key, same body, first call finished | The first reply again, with no new cost |
+| Same key, first call still running | "In progress", try again shortly |
+| Same key, different body | Refused |
+
+## When a part fails
+
+| What fails | What callers notice |
+| --- | --- |
+| Control | Nothing. Settings and reports wait |
+| Main database | Nothing. Usage records wait on the queue |
+| One Gateway copy | Its running calls fail; new calls go to the other copy |
+| Fast store, for a moment | Nothing. Each copy continues from its last known numbers |
+| Fast store, longer than 60 seconds | Calls are refused, because budgets and stops can no longer be checked |
+| Queue | Nothing. Records wait on the Gateway's own disk |
+| Key vault | Nothing for 5 minutes, then calls that need a new secret fail |
+
+## Changes this needs when we build
+
+- A standard output limit for each project
+- The percentage at which a budget moves to its cheaper route
+- A signature on every published settings version

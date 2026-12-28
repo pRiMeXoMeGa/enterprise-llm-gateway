@@ -36,7 +36,7 @@ Each part keeps to its own module, so moving it out later does not need a rewrit
 | Main database | Users, keys, prices, settings, audit log and report data |
 | Small fast store | Live counters for limits and budgets, and the event queue |
 
-See [Database](database.md) for the tables and rules, [API](api.md) for how applications and the admin website connect, [Providers](providers.md) for the models behind it, and [Tech stack](tech-stack.md) for the tools used to build it.
+See [Gateway inner workings](gateway-internals.md) for how each call is handled, [Database](database.md) for the tables and rules, [API](api.md) for how applications and the admin website connect, [Providers](providers.md) for the models behind it, and [Tech stack](tech-stack.md) for the tools used to build it.
 
 ## How the parts communicate
 

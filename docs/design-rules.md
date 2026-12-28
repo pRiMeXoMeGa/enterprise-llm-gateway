@@ -2,6 +2,8 @@
 
 Rules that keep the gateway's figures trustworthy and its controls effective.
 
+The exact formulas are in [Dashboard formulas](dashboard-formulas.md).
+
 ## Counting requests and errors
 
 - Report the result the user received separately from the result of each attempt.

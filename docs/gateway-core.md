@@ -6,6 +6,8 @@ The gateway should reject a bad request as early as possible, before it costs mo
 
 Retries and fallback both sit in step 6. A fallback model must pass the same access, region and budget rules as the first choice.
 
+See [Gateway inner workings](architecture/gateway-internals.md) for the details and starting values.
+
 ## Retries and fallback
 
 - **Retry** rate limits (429), timeouts and server errors, with growing random delays, and follow the provider's `Retry-After`
