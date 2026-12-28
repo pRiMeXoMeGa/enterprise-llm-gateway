@@ -9,6 +9,7 @@ One secure front door for every AI model a company uses: a single API, two ways 
 | Document | What it covers |
 | --- | --- |
 | [Feature list](docs/feature-list.md) | All 46 features, numbered and grouped by release |
+| [Feature specification](docs/feature-specification.md) | Every page and module in detail |
 | [Extended features](docs/extended-features.md) | Features 33 to 46: contents, rules, dependencies and finish line |
 | [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
