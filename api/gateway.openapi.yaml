@@ -32,6 +32,7 @@ paths:
         format, so use `/responses` when an application needs both.
       parameters: &call_headers
         - $ref: '#/components/parameters/Project'
+        - $ref: '#/components/parameters/Team'
         - $ref: '#/components/parameters/Tags'
         - $ref: '#/components/parameters/RunId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -230,6 +231,11 @@ components:
       name: Gateway-Project
       in: header
       description: Project ID. Needed only with a signed token that can use several projects. A key already belongs to one project.
+      schema: {type: string, format: uuid}
+    Team:
+      name: Gateway-Team
+      in: header
+      description: Team ID. Needed only with a signed token, when the person is in several teams of the project. Membership is checked. A key already names its team.
       schema: {type: string, format: uuid}
     Tags:
       name: Gateway-Tags

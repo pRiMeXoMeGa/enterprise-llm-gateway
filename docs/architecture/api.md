@@ -7,7 +7,7 @@ There are two APIs in each region. Applications call the Gateway API. The admin 
 | File | What it is |
 | --- | --- |
 | [gateway.openapi.yaml](../../api/gateway.openapi.yaml) | The Gateway API: 5 operations and every error code |
-| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 182 operations, each with the permission it needs |
+| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 186 operations, each with the permission it needs |
 | [usage-record.schema.json](../../api/usage-record.schema.json) | The record the Gateway sends to the Worker after each request |
 
 ## Main decisions
@@ -63,7 +63,7 @@ print(reply.gateway["cost"]["total_usd"], reply.gateway["warnings"])
 | `fallback` | Models to try next; an empty list switches fallback off |
 | `on_mismatch` | Adjust a value that does not fit the model, or reject the request |
 
-Tools that cannot change the request body can send tags in the `Gateway-Tags` header. The person and organization always come from the key or token, never from the request.
+Tools that cannot change the request body can send tags in the `Gateway-Tags` header. The person, team and organization always come from the key or a checked token, never from the request text.
 
 ### What every reply adds
 
@@ -104,13 +104,13 @@ Address: `https://uae.<domain>/api/v1`
 | Sign-in | 10 | Microsoft or email and password, reset, session renewal |
 | My account | 15 | Profile, devices, second factors, notifications |
 | Organization | 24 | Settings, company sign-in, people, roles, invitations |
-| Projects | 32 | Projects, teams, service accounts, access requests and reviews |
+| Projects | 33 | Projects, teams, service accounts, access requests and reviews |
 | Providers and models | 25 | Accounts, secrets, deployments, models, prices, cost calculator |
 | Traffic control | 23 | Routes, API keys, limits, budgets, emergency stops |
 | Usage and cost | 10 | Dashboards, request search, runs, tags, hosting costs, saved prompts |
 | Playground | 8 | Conversations and embedding tests |
 | Operations | 21 | Health, alerts, settings history, audit log |
-| Region | 14 | Organizations, approved locations, public models and prices; platform owners only |
+| Region | 17 | Organizations, approved locations, public models, abilities, prices and exchange rates; platform owners only |
 
 ### Rules
 

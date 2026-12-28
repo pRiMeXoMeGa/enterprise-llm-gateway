@@ -16,7 +16,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 
 ## Rules
 
-- An organization belongs to one region, chosen at sign-up. A company working in two regions has a separate organization in each.
+- An organization belongs to one region, chosen when it is created. A company working in two regions has a separate organization in each.
 - There is no shared database, no shared sign-in and no fallback between regions.
 - Only a model that **processes** requests inside the region can be switched on. Storing data in the region is not enough.
 - The Gateway refuses to start if a provider address or data store does not match its region.
@@ -33,11 +33,11 @@ One settings file describes each region. The code is identical everywhere.
 | --- | --- |
 | Region name | `uae` |
 | Web address | `uae.<product domain>` |
-| Cloud location | Chosen in the tech stack step |
+| Cloud location | Chosen in the deployment plan |
 | Approved providers and addresses | Listed one by one |
 | Approved models | Listed one by one, with the date they were checked |
 | Data retention | Set by local rules |
-| Default currency and time zone | AED, Asia/Dubai |
+| Default currency, time zone and language | AED, Asia/Dubai, English |
 
 ## Models that run inside each region
 

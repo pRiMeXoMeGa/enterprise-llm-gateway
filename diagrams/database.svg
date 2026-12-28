@@ -48,7 +48,7 @@
 <text x="1057.0" y="406" font-size="15" text-anchor="middle" fill="#1f2328">Valid from and until</text>
 <rect x="32" y="498" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
 <text x="157.0" y="526" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="157.0" y="554" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Limits and budgets</text>
-<text x="157.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">By project, user or key</text>
+<text x="157.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">By project, team, user, key</text>
 <rect x="332" y="498" width="250" height="112" rx="10" fill="#eff1f3" stroke="#6b7280" stroke-width="1.2"/>
 <text x="457.0" y="526" font-size="13" text-anchor="middle" fill="#57606a">Gateway</text><text x="457.0" y="554" font-size="18" font-weight="700" text-anchor="middle" fill="#1f2328">Route</text>
 <text x="457.0" y="580" font-size="15" text-anchor="middle" fill="#1f2328">Load sharing and fallback</text>

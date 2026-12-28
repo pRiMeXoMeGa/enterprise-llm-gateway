@@ -49,6 +49,7 @@ create table identity.users (
   status         text not null default 'pending'
                  check (status in ('pending','active','suspended','erased')),
   time_zone      text,
+  language       text check (language ~ '^[a-z]{2}(-[A-Z]{2})?$'),   -- empty means the organization's default
   created_at     timestamptz not null default now(),
   last_seen_at   timestamptz
 );
@@ -144,6 +145,7 @@ create table tenancy.organizations (
   status         text not null default 'active' check (status in ('active','suspended','closed')),
   display_currency char(3) not null default 'USD',
   time_zone      text not null default 'UTC',
+  default_language text not null default 'en' check (default_language ~ '^[a-z]{2}(-[A-Z]{2})?$'),
   usage_retention_months int not null default 24 check (usage_retention_months between 1 and 120),
   created_at     timestamptz not null default now()
 );
@@ -214,12 +216,15 @@ create table tenancy.projects (
   foreign key (organization_id, owner_id) references tenancy.organization_members (organization_id, user_id)
 );
 
+-- A team works inside one project and can have its own budget, limits and reports.
 create table tenancy.teams (
   organization_id uuid not null references tenancy.organizations,
   id             uuid not null default gen_random_uuid() primary key,
   project_id     uuid not null,
   name           text not null,
+  status         text not null default 'active' check (status in ('active','archived')),
   unique (organization_id, id),
+  unique (organization_id, project_id, id),
   unique (organization_id, project_id, name),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id)
 );
@@ -228,6 +233,7 @@ create table tenancy.team_members (
   organization_id uuid not null,
   team_id        uuid not null,
   user_id        uuid not null,
+  is_lead        boolean not null default false,   -- a lead also sees each member's usage
   primary key (organization_id, team_id, user_id),
   foreign key (organization_id, team_id) references tenancy.teams (organization_id, id),
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id)
@@ -596,6 +602,7 @@ create table gateway.api_keys (
   organization_id uuid not null,
   id             uuid not null default gen_random_uuid() primary key,
   project_id     uuid not null,
+  team_id        uuid,                             -- usage of this key counts for this team
   user_id        uuid,
   service_account_id uuid,
   name           text not null,
@@ -612,6 +619,7 @@ create table gateway.api_keys (
   unique (organization_id, id),
   constraint one_owner check (num_nonnulls(user_id, service_account_id) = 1),
   foreign key (organization_id, replaced_by) references gateway.api_keys (organization_id, id),
+  foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
   foreign key (organization_id, service_account_id) references tenancy.service_accounts (organization_id, id)
@@ -627,18 +635,22 @@ create table gateway.api_key_models (
   foreign key (organization_id, api_key_id) references gateway.api_keys (organization_id, id)
 );
 
--- Limits and budgets apply to every column that is filled in.
+-- Limits and budgets apply to every column that is filled in. A call must fit every budget it falls under:
+-- key, person, team, project and organization. The first one to run out stops it.
 create table gateway.limits (
   organization_id uuid not null references tenancy.organizations,
   id             uuid not null default gen_random_uuid() primary key,
   project_id     uuid,
+  team_id        uuid,
   user_id        uuid,
   api_key_id     uuid,
   model_id       uuid references catalog.models,
   measure        text not null check (measure in ('requests_per_minute','tokens_per_minute','requests_at_once')),
   maximum        bigint not null check (maximum >= 0),
   expires_at     timestamptz,
-  unique nulls not distinct (organization_id, project_id, user_id, api_key_id, model_id, measure),
+  unique nulls not distinct (organization_id, project_id, team_id, user_id, api_key_id, model_id, measure),
+  constraint team_limit_names_its_project check (team_id is null or project_id is not null),
+  foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
   foreign key (organization_id, api_key_id) references gateway.api_keys (organization_id, id)
@@ -648,6 +660,7 @@ create table gateway.budgets (
   organization_id uuid not null references tenancy.organizations,
   id             uuid not null default gen_random_uuid() primary key,
   project_id     uuid,
+  team_id        uuid,
   user_id        uuid,
   api_key_id     uuid,
   period         text not null default 'month' check (period in ('day','week','month')),
@@ -658,7 +671,9 @@ create table gateway.budgets (
   cheaper_route_id uuid,
   status         text not null default 'active' check (status in ('active','disabled')),
   unique (organization_id, id),
-  unique nulls not distinct (organization_id, project_id, user_id, api_key_id, period),
+  unique nulls not distinct (organization_id, project_id, team_id, user_id, api_key_id, period),
+  constraint team_budget_names_its_project check (team_id is null or project_id is not null),
+  foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
   foreign key (organization_id, api_key_id) references gateway.api_keys (organization_id, id),
@@ -732,6 +747,7 @@ create table usage.requests (
   organization_id uuid not null references tenancy.organizations,
   id             uuid not null primary key,        -- created by the Gateway, so a repeat delivery is ignored
   project_id     uuid not null,
+  team_id        uuid,                             -- from the key or a checked membership, never from the caller's text
   user_id        uuid,
   service_account_id uuid,
   api_key_id     uuid,
@@ -788,6 +804,7 @@ create table usage.requests (
   foreign key (organization_id, service_account_id) references tenancy.service_accounts (organization_id, id),
   foreign key (organization_id, api_key_id) references gateway.api_keys (organization_id, id),
   foreign key (organization_id, route_id) references gateway.routes (organization_id, id),
+  foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id),
   foreign key (organization_id, platform_id) references usage.tag_values (organization_id, id),
   foreign key (organization_id, module_id) references usage.tag_values (organization_id, id),
   foreign key (organization_id, sub_module_id) references usage.tag_values (organization_id, id),
@@ -804,6 +821,7 @@ create table usage.requests (
 create index requests_by_time    on usage.requests (organization_id, started_at desc);
 create index requests_by_project on usage.requests (organization_id, project_id, started_at desc);
 create index requests_by_user    on usage.requests (organization_id, user_id, started_at desc);
+create index requests_by_team    on usage.requests (organization_id, team_id, started_at desc) where team_id is not null;
 create index requests_by_run     on usage.requests (organization_id, run_id);
 
 create table usage.attempts (
@@ -1132,7 +1150,7 @@ grant insert, update, delete on usage.playground_conversations, usage.playground
 grant insert on ops.audit_events to app_control;
 revoke select on usage.request_contents from app_control;
 revoke insert, update, delete on tenancy.organizations, tenancy.roles, tenancy.role_permissions from app_control;
-grant update (name, display_currency, time_zone, usage_retention_months) on tenancy.organizations to app_control;
+grant update (name, display_currency, time_zone, default_language, usage_retention_months) on tenancy.organizations to app_control;
 -- Contract prices only: row-level security refuses a price without the current organization.
 grant insert, update on catalog.price_versions to app_control;
 grant insert on catalog.price_lines to app_control;

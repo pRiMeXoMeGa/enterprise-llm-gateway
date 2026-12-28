@@ -43,10 +43,10 @@ def columns(table):
 
 # ---- Resources: API name -> table, and fields a caller may write ---------------------------------
 R = {
-    "User": ("identity.users", "display_name time_zone"),
+    "User": ("identity.users", "display_name time_zone language"),
     "Session": ("identity.sessions", ""),
     "SecondFactor": ("identity.second_factors", "kind label"),
-    "Organization": ("tenancy.organizations", "name display_currency time_zone usage_retention_months"),
+    "Organization": ("tenancy.organizations", "name display_currency time_zone default_language usage_retention_months"),
     "Domain": ("tenancy.organization_domains", "domain require_microsoft"),
     "MicrosoftTenant": ("tenancy.microsoft_tenants", "tenant_id create_users_on_first_sign_in"),
     "MicrosoftRole": ("tenancy.microsoft_role_mappings", "tenant_id entra_role role_code"),
@@ -54,7 +54,8 @@ R = {
     "RoleAssignment": ("tenancy.role_assignments", "user_id role_code project_id expires_at"),
     "Invitation": ("tenancy.invitations", "email role_code project_id"),
     "Project": ("tenancy.projects", "name owner_id cost_centre environment status data_level content_logging content_retention_days on_mismatch"),
-    "Team": ("tenancy.teams", "project_id name"),
+    "Team": ("tenancy.teams", "project_id name status"),
+    "TeamMember": ("tenancy.team_members", "user_id is_lead"),
     "ServiceAccount": ("tenancy.service_accounts", "project_id name owner_id status"),
     "WorkloadIdentity": ("tenancy.workload_identities", "issuer subject audience"),
     "AccessReview": ("tenancy.access_reviews", "name reviewer_id due_at"),
@@ -64,6 +65,8 @@ R = {
     "Comment": ("tenancy.access_request_comments", "body"),
     "Provider": ("catalog.providers", "code name status_page_url"),
     "Model": ("catalog.models", "provider_id name made_by is_open_weight kind lifecycle vector_space released_on retires_on"),
+    "Capabilities": ("catalog.model_capabilities", "valid_during context_tokens max_output_tokens input_media supports_tools supports_streaming reasoning_levels extra source_url"),
+    "ExchangeRate": ("catalog.exchange_rates", "currency rate_date units_per_usd source"),
     "Price": ("catalog.price_versions", "model_id service_tier valid_during basis source"),
     "Subscription": ("gateway.provider_subscriptions", "provider_id name renews_on"),
     "Account": ("gateway.provider_accounts", "subscription_id name connection_type sign_in_method is_self_hosted endpoint_host base_path owner_id status requests_per_minute tokens_per_minute"),
@@ -72,9 +75,9 @@ R = {
     "ProjectModel": ("gateway.project_models", "model_id expires_at"),
     "Route": ("gateway.routes", "project_id name balance_by max_retries timeout_seconds status"),
     "RouteTarget": ("gateway.route_targets", "deployment_id step weight"),
-    "ApiKey": ("gateway.api_keys", "project_id service_account_id name allowed_ips expires_at"),
-    "Limit": ("gateway.limits", "project_id user_id api_key_id model_id measure maximum expires_at"),
-    "Budget": ("gateway.budgets", "project_id user_id api_key_id period time_zone amount_usd alert_percents at_limit cheaper_route_id status"),
+    "ApiKey": ("gateway.api_keys", "project_id team_id service_account_id name allowed_ips expires_at"),
+    "Limit": ("gateway.limits", "project_id team_id user_id api_key_id model_id measure maximum expires_at"),
+    "Budget": ("gateway.budgets", "project_id team_id user_id api_key_id period time_zone amount_usd alert_percents at_limit cheaper_route_id status"),
     "BudgetPeriod": ("gateway.budget_periods", ""),
     "EmergencyStop": ("gateway.emergency_stops", "provider_id model_id project_id user_id api_key_id reason is_security running_requests ends_at"),
     "Tag": ("usage.tag_values", "name parent_id status merged_into"),
@@ -121,6 +124,9 @@ schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, 
 schemas["PriceInput"]["required"].append("lines")
 schemas["Model"]["properties"]["capabilities"] = {"type": "object", "properties": {
     c["name"]: field(c) for c in COLUMNS["catalog.model_capabilities"] if c["name"] not in ("id", "model_id")}}
+ids = {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Models this key may use. Empty means every model the project may use."}
+for k in ("ApiKey", "ApiKeyInput"):
+    schemas[k]["properties"]["model_ids"] = ids
 schemas["Route"]["properties"]["targets"] = {"type": "array", "items": ref("RouteTarget")}
 for k in ("RouteInput", "RouteChange"):
     schemas[k]["properties"]["targets"] = {"type": "array", "minItems": 1, "items": ref("RouteTargetInput")}
@@ -156,7 +162,7 @@ schemas["Report"] = report
 
 # ---- Operations ----------------------------------------------------------------------------------
 paths, tags = {}, []
-SHARED = "from until time_zone as_of scope project_id user_id provider_id model_id outcome environment tag run_id".split()
+SHARED = "from until time_zone as_of scope project_id team_id user_id provider_id model_id outcome environment tag run_id".split()
 
 
 def op(method, path, oid, summary, permission, body=None, reply=None, paged=False, step_up=False, filters=(), etag=False, status=None, notes=None, csv=False):
@@ -264,7 +270,8 @@ op("get", O + "/projects/{project_id}/models", "listProjectModels", "List models
 op("post", O + "/projects/{project_id}/models", "allowProjectModel", "Allow a model in a project", "models.manage", body="ProjectModelInput", reply="ProjectModel")
 op("delete", O + "/projects/{project_id}/models/{model_id}", "removeProjectModel", "Remove a model from a project", "models.manage")
 crud(O + "/teams", "team", "teams", "Team", "projects.read", "projects.manage", "lcud", filters=["project_id"])
-op("put", O + "/teams/{team_id}/members", "replaceTeamMembers", "Set the people in a team", "projects.manage", body=obj(user_ids="l"))
+op("put", O + "/teams/{team_id}/members", "replaceTeamMembers", "Set the people in a team", "projects.manage", body={"type": "array", "items": ref("TeamMemberInput")})
+op("get", O + "/teams/{team_id}/members", "listTeamMembers", "List the people in a team", "projects.read", reply="TeamMember", paged=True)
 crud(O + "/service-accounts", "service_account", "service_accounts", "ServiceAccount", "projects.read", "service_accounts.manage", "lcgud", filters=["project_id"])
 crud(O + "/service-accounts/{service_account_id}/workload-identities", "workload_identity", "workload_identities", "WorkloadIdentity", "projects.read", "service_accounts.manage", "lcd", step_up=True)
 crud(O + "/access-requests", "access_request", "access_requests", "AccessRequest", "access_requests.read", "access_requests.create", "lcg", filters=["status", "project_id"])
@@ -294,12 +301,12 @@ op("post", O + "/cost-estimate", "estimateCost", "Calculate a cost", "prices.rea
 
 group("Traffic control", "Routes, keys, limits, budgets and emergency stops. A change reaches every Gateway copy within 10 seconds.")
 crud(O + "/routes", "route", "routes", "Route", "routes.read", "routes.manage", "lcgud", filters=["project_id"])
-op("get", O + "/api-keys", "listApiKeys", "List API keys, never the keys themselves", "keys.read or keys.manage_own", reply="ApiKey", paged=True, filters=["project_id", "user_id", "expires_before"])
+op("get", O + "/api-keys", "listApiKeys", "List API keys, never the keys themselves", "keys.read or keys.manage_own", reply="ApiKey", paged=True, filters=["project_id", "team_id", "user_id", "expires_before"])
 op("post", O + "/api-keys", "createApiKey", "Create an API key", "keys.manage or keys.manage_own", body="ApiKeyInput", reply={"type": "object", "required": ["key", "record"], "properties": {"key": {"type": "string", "description": "Shown once and never again."}, "record": ref("ApiKey")}}, status=201, step_up=True, notes="Without service_account_id, the key belongs to the person who creates it.")
 op("post", O + "/api-keys/{api_key_id}/rotate", "rotateApiKey", "Replace a key, with a short overlap", "keys.manage or keys.manage_own", body=obj(overlap_hours="i"), reply={"type": "object", "required": ["key", "record"], "properties": {"key": {"type": "string"}, "record": ref("ApiKey")}}, status=201, step_up=True)
 op("delete", O + "/api-keys/{api_key_id}", "revokeApiKey", "Revoke a key", "keys.manage or keys.manage_own")
 crud(O + "/limits", "limit", "limits", "Limit", "limits.read", "limits.manage", "lcud", filters=["project_id"])
-crud(O + "/budgets", "budget", "budgets", "Budget", "budgets.read", "budgets.manage", "lcgud", filters=["project_id"])
+crud(O + "/budgets", "budget", "budgets", "Budget", "budgets.read", "budgets.manage", "lcgud", filters=["project_id", "team_id"])
 op("get", O + "/budgets/{budget_id}/periods", "listBudgetPeriods", "Show spending in each period", "budgets.read", reply="BudgetPeriod", paged=True)
 op("get", O + "/emergency-stops", "listStops", "List emergency stops", "stops.read", reply="EmergencyStop", paged=True, filters=["active"])
 op("post", O + "/emergency-stops/preview", "previewStop", "Show who a stop would affect", "stops.manage", body="EmergencyStopInput", reply=obj(projects="l", api_keys="i", requests_last_hour="i"), status=200)
@@ -353,6 +360,9 @@ crud("/region/locations", "location", "locations", "Location", "region.manage", 
 crud("/region/providers", "provider", "providers", "Provider", "region.manage", "region.manage", "lcu")
 op("post", "/region/models", "addCatalogModel", "Add a model to the catalog", "region.manage", body="ModelInput", reply="Model")
 op("patch", "/region/models/{model_id}", "changeCatalogModel", "Change a catalog model", "region.manage", body="ModelChange", reply="Model", etag=True)
+op("post", "/region/models/{model_id}/capabilities", "setCapabilities", "Record what a model can do from a date", "region.manage", body="CapabilitiesInput", reply="Capabilities")
+op("get", "/region/exchange-rates", "listExchangeRates", "List exchange rates", "region.manage", reply="ExchangeRate", paged=True, filters=["currency"])
+op("post", "/region/exchange-rates", "addExchangeRate", "Add an exchange rate", "region.manage", body="ExchangeRateInput", reply="ExchangeRate")
 op("post", "/region/prices", "proposePublicPrice", "Propose a public price", "region.manage", body="PriceInput", reply="Price")
 op("post", "/region/prices/{price_id}/approve", "approvePublicPrice", "Approve a public price", "region.manage", reply="Price", status=200, step_up=True, notes="Refused for the person who proposed it.")
 op("get", "/region/jobs", "listJobs", "Show background jobs", "region.manage", reply="JobRun", paged=True, filters=["job_name", "status"])
@@ -361,8 +371,8 @@ P = lambda n, t, d, **k: {"name": n, "in": "query", "description": d, "schema": 
 parameters = {
     "from": P("from", "string", "Start of the period, included.", format="date-time"), "until": P("until", "string", "End of the period, not included.", format="date-time"),
     "time_zone": P("time_zone", "string", "Used to group days. Defaults to the person's own."), "as_of": P("as_of", "string", "Freezes the totals while a person moves between pages.", format="date-time"),
-    "scope": P("scope", "string", "My own usage, or all that my role allows.", enum=["mine", "all"], default="mine"),
-    "project_id": P("project_id", "string", "", format="uuid"), "user_id": P("user_id", "string", "", format="uuid"), "provider_id": P("provider_id", "string", "", format="uuid"),
+    "scope": P("scope", "string", "My own usage, my team's, or all that my role allows. A team member sees team totals; a team lead also sees each member.", enum=["mine", "team", "all"], default="mine"),
+    "project_id": P("project_id", "string", "", format="uuid"), "team_id": P("team_id", "string", "", format="uuid"), "user_id": P("user_id", "string", "", format="uuid"), "provider_id": P("provider_id", "string", "", format="uuid"),
     "model_id": P("model_id", "string", "", format="uuid"), "outcome": P("outcome", "string", "", enum=["success", "partial", "failed", "blocked", "cancelled"]),
     "environment": P("environment", "string", ""), "tag": {"name": "tag", "in": "query", "description": "kind:name, and can be repeated.", "schema": {"type": "array", "items": {"type": "string"}}},
     "run_id": P("run_id", "string", ""), "limit": P("limit", "integer", "", minimum=1, maximum=200, default=50), "cursor": P("cursor", "string", "next_cursor from the page before."),

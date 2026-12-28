@@ -58,3 +58,8 @@ Build identity, request tagging and correct counting first, because access, cost
 - [ ] One provider account reaching its limit causes no failed user requests while another has capacity
 - [ ] An emergency stop blocks new requests on every gateway instance within 10 seconds
 - [ ] Nobody can approve their own access request
+- [ ] No request, record, backup or email leaves the region
+- [ ] One customer cannot see or change anything of another customer, on any page or address
+- [ ] A team budget stops the team at its limit while the rest of the project continues
+- [ ] Team totals plus "No team" equal the project total
+- [ ] Every page works from right to left

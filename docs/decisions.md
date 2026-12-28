@@ -1,0 +1,45 @@
+# Decisions
+
+What has been decided, and what is still open. All decisions below are from December 28, 2026.
+
+## Decided
+
+| Topic | Decision | Details |
+| --- | --- | --- |
+| Name | LLM Gateway, for now | A final name can come later |
+| License | MIT: anyone may use, change, share and sell it, free of charge | [License](../LICENSE) |
+| Regions | A full, separate copy in each region, UAE first | [Regions](architecture/regions.md) |
+| Services | Two at launch: Gateway and Control | [Backend architecture](architecture/backend-architecture.md) |
+| Languages for code | Python for services, TypeScript for the admin website | [Tech stack](architecture/tech-stack.md) |
+| Providers | Many, not only OpenAI, including models we host ourselves | [Providers](architecture/providers.md) |
+| Teams | A team has its own budget, limits and reports | [Identity and access](identity-and-access.md#teams) |
+| Arabic | English first, with everything needed to add Arabic built in from the start | [Languages](architecture/languages.md) |
+| Keeping usage records | 24 months for now | [Database](architecture/database.md) |
+| Deployment | Planned separately by the project owner | |
+| Ideas for later | 14 ideas recorded, none approved yet | [Feature enhancements](feature-enhancements.md) |
+
+## Assumed until confirmed
+
+| Topic | Assumption |
+| --- | --- |
+| Who creates an organization | Only the platform owner; everyone else joins by invitation or company sign-in |
+| Cloud for the UAE | Azure |
+
+## Still open
+
+| Topic | Needed before |
+| --- | --- |
+| Web address | Company sign-in and emails can work outside a test computer |
+| Who sends our emails, from inside the region | The first real users sign up |
+| How long to keep the audit log | The end of the first year of use |
+| Legal check for each region | The first real customer data |
+
+## Design documents still to write
+
+| Document | Needed before |
+| --- | --- |
+| Screen designs for the admin website | Building the first pages |
+| Gateway inner workings: published settings, budget reservations and counters | Building the Gateway |
+| Dashboard formulas | Building the dashboards |
+| Security plan: likely attacks and protections | Launch, and best started early |
+| Test plan | Launch, and best started early |

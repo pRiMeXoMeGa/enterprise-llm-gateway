@@ -4,7 +4,7 @@
 
 We are building one secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability. This spec combines 112 reference screenshots with the research report on enterprise gateways.
 
-- **Coverage:** all 44 menu pages have been seen: 8 Workspace, 24 Monitoring, 4 Attribution and 8 Admin. The sign-in page and most add and edit forms have not. The product itself has 46 planned features, and numbers 33 to 46 are our own additions.
+- **Coverage:** all 44 menu pages have been seen: 8 Workspace, 24 Monitoring, 4 Attribution and 8 Admin. The sign-in page and most add and edit forms have not. The product itself has 47 planned features, and numbers 33 to 47 are our own additions.
 - **Worth matching:** cost per user action, tags on every request, a check on who leaves tags out, spend concentration, and validation tools for administrators.
 - **Worst reporting fault:** the reference counts each attempt as a request. It shows 81.0% success, although every failed attempt in the figures has a matching successful fallback.
 - **Biggest cost gap:** about 89% of spend carries no platform or operation tag, and budgets are saved only in the administrator's browser.

@@ -45,6 +45,12 @@ Rules that keep the gateway's figures trustworthy and its controls effective.
 - Keep people and applications on separate accounts.
 - Never show internal endpoint names or developer notes to users.
 
+## Languages
+
+- Keep every website text in a language file, never in page code.
+- Use start and end in layouts, never left and right.
+- Show an error by its code, so its text can be translated.
+
 ## Architecture
 
 - Run the gateway and the monitoring service separately, so a slow report cannot delay a model call.

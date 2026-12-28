@@ -18,7 +18,7 @@ Each region runs its own complete copy of the backend, starting with the UAE. Se
 | Service | What it does | Copies |
 | --- | --- | --- |
 | Gateway | Checks the key, limits and safety rules, calls the model, and handles retries and fallback | Two, so one can fail |
-| Control | Sign-in, users, roles, keys, budgets, prices, approvals and audit log | To be decided |
+| Control | Sign-in, users, roles, keys, budgets, prices, approvals and audit log | One to start; chosen in the deployment plan |
 
 ### Parts inside Control
 
@@ -64,6 +64,6 @@ See [Database](database.md) for the tables and rules, [API](api.md) for how appl
 | Option | For | Against |
 | --- | --- | --- |
 | One large service | Simplest to build and release | A slow report can stop live AI traffic |
-| **Two services first (recommended)** | Live traffic is protected, with very little to run | A heavy report can slow the admin website |
+| **Two services first (chosen)** | Live traffic is protected, with very little to run | A heavy report can slow the admin website |
 | Four services from day one | Reports cannot slow the admin website | Extra work that 5,000 requests a day does not need |
 | Many small services | Each part grows on its own | More delay, harder debugging and more work to run |

@@ -109,6 +109,28 @@ insert into catalog.price_lines values ('e0000000-0000-0000-0000-000000000009','
 select pg_temp.must_fail('A customer cannot add a public price', 'row-level security', $$
  insert into catalog.price_versions(model_id,valid_during,source) values ('d0000000-0000-0000-0000-000000000002','[2026-01-01,)','x')$$);
 
+-- Teams -------------------------------------------------------------------------
+insert into tenancy.projects(organization_id,id,name,owner_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000c1','A-other','a0000000-0000-0000-0000-000000000001');
+insert into tenancy.teams(organization_id,id,project_id,name) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000d1','aaaaaaaa-0000-0000-0000-0000000000a1','Search team'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000d2','aaaaaaaa-0000-0000-0000-0000000000c1','Other team');
+insert into gateway.budgets(organization_id,project_id,team_id,time_zone,amount_usd) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1',null,'Asia/Dubai',1000),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000d1','Asia/Dubai',200);
+select pg_temp.must_be('A project and a team inside it can each have a budget', (select count(*)=2 from gateway.budgets));
+select pg_temp.must_fail('A team budget must name the team''s own project', 'foreign key', $$
+ insert into gateway.budgets(organization_id,project_id,team_id,time_zone,amount_usd) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000d2','UTC',1)$$);
+select pg_temp.must_fail('A team budget cannot leave the project out', 'names_its_project', $$
+ insert into gateway.budgets(organization_id,team_id,time_zone,amount_usd) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000d1','UTC',1)$$);
+select pg_temp.must_fail('A key cannot count for a team in another project', 'foreign key', $$
+ insert into gateway.api_keys(organization_id,project_id,team_id,user_id,name,key_prefix,last_four,key_hash,created_by,expires_at)
+ values ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000d2','a0000000-0000-0000-0000-000000000001','k','gw_','abcd',sha256('k2'),'a0000000-0000-0000-0000-000000000001',now()+interval '90 days')$$);
+update tenancy.organizations set default_language='ar';
+select pg_temp.must_be('An organization can choose Arabic as its default language', (select default_language='ar' from tenancy.organizations));
+
 -- Secrets and prompts ----------------------------------------------------------
 select pg_temp.must_fail('The admin website cannot read passwords', 'permission denied', 'select * from identity.password_logins');
 select pg_temp.must_fail('The admin website cannot read sessions', 'permission denied', 'select * from identity.refresh_tokens');
@@ -164,9 +186,9 @@ select pg_temp.must_be('An approved price can be ended', (select upper(valid_dur
 
 -- One failed attempt, then a fallback that worked ----------------------------------------
 set local role app_worker; set local app.organization_id = 'aaaaaaaa-0000-0000-0000-000000000000';
-insert into usage.requests(organization_id,id,project_id,user_id,kind,source,api_format,gateway_environment,requested_name,outcome,gateway_status,
+insert into usage.requests(organization_id,id,project_id,team_id,user_id,kind,source,api_format,gateway_environment,requested_name,outcome,gateway_status,
   started_at,total_ms,attempt_count,input_tokens,output_tokens,cost_usd,run_id) values
- ('aaaaaaaa-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','a0000000-0000-0000-0000-000000000001',
+ ('aaaaaaaa-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000d1','a0000000-0000-0000-0000-000000000001',
   'chat','api','chat_completions','production','chat-default','success',200,now(),900,2,100,50,0.0003,'r1');
 insert into usage.requests(organization_id,id,project_id,kind,source,api_format,gateway_environment,requested_name,outcome,gateway_status,started_at,total_ms,attempt_count,run_id)
  values ('aaaaaaaa-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-0000000000a1','chat','api','chat_completions','production','x','success',200,now(),1,1,'r1')
@@ -182,6 +204,7 @@ select pg_temp.must_be('A rescued request counts as one success and two attempts
  (select count(*)=1 and bool_and(outcome='success') from usage.requests) and (select count(*)=2 from usage.attempts));
 select pg_temp.must_be('Cost lines, attempts and request add up to the same total',
  (select sum(cost_usd) from usage.cost_lines)=(select sum(cost_usd) from usage.attempts) and (select sum(cost_usd) from usage.attempts)=(select sum(cost_usd) from usage.requests));
+select pg_temp.must_be('A team''s report shows its own spending', (select sum(cost_usd)=0.0003 from usage.requests where team_id='aaaaaaaa-0000-0000-0000-0000000000d1'));
 reset role;
 
 -- Audit log ----------------------------------------------------------------------------------

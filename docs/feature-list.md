@@ -8,7 +8,7 @@ The product has 47 features across three releases. The numbers are permanent ref
 | --- | --- | --- |
 | 1 | Sign-in | Microsoft company sign-in, or email and password with a sign-up page |
 | 2 | Sessions and account security | Refresh tokens, password reset, two-step verification, device list |
-| 3 | Organizations, projects and teams | Separate data for each customer |
+| 3 | Organizations, projects and teams | Separate data for each customer; teams with their own budgets and reports |
 | 4 | User management and roles | Invitations, nine roles plus a prompt reader role, suspension, access reviews |
 | 5 | Audit log | Reads, writes, sign-ins, before and after values |
 | 6 | Credential vault | Provider secrets, rotation, masked display, connection test |
@@ -18,7 +18,7 @@ The product has 47 features across three releases. The numbers are permanent ref
 | 10 | Reliable delivery | Checks before sending, retries, circuit breakers, fallback |
 | 11 | API keys and limits | Limited keys, service accounts, request and token limits |
 | 12 | Request tags | Platform, project, operation, run and other tags |
-| 13 | Budgets | Saved on the server, with alerts and blocking |
+| 13 | Budgets | For organizations, projects, teams, people and keys, with alerts and blocking |
 | 14 | Main dashboards | Overview, Requests, Errors, Latency, Fallback, Cost & Tokens, Projects, Attribution Coverage |
 | 15 | Live health and alerts | Test calls, provider status, notifications |
 | 16 | Playgrounds | Chat and embeddings |

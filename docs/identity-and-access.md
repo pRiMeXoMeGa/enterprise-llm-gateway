@@ -18,9 +18,9 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Any email address works, including Gmail; the password is created in our app
 - Sign-up, email verification, forgot password, reset password
 - At least 15 characters if the password is the only factor, or 8 with a second factor; no forced symbols or regular expiry (NIST SP 800-63B-4)
-- Reject breached passwords; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
-- Authenticator app or passkey, mandatory for administrators
-- Rate limits, temporary lockout, bot protection, new-device alerts
+- Reject breached passwords, using a list kept inside the region; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
+- Authenticator app, mandatory for administrators; passkeys follow in release 2
+- Rate limits, temporary lockout, bot protection that runs inside the region, new-device alerts
 - New sign-ups wait for an invitation or approval and get no model access until added to a project
 
 ### One person, both methods
@@ -35,7 +35,7 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Each refresh token works once; reuse of an old one more than 10 seconds later cancels the whole session family ([RFC 9700](https://www.rfc-editor.org/info/rfc9700/))
 - Sessions end after inactivity and at a fixed maximum age
 - Users see their devices and can sign out of any or all of them
-- Ask for the second factor again before viewing credentials, creating admin keys or restoring backups
+- Ask for the second factor again before saving credentials, creating keys or restoring backups
 
 ### Applications calling the API
 
@@ -43,6 +43,36 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Support short-lived tokens from Entra and other workload identities, plus our own API keys for simpler clients
 - API keys are shown once, stored hashed, and limited by project, model, rate, budget, IP address and expiry
 - Service accounts belong to a project, so they survive staff changes, and they can never sign in to the admin pages
+
+## Joining an organization
+
+Only the platform owner creates organizations. This is the safer start and can be opened up later.
+
+1. The platform owner creates an organization in a region and invites its first administrator.
+2. That administrator invites people, or approves the company's Microsoft tenant so that its staff can join by signing in.
+3. A person who signs up without an invitation gets an account that waits. It belongs to no organization and can use nothing.
+4. An invitation works only for the email address it was sent to, once that address is verified.
+
+### The very first administrator
+
+A new region starts with no accounts, so the first one is created on the server.
+
+1. A command on the server creates a link that works once, for one hour. It refuses to run if a platform owner already exists.
+2. The person opens the link, sets a password and adds a second factor.
+3. The product then asks for a second emergency account before anything else can be set up.
+
+There is never a default password.
+
+## Teams
+
+A team is a group of people inside one project, with its own budget, limits and reports.
+
+- **Budget:** a call must fit every budget it falls under: key, person, team, project and organization. The first one to run out stops it.
+- **What counts for a team:** usage of the team's API keys, and playground use by its members.
+- **People in several teams:** they choose the team in the playground. Applications using a signed token name the team, and the gateway checks the membership.
+- **Reports:** members see the team's totals. A team lead also sees each member's usage. Usage without a team is shown as "No team", so totals still add up.
+- **Who sets the budget:** organization admins and finance admins. A team lead can ask for more through an access request.
+- **Moving on:** old usage stays with the team that used it, even when people change teams.
 
 ## Roles and access
 

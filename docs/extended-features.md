@@ -163,7 +163,7 @@ Each region runs a complete, separate copy of the product. The UAE is first, fol
 
 - **Inside each copy:** both services, the admin website, databases, secrets, logs, backups and AI models
 - **Shared by all copies:** source code, releases and public price lists, never customer data
-- **Customer choice:** an organization picks one region at sign-up and uses that region's web address
+- **Customer choice:** an organization belongs to one region, chosen when it is created, and uses that region's web address
 - **Model rule:** only models that process requests inside the region can be switched on
 - **Rule:** no shared database, no sign-in shared between regions and no fallback to another region
 - **Supporting tools:** email, alerts and error tracking must follow the same region rule or carry no customer data

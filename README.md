@@ -1,4 +1,4 @@
-# Enterprise LLM gateway
+# LLM Gateway
 
 One secure front door for every AI model a company uses, from OpenAI, Claude, Azure and Amazon to open models it hosts itself: a single API, two ways to sign in, and full control over access, cost and reliability.
 
@@ -9,6 +9,7 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | Document | What it covers |
 | --- | --- |
 | [Feature list](docs/feature-list.md) | All 47 features, numbered and grouped by release |
+| [Decisions](docs/decisions.md) | What is decided, what is assumed and what is still open |
 | [Feature specification](docs/feature-specification.md) | Every page and module in detail |
 | [Extended features](docs/extended-features.md) | Features 33 to 47: contents, rules, dependencies and finish line |
 | [Feature enhancements](docs/feature-enhancements.md) | 14 ideas for later, not yet approved |
@@ -20,6 +21,7 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | [API](docs/architecture/api.md) | What applications and the admin website can call, errors, and test results |
 | [Providers](docs/architecture/providers.md) | How each provider connects, models we host ourselves, and what runs in each region |
 | [Tech stack](docs/architecture/tech-stack.md) | Languages, tools, why they were chosen, and test results |
+| [Languages](docs/architecture/languages.md) | How Arabic and other languages can be added without changing the code |
 | [API files](api/) | Machine-readable [Gateway API](api/gateway.openapi.yaml) and [Control API](api/control.openapi.yaml) |
 | [Database files](database/schema.sql) | The table definitions, with [rule checks](database/tests/checks.sql) and a [one-year traffic test](database/tests/one-year-of-traffic.sql) |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
@@ -49,5 +51,10 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 
 ## Next steps
 
-1. Build release 1, following the [build order](docs/build-order.md)
-2. Deployment plan, handled separately by the project owner
+1. Design the first screens of the admin website
+2. Build release 1, following the [build order](docs/build-order.md)
+3. Deployment plan, handled separately by the project owner
+
+## License
+
+[MIT](LICENSE): free for anyone to use, change, share and sell.

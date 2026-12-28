@@ -12,7 +12,7 @@ Retries and fallback both sit in step 6. A fallback model must pass the same acc
 - **Never retry** 400, 401, 403 or guardrail blocks
 - **Skip and fall back** on a retired or missing model (404), without retrying it
 - **Circuit breaker** per account, which pauses a failing route and tests it before reopening
-- **Fallback settings** at request, project and global level, recording which one applied
+- **Fallback settings** at request, project and organization level, recording which one applied
 - **Streaming:** switch models only before the first token; after that, send a clear error and mark the reply partial
 - **Idempotency key** so a repeated request is not billed twice
 
@@ -27,7 +27,7 @@ The gateway can adjust a request to fit a model, for example by changing reasoni
 
 ## Limits, cost and caching
 
-- Request, token and concurrency limits by key, user, project and model
+- Request, token and concurrency limits by key, user, team, project and model
 - Budgets with alerts at 50%, 80% and 100%, then block or switch to a cheaper model
 - Exact-match cache first; semantic cache later, off by default and never shared between customers
 
@@ -37,7 +37,7 @@ The gateway can adjust a request to fit a model, for example by changing reasoni
 - Personal data redaction, secret detection, prompt-injection checks and content moderation
 - Prompt logging off, sampled, redacted or full, set per project, with retention rules
 - Tamper-evident audit log with export to security monitoring tools
-- Data residency by project, encryption at rest and in transit, private networking
+- Data kept inside each region, encryption at rest and in transit, private networking
 - Evidence to support SOC 2, ISO 27001, ISO 42001, GDPR, HIPAA and EU AI Act reviews
 
 ## Observability and operations

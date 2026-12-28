@@ -28,6 +28,7 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Python quality checks | uv, Ruff, mypy, pytest |
 | Website pages and data | TanStack Router, TanStack Query, openapi-fetch |
 | Website design and charts | Tailwind CSS, Recharts |
+| Website languages | i18next, see [Languages](languages.md) |
 | Website tests | Vitest, Playwright |
 
 The website's API types come from the Control API file. A wrong field name stops the build instead of failing in front of a user.
@@ -69,7 +70,7 @@ Tested on December 28, 2026, on a small two-processor computer, with a stand-in 
 | Worker stops halfway | Every request saved exactly once |
 | Fast store stops suddenly | No queued record lost |
 | 200 calls sent together with a budget for 50 | Exactly 50 allowed |
-| Database rules on PostgreSQL 18 | All 41 checks passed |
+| Database rules on PostgreSQL 18 | All 47 checks passed |
 | Admin website | Builds, and refuses a wrong field name |
 
 ### Two problems found and solved

@@ -46,6 +46,13 @@
           "type": "string",
           "format": "uuid"
         },
+        "team_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
         "user_id": {
           "type": [
             "string",
