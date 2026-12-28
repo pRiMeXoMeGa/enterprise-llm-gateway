@@ -63,12 +63,12 @@ R = {
     "AccessDecision": ("tenancy.access_request_decisions", "decision comment"),
     "Comment": ("tenancy.access_request_comments", "body"),
     "Provider": ("catalog.providers", "code name status_page_url"),
-    "Model": ("catalog.models", "provider_id name kind lifecycle vector_space released_on retires_on"),
-    "Price": ("catalog.price_versions", "model_id service_tier valid_during source"),
+    "Model": ("catalog.models", "provider_id name made_by is_open_weight kind lifecycle vector_space released_on retires_on"),
+    "Price": ("catalog.price_versions", "model_id service_tier valid_during basis source"),
     "Subscription": ("gateway.provider_subscriptions", "provider_id name renews_on"),
-    "Account": ("gateway.provider_accounts", "subscription_id name endpoint_host owner_id status requests_per_minute tokens_per_minute"),
+    "Account": ("gateway.provider_accounts", "subscription_id name connection_type sign_in_method is_self_hosted endpoint_host base_path owner_id status requests_per_minute tokens_per_minute"),
     "Credential": ("gateway.credential_versions", "rotate_by"),
-    "Deployment": ("gateway.deployments", "account_id model_id provider_model_name service_tier processing_location status"),
+    "Deployment": ("gateway.deployments", "account_id model_id provider_model_name service_tier accepts_formats processing_location status"),
     "ProjectModel": ("gateway.project_models", "model_id expires_at"),
     "Route": ("gateway.routes", "project_id name balance_by max_retries timeout_seconds status"),
     "RouteTarget": ("gateway.route_targets", "deployment_id step weight"),
@@ -81,6 +81,7 @@ R = {
     "Request": ("usage.requests", ""),
     "Attempt": ("usage.attempts", ""),
     "CostLine": ("usage.cost_lines", ""),
+    "HostingCost": ("usage.hosting_costs", "deployment_id starts_at ends_at servers cost_usd"),
     "Warning": ("usage.request_warnings", ""),
     "Conversation": ("usage.playground_conversations", "project_id title is_pinned settings"),
     "SettingsRelease": ("ops.settings_releases", ""),
@@ -311,6 +312,8 @@ op("get", O + "/requests", "listRequests", "Search requests", "usage.read", repl
 op("get", O + "/requests/{request_id}", "getRequest", "Show a request with every attempt", "usage.read", reply="RequestDetail")
 op("post", O + "/requests/{request_id}/content", "readContent", "Read a saved prompt and reply", "prompts.read", body=obj(reason=reason), reply=obj(input="o", output="o", capture="s", expires_at="s"), status=200, step_up=True, notes="Uses POST because every view needs a reason and is logged.")
 op("get", O + "/runs/{run_id}", "getRun", "Show every request of a run", "usage.read", reply="Request", paged=True)
+op("get", O + "/hosting-costs", "listHostingCosts", "List what self-hosted models cost, busy or idle", "cost.read", reply="HostingCost", paged=True, filters=["from", "until", "deployment_id"], csv=True)
+op("post", O + "/hosting-costs", "addHostingCost", "Enter a hosting cost by hand", "prices.manage", body="HostingCostInput", reply="HostingCost")
 op("get", O + "/tags", "listTags", "List tag names", "usage.read or cost.read", reply="Tag", paged=True, filters=["kind", "status"])
 op("post", O + "/tags", "createTag", "Add a tag name", "projects.manage", body={"allOf": [ref("TagInput"), obj(kind="s")]}, reply="Tag")
 op("patch", O + "/tags/{tag_id}", "changeTag", "Approve, block, rename or merge a tag", "projects.manage", body="TagChange", reply="Tag", etag=True)

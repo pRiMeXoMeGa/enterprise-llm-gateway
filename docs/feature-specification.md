@@ -154,4 +154,4 @@ Eight pages cover setup and oversight. User and role management has its own page
 | User Activity | Users active in 7 days, 7 to 30 days or longer ago; search; providers and models used; 30-day cost | Invite, suspend, change role, end sessions, access review |
 | Cost Governance | Month-to-date spend, month-end projection, budget and percentage used; grouping by organization, subscription or project; top spenders | Budgets saved on the server, alerts, approval, blocking |
 
-Providers to support first: OpenAI, Azure OpenAI, Google Gemini, AWS Bedrock, Groq, Ollama and Ollama Cloud.
+Providers to support first: OpenAI, Anthropic (Claude), Azure, AWS Bedrock, AWS SageMaker, and open models we host with vLLM or Ollama. Google Gemini and Groq follow. See [Providers](architecture/providers.md).

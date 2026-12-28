@@ -368,6 +368,8 @@ create index on tenancy.access_request_comments (request_id);
 -- Catalog: public data, filled from a release file, the same for every customer
 -- ---------------------------------------------------------------------------
 
+-- A provider is whoever runs the model. The same Claude model from Anthropic and from Amazon Bedrock
+-- is two catalog rows, because price, region and abilities can differ. made_by joins them in reports.
 create table catalog.providers (
   id             uuid primary key default gen_random_uuid(),
   code           text not null unique,
@@ -379,6 +381,8 @@ create table catalog.models (
   id             uuid primary key default gen_random_uuid(),
   provider_id    uuid not null references catalog.providers,
   name           text not null,
+  made_by        text not null,                    -- for example Anthropic, OpenAI, Meta
+  is_open_weight boolean not null default false,
   kind           text not null check (kind in ('chat','embedding','speech_to_text','text_to_speech','rerank','image','live_voice')),
   lifecycle      text not null default 'preview' check (lifecycle in ('preview','available','deprecated','retired')),
   vector_space   text,                             -- embeddings may only fall back inside one space
@@ -413,6 +417,8 @@ create table catalog.price_versions (
   service_tier   text not null default 'standard' check (service_tier in ('standard','batch','priority','reserved')),
   valid_during   tstzrange not null,
   status         text not null default 'proposed' check (status in ('proposed','approved','rejected')),
+  basis          text not null default 'provider_price'
+                 check (basis in ('provider_price','contract_price','internal_rate')),  -- internal_rate: a model we host
   source         text not null,
   proposed_by    uuid references identity.users,   -- empty when an automatic sync proposed it
   approved_by    uuid references identity.users,
@@ -489,14 +495,21 @@ create table gateway.provider_accounts (
   id             uuid not null default gen_random_uuid() primary key,
   subscription_id uuid not null,
   name           text not null,
+  connection_type text not null check (connection_type in (
+                   'openai','anthropic','azure_foundry','bedrock','sagemaker','google','openai_compatible')),
+  sign_in_method text not null default 'api_key' check (sign_in_method in ('api_key','cloud_identity','private_network')),
+  is_self_hosted boolean not null default false,
   endpoint_host  text not null,
+  base_path      text not null default '',
   owner_id       uuid not null references identity.users,
   status         text not null default 'active' check (status in ('active','disabled')),
   requests_per_minute int,
   tokens_per_minute int,
   unique (organization_id, id),
   unique (organization_id, subscription_id, name),
-  foreign key (organization_id, subscription_id) references gateway.provider_subscriptions (organization_id, id)
+  foreign key (organization_id, subscription_id) references gateway.provider_subscriptions (organization_id, id),
+  -- Only our own server may work without a key, because the private network protects it.
+  constraint no_key_only_when_self_hosted check (sign_in_method <> 'private_network' or is_self_hosted)
 );
 
 -- Holds the address of a secret in the vault, never the secret.
@@ -526,6 +539,9 @@ create table gateway.deployments (
   model_id       uuid not null references catalog.models,
   provider_model_name text not null,
   service_tier   text not null default 'standard',
+  -- Request formats this deployment accepts. The Gateway translates between them.
+  accepts_formats text[] not null check (cardinality(accepts_formats) > 0 and accepts_formats <@
+                   array['chat_completions','responses','messages','converse','generate_content','embeddings']),
   processing_location text not null references ops.approved_locations,  -- the region lock
   status         text not null default 'waiting' check (status in ('waiting','enabled','disabled','retired')),
   approved_by    uuid references identity.users,
@@ -721,7 +737,7 @@ create table usage.requests (
   api_key_id     uuid,
   kind           text not null check (kind in ('chat','embedding','speech_to_text','text_to_speech','rerank','image','live_voice')),
   source         text not null check (source in ('api','playground','documentation','test_call')),
-  api_format     text not null check (api_format in ('chat_completions','responses','embeddings','other')),
+  api_format     text not null check (api_format in ('chat_completions','responses','messages','embeddings','other')),
   gateway_environment text not null,
   caller_environment text,
 
@@ -829,6 +845,21 @@ create table usage.cost_lines (
   cost_usd       numeric(20,10),
   primary key (attempt_id, unit),
   foreign key (organization_id, attempt_id) references usage.attempts (organization_id, id) on delete cascade
+);
+
+-- What a self-hosted model really cost, busy or idle. Requests carry an internal rate, so budgets still work.
+-- Reports show the difference as idle cost and never add the two together.
+create table usage.hosting_costs (
+  organization_id uuid not null,
+  deployment_id  uuid not null,
+  starts_at      timestamptz not null,
+  ends_at        timestamptz not null,
+  servers        numeric(8,2) not null check (servers > 0),
+  cost_usd       numeric(20,10) not null check (cost_usd >= 0),
+  source         text not null check (source in ('cloud_bill','estimate','manual')),
+  primary key (deployment_id, starts_at),
+  check (ends_at > starts_at),
+  foreign key (organization_id, deployment_id) references gateway.deployments (organization_id, id)
 );
 
 -- Every change the gateway made before sending, also returned to the caller.
@@ -1095,7 +1126,7 @@ grant select, insert on ops.audit_events to app_sign_in;
 grant select on identity.users to app_control;
 grant select, insert, update, delete on all tables in schema tenancy, gateway to app_control;
 grant select on all tables in schema catalog, usage, ops to app_control;
-grant insert, update on usage.tag_values, ops.settings_releases, ops.alerts, ops.notifications to app_control;
+grant insert, update on usage.tag_values, usage.hosting_costs, ops.settings_releases, ops.alerts, ops.notifications to app_control;
 grant insert, update, delete on usage.playground_conversations, usage.playground_messages,
   ops.notification_channels, ops.alert_rules to app_control;
 grant insert on ops.audit_events to app_control;
@@ -1115,6 +1146,7 @@ grant select on identity.users to app_worker;
 grant select on all tables in schema tenancy, catalog, gateway, usage, ops to app_worker;
 grant insert on usage.requests, usage.attempts, usage.cost_lines, usage.request_warnings,
   usage.request_contents, usage.tag_values, ops.audit_events to app_worker;
+grant insert, update on usage.hosting_costs to app_worker;
 grant delete on usage.requests, usage.request_contents, ops.health_checks to app_worker;
 grant update (last_used_at) on gateway.api_keys to app_worker;
 grant insert, update on gateway.budget_periods, ops.gateway_instances, ops.health_checks,
@@ -1126,7 +1158,7 @@ grant select on all tables in schema catalog to app_reporting;
 grant select on tenancy.organizations, tenancy.projects, tenancy.teams, tenancy.team_members, tenancy.service_accounts,
   tenancy.organization_members, gateway.provider_subscriptions, gateway.provider_accounts, gateway.deployments,
   gateway.routes, gateway.budgets, gateway.budget_periods, usage.tag_values, usage.requests, usage.attempts,
-  usage.cost_lines, usage.request_warnings, ops.health_checks, ops.alerts, ops.region to app_reporting;
+  usage.cost_lines, usage.hosting_costs, usage.request_warnings, ops.health_checks, ops.alerts, ops.region to app_reporting;
 
 -- Platform owner pages and region-wide jobs. Every use is written to the audit log.
 grant select on all tables in schema tenancy, catalog, gateway, ops to app_platform;

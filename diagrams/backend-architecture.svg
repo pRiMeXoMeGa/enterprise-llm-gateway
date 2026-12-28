@@ -129,8 +129,8 @@
 <text x="780" y="1174" font-size="16" font-weight="600" text-anchor="start" fill="#0969da">UAE first, then EU, India and US</text>
 <rect x="1224" y="64" width="320" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
 <text x="1384" y="100.5" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">UAE, built first</text>
-<text x="1384" y="121.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI (needs approval), Amazon</text>
-<text x="1384" y="142.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">Nova, or our own hosted models</text>
+<text x="1384" y="121.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI (needs approval), or open</text>
+<text x="1384" y="142.5" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">models on our own Azure servers</text>
 <rect x="1224" y="192" width="320" height="104" rx="10" fill="#f0f1f3" stroke="#6e7781" stroke-width="1.25"/>
 <text x="1384" y="239" font-size="16" font-weight="600" text-anchor="middle" fill="#1f2328">EU</text>
 <text x="1384" y="260" font-size="16" font-weight="400" text-anchor="middle" fill="#1f2328">OpenAI and Claude</text>

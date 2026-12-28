@@ -18,7 +18,7 @@ Each region has one PostgreSQL database holding people, customers, settings, usa
 
 ## Tables
 
-There are 66 tables in six groups.
+There are 67 tables in six groups.
 
 | Group | Tables | What it holds |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ There are 66 tables in six groups.
 | `tenancy` | 19 | Organizations, projects, teams, roles, service accounts and their cloud sign-in, invitations, access requests, access reviews |
 | `catalog` | 6 | Providers, models, abilities, prices with dates, exchange rates |
 | `gateway` | 13 | Provider accounts, credentials, deployments, routes, API keys, limits, budgets, emergency stops |
-| `usage` | 8 | Tags, requests, attempts, cost lines, warnings, prompts and replies, playground chats |
+| `usage` | 9 | Tags, requests, attempts, cost lines, hosting costs, warnings, prompts and replies, playground chats |
 | `ops` | 11 | Region settings, settings releases, health checks, alerts, notifications, audit log, jobs |
 
 ## How a request is stored
@@ -36,7 +36,7 @@ There are 66 tables in six groups.
 3. The Worker saves the request, each attempt and its cost lines together, then removes the record from the queue.
 4. If the same record arrives twice, the second copy is ignored because the ID already exists.
 
-An attempt keeps a link to the exact price it used, so later price changes never alter old costs. If no price was known, the cost stays empty instead of showing zero.
+An attempt keeps a link to the exact price it used, so later price changes never alter old costs. If no price was known, the cost stays empty instead of showing zero. For a model we host ourselves, see [Providers](providers.md).
 
 ## Rules the database enforces
 
@@ -98,7 +98,7 @@ When a person is erased, their name, email and sign-in details are removed. Usag
 
 Tested on PostgreSQL 16 on December 28, 2026.
 
-**Rules:** all 38 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
+**Rules:** all 41 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
 
 **Speed:** one year of made-up traffic, 1.8 million requests at 5,000 a day, used 2.6 GB. These times are from a small two-processor test computer, with one person using it.
 

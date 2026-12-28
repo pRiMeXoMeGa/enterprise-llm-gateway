@@ -7,14 +7,14 @@ There are two APIs in each region. Applications call the Gateway API. The admin 
 | File | What it is |
 | --- | --- |
 | [gateway.openapi.yaml](../../api/gateway.openapi.yaml) | The Gateway API: 5 operations and every error code |
-| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 180 operations, each with the permission it needs |
+| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 182 operations, each with the permission it needs |
 | [usage-record.schema.json](../../api/usage-record.schema.json) | The record the Gateway sends to the Worker after each request |
 
 ## Main decisions
 
 | Decision | Reason |
 | --- | --- |
-| Follow OpenAI's request formats | Existing libraries work after changing only the address and the key |
+| One format for every provider, following OpenAI's | Most tools already speak it, so existing apps change only the address and the key. The Gateway translates for Claude, Amazon, Azure and others |
 | Support both OpenAI chat formats from the start | The older one is widely used; the newer one is needed for tools together with reasoning |
 | Put everything of our own in one `gateway` object | It never collides with a provider's fields |
 | Refuse unknown fields | Callers learn about a mistake at once, instead of losing a setting silently |
@@ -67,7 +67,7 @@ Tools that cannot change the request body can send tags in the `Gateway-Tags` he
 
 ### What every reply adds
 
-The request ID, run ID, model used, region, number of attempts, cost and a list of every change the Gateway made.
+The request ID, run ID, model used, provider, region, number of attempts, cost and a list of every change the Gateway made.
 
 In a stream, the Responses format carries this in its last event. The older chat format carries it in the last part, only when `include_usage` is on, because simple applications can fail on a part with no text.
 
@@ -107,7 +107,7 @@ Address: `https://uae.<domain>/api/v1`
 | Projects | 32 | Projects, teams, service accounts, access requests and reviews |
 | Providers and models | 25 | Accounts, secrets, deployments, models, prices, cost calculator |
 | Traffic control | 23 | Routes, API keys, limits, budgets, emergency stops |
-| Usage and cost | 8 | Dashboards, request search, runs, tags, saved prompts |
+| Usage and cost | 10 | Dashboards, request search, runs, tags, hosting costs, saved prompts |
 | Playground | 8 | Conversations and embedding tests |
 | Operations | 21 | Health, alerts, settings history, audit log |
 | Region | 14 | Organizations, approved locations, public models and prices; platform owners only |
@@ -128,7 +128,9 @@ Address: `https://uae.<domain>/api/v1`
 
 All 25 checks passed on December 28, 2026, using the official OpenAI library for Python, version 3.76.1.
 
-They cover normal replies, streaming, errors, retries and tags, and compare the API files with the database design. The Gateway does not exist yet, so the library was tested against a small stand-in that follows these files.
+The OpenAI library is used because its format is the common one, not because the models come from OpenAI. Translation for the other providers is tested in [Providers](providers.md).
+
+The checks cover normal replies, streaming, errors, retries and tags, and compare the API files with the database design. The Gateway does not exist yet, so the library was tested against a small stand-in that follows these files.
 
 ### Run the tests
 
@@ -156,5 +158,5 @@ psql -Atq -d gateway_checks -f api/tools/columns.sql | python3 api/tools/build_c
 
 | Release | What it adds |
 | --- | --- |
-| 2 | Speech, reranking and images; batch jobs; prompt library; settings as code; automatic user removal (SCIM) |
+| 2 | Claude's own Messages format for callers; speech, reranking and images; batch jobs; prompt library; settings as code; automatic user removal (SCIM) |
 | 3 | Agent and MCP gateway; other request formats for coding tools; quality ratings |

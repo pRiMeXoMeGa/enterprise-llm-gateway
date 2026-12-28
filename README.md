@@ -1,6 +1,6 @@
 # Enterprise LLM gateway
 
-One secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability.
+One secure front door for every AI model a company uses, from OpenAI, Claude, Azure and Amazon to open models it hosts itself: a single API, two ways to sign in, and full control over access, cost and reliability.
 
 **Status:** requirements, backend architecture, database and API design are written. The tech stack comes next.
 
@@ -17,6 +17,7 @@ One secure front door for every AI model a company uses: a single API, two ways 
 | [Regions](docs/architecture/regions.md) | What stays inside each region, and which models run there |
 | [Database](docs/architecture/database.md) | Tables, how customers are kept apart, and test results |
 | [API](docs/architecture/api.md) | What applications and the admin website can call, errors, and test results |
+| [Providers](docs/architecture/providers.md) | How each provider connects, models we host ourselves, and what runs in each region |
 | [API files](api/) | Machine-readable [Gateway API](api/gateway.openapi.yaml) and [Control API](api/control.openapi.yaml) |
 | [Database files](database/schema.sql) | The table definitions, with [rule checks](database/tests/checks.sql) and a [one-year traffic test](database/tests/one-year-of-traffic.sql) |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |

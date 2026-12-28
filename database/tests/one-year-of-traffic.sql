@@ -11,15 +11,15 @@ insert into tenancy.organization_members(organization_id,user_id) select 'aaaaaa
 insert into tenancy.projects(organization_id,id,name,owner_id)
   select 'aaaaaaaa-0000-0000-0000-000000000000',('b0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'Project '||g,'a0000000-0000-0000-0000-000000000001' from generate_series(1,20) g;
 insert into catalog.providers(id,code,name) values ('c0000000-0000-0000-0000-000000000001','p','P');
-insert into catalog.models(id,provider_id,name,kind)
-  select ('d0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'c0000000-0000-0000-0000-000000000001','model-'||g,'chat' from generate_series(1,10) g;
+insert into catalog.models(id,provider_id,name,made_by,kind)
+  select ('d0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'c0000000-0000-0000-0000-000000000001','model-'||g,'M','chat' from generate_series(1,10) g;
 insert into gateway.provider_subscriptions(organization_id,id,provider_id,name) values
   ('aaaaaaaa-0000-0000-0000-000000000000','e0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','S');
-insert into gateway.provider_accounts(organization_id,id,subscription_id,name,endpoint_host,owner_id) values
-  ('aaaaaaaa-0000-0000-0000-000000000000','e0000000-0000-0000-0000-000000000002','e0000000-0000-0000-0000-000000000001','Acc','x','a0000000-0000-0000-0000-000000000001');
-insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,processing_location,status,approved_by)
+insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,endpoint_host,owner_id) values
+  ('aaaaaaaa-0000-0000-0000-000000000000','e0000000-0000-0000-0000-000000000002','e0000000-0000-0000-0000-000000000001','Acc','openai','x','a0000000-0000-0000-0000-000000000001');
+insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,accepts_formats,processing_location,status,approved_by)
   select 'aaaaaaaa-0000-0000-0000-000000000000',('f0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'e0000000-0000-0000-0000-000000000002',
-   ('d0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'m'||g,'uae-1','enabled','a0000000-0000-0000-0000-000000000001' from generate_series(1,10) g;
+   ('d0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'m'||g,'{chat_completions}','uae-1','enabled','a0000000-0000-0000-0000-000000000001' from generate_series(1,10) g;
 insert into usage.tag_values(organization_id,id,kind,name,status)
   select 'aaaaaaaa-0000-0000-0000-000000000000',('10000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'api_operation','operation-'||g,'approved' from generate_series(1,30) g;
 

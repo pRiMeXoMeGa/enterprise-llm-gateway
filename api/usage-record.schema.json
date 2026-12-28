@@ -93,6 +93,7 @@
           "enum": [
             "chat_completions",
             "embeddings",
+            "messages",
             "other",
             "responses"
           ]

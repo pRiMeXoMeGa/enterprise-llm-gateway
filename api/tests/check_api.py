@@ -100,10 +100,10 @@ insert into tenancy.organizations(id,name,slug) values ('{org}','O','o');
 insert into tenancy.organization_members(organization_id,user_id) values ('{org}','{user}');
 insert into tenancy.projects(organization_id,id,name,owner_id) values ('{org}','{project}','P','{user}');
 insert into catalog.providers(id,code,name) values ('{U(4)}','p','P');
-insert into catalog.models(id,provider_id,name,kind) values ('{U(5)}','{U(4)}','m','chat');
+insert into catalog.models(id,provider_id,name,made_by,kind) values ('{U(5)}','{U(4)}','m','M','chat');
 insert into gateway.provider_subscriptions(organization_id,id,provider_id,name) values ('{org}','{U(6)}','{U(4)}','S');
-insert into gateway.provider_accounts(organization_id,id,subscription_id,name,endpoint_host,owner_id) values ('{org}','{U(7)}','{U(6)}','A','x','{user}');
-insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,processing_location,status,approved_by) values ('{org}','{dep}','{U(7)}','{U(5)}','m','uae-1','enabled','{user}');
+insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,endpoint_host,owner_id) values ('{org}','{U(7)}','{U(6)}','A','openai','x','{user}');
+insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,accepts_formats,processing_location,status,approved_by) values ('{org}','{dep}','{U(7)}','{U(5)}','m','{{chat_completions}}','uae-1','enabled','{user}');
 set local role app_worker; set local app.organization_id = '{org}';
 """
 script += insert("usage.requests", usage["request"])
@@ -189,7 +189,7 @@ try: list(client.chat.completions.create(model="breaks-midway", messages=hello, 
 except openai.APIError as e: ok = e.code == "provider_error"
 check("A break in the middle of a stream raises an error", ok)
 r = client.responses.create(model="chat-default", input="Hello", store=False, extra_body=extra)
-check("The Responses format works", r.output_text and r.gateway["region"] == "uae" and r.store is False)
+check("The Responses format works, even when Claude answers", r.output_text and r.gateway["provider"] == "bedrock" and r.store is False)
 events = list(client.responses.create(model="chat-default", input="Hello", stream=True))
 check("Responses streaming works, with cost in the last event", events[-1].type == "response.completed" and events[-1].response.gateway["attempts"] == 2)
 r = client.embeddings.create(model="text-embedding-3-large", input=["First text", "Second text"], encoding_format="float")

@@ -4,7 +4,8 @@ info:
   version: 1.0.0-draft
   summary: The API that applications call to reach AI models.
   description: |
-    Follows OpenAI's request formats, so existing OpenAI libraries work after changing the address and the key.
+    One format for every provider: OpenAI, Claude, Azure, Amazon, Google and models we host ourselves.
+    It follows OpenAI's formats because most tools already speak them. The Gateway translates for each provider.
 
     - Everything specific to this gateway is in one optional `gateway` object, in requests and in replies.
     - A field that is not listed here is refused with `unsupported_field`. It is never dropped silently.
@@ -77,6 +78,7 @@ paths:
                   request_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e55
                   run_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e56
                   model: gpt-5.6-luna
+                  provider: openai
                   region: uae
                   attempts: 2
                   used_fallback: true
@@ -121,7 +123,7 @@ paths:
                 object: response
                 created_at: 1798470000
                 status: completed
-                model: gpt-5.6-luna
+                model: claude-sonnet-5
                 output:
                   - id: msg_1
                     type: message
@@ -138,7 +140,16 @@ paths:
                   output_tokens: 64
                   output_tokens_details: {reasoning_tokens: 0}
                   total_tokens: 876
-                gateway: *gateway_reply
+                gateway:
+                  request_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e57
+                  run_id: 0197f3a2-6c1e-7d44-9b1a-2f6f0a9c1e58
+                  model: claude-sonnet-5
+                  provider: bedrock
+                  region: eu
+                  attempts: 2
+                  used_fallback: true
+                  cost: {total_usd: '0.0033960000', is_complete: true}
+                  warnings: []
             text/event-stream:
               schema: {type: object, required: [type], properties: {type: {type: string}}}
         default: {$ref: '#/components/responses/Error'}
@@ -301,11 +312,12 @@ components:
         cost_centre: *tag
     GatewayReply:
       type: object
-      required: [request_id, run_id, model, region, attempts, used_fallback, cost, warnings]
+      required: [request_id, run_id, model, provider, region, attempts, used_fallback, cost, warnings]
       properties:
         request_id: {type: string, format: uuid}
         run_id: {type: string}
         model: {type: string}
+        provider: {type: string, description: 'Who ran the model, for example openai, bedrock or self-hosted.'}
         region: {type: string}
         attempts: {type: integer, minimum: 1}
         used_fallback: {type: boolean}

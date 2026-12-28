@@ -37,9 +37,9 @@ insert into tenancy.projects(organization_id,id,name,owner_id) values
  ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','A1','a0000000-0000-0000-0000-000000000001'),
  ('bbbbbbbb-0000-0000-0000-000000000000','bbbbbbbb-0000-0000-0000-0000000000b1','B1','b0000000-0000-0000-0000-000000000001');
 insert into catalog.providers(id,code,name) values ('c0000000-0000-0000-0000-000000000001','p','P');
-insert into catalog.models(id,provider_id,name,kind) values
- ('d0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','model-1','chat'),
- ('d0000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000001','model-2','chat');
+insert into catalog.models(id,provider_id,name,made_by,kind) values
+ ('d0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','model-1','M','chat'),
+ ('d0000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000001','model-2','M','chat');
 insert into catalog.price_versions(id,model_id,valid_during,status,source,approved_by) values
  ('e0000000-0000-0000-0000-000000000001','d0000000-0000-0000-0000-000000000001','[2026-01-01,2026-07-01)','approved','x','a0000000-0000-0000-0000-000000000001'),
  ('e0000000-0000-0000-0000-000000000002','d0000000-0000-0000-0000-000000000001','[2026-07-01,)','approved','x','a0000000-0000-0000-0000-000000000001');
@@ -49,18 +49,33 @@ insert into catalog.price_lines values ('e0000000-0000-0000-0000-000000000003','
 update catalog.price_versions set status='approved', approved_by='b0000000-0000-0000-0000-000000000001' where source='contract';
 insert into gateway.provider_subscriptions(organization_id,id,provider_id,name) values
  ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','c0000000-0000-0000-0000-000000000001','S');
-insert into gateway.provider_accounts(organization_id,id,subscription_id,name,endpoint_host,owner_id) values
- ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','aaaaaaaa-0000-0000-0000-0000000000a2','Acc','uae.example.com','a0000000-0000-0000-0000-000000000001');
-insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,processing_location,status,approved_by) values
- ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a4','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000001','m1','uae-1','enabled','a0000000-0000-0000-0000-000000000001'),
- ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a5','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000002','m2','uae-1','enabled','a0000000-0000-0000-0000-000000000001');
+insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,endpoint_host,owner_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','aaaaaaaa-0000-0000-0000-0000000000a2','Acc','openai','uae.example.com','a0000000-0000-0000-0000-000000000001');
+insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,accepts_formats,processing_location,status,approved_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a4','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000001','m1','{chat_completions}','uae-1','enabled','a0000000-0000-0000-0000-000000000001'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a5','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000002','m2','{chat_completions}','uae-1','enabled','a0000000-0000-0000-0000-000000000001');
 
 -- Region -------------------------------------------------------------------
 select pg_temp.must_fail('A model running outside the region cannot be added', 'foreign key', $$
- insert into gateway.deployments(organization_id,account_id,model_id,provider_model_name,processing_location)
- values ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000001','m3','global')$$);
+ insert into gateway.deployments(organization_id,account_id,model_id,provider_model_name,accepts_formats,processing_location)
+ values ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000001','m3','{chat_completions}','global')$$);
 select pg_temp.must_fail('A database holds only one region', 'only_row', $$
  insert into ops.region values (false,'eu','eu.example.com','UTC','EUR')$$);
+
+-- Many providers ------------------------------------------------------------
+select pg_temp.must_fail('A provider account cannot work without a key', 'no_key_only_when_self_hosted', $$
+ insert into gateway.provider_accounts(organization_id,subscription_id,name,connection_type,sign_in_method,endpoint_host,owner_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','N','anthropic','private_network','x','a0000000-0000-0000-0000-000000000001')$$);
+insert into gateway.provider_accounts(organization_id,subscription_id,name,connection_type,sign_in_method,is_self_hosted,endpoint_host,base_path,owner_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','Claude','anthropic','api_key',false,'x','','a0000000-0000-0000-0000-000000000001'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','Azure','azure_foundry','cloud_identity',false,'x','/openai/v1','a0000000-0000-0000-0000-000000000001'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','Bedrock','bedrock','cloud_identity',false,'x','','a0000000-0000-0000-0000-000000000001'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','SageMaker','sagemaker','cloud_identity',true,'x','/endpoints/e/openai/v1','a0000000-0000-0000-0000-000000000001'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a2','Ollama','openai_compatible','private_network',true,'x','/v1','a0000000-0000-0000-0000-000000000001');
+select pg_temp.must_be('Claude, Azure, Bedrock, SageMaker and Ollama accounts can all be saved', (select count(*)=6 from gateway.provider_accounts));
+select pg_temp.must_fail('A deployment cannot claim an unknown request format', 'accepts_formats', $$
+ insert into gateway.deployments(organization_id,account_id,model_id,provider_model_name,accepts_formats,processing_location)
+ values ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000001','m4','{other}','uae-1')$$);
 
 -- Separate customers ---------------------------------------------------------
 select pg_temp.must_be('Every customer table is protected by row-level security', not exists (

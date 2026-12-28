@@ -4268,6 +4268,78 @@ paths:
                     - 'null'
         default:
           $ref: '#/components/responses/Error'
+  /organizations/{organization_id}/hosting-costs:
+    get:
+      operationId: listHostingCosts
+      tags:
+      - Usage and cost
+      summary: List what self-hosted models cost, busy or idle
+      x-permission: cost.read
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/from'
+      - $ref: '#/components/parameters/until'
+      - name: deployment_id
+        in: query
+        schema:
+          type: string
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HostingCost'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addHostingCost
+      tags:
+      - Usage and cost
+      summary: Enter a hosting cost by hand
+      x-permission: prices.manage
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HostingCostInput'
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HostingCost'
+        default:
+          $ref: '#/components/responses/Error'
   /organizations/{organization_id}/tags:
     get:
       operationId: listTags
@@ -7134,6 +7206,8 @@ components:
       - id
       - provider_id
       - name
+      - made_by
+      - is_open_weight
       - kind
       - lifecycle
       - first_seen_at
@@ -7146,6 +7220,10 @@ components:
           format: uuid
         name:
           type: string
+        made_by:
+          type: string
+        is_open_weight:
+          type: boolean
         kind:
           type: string
           enum:
@@ -7231,6 +7309,7 @@ components:
       required:
       - provider_id
       - name
+      - made_by
       - kind
       properties:
         provider_id:
@@ -7238,6 +7317,10 @@ components:
           format: uuid
         name:
           type: string
+        made_by:
+          type: string
+        is_open_weight:
+          type: boolean
         kind:
           type: string
           enum:
@@ -7279,6 +7362,10 @@ components:
           format: uuid
         name:
           type: string
+        made_by:
+          type: string
+        is_open_weight:
+          type: boolean
         kind:
           type: string
           enum:
@@ -7318,6 +7405,7 @@ components:
       - service_tier
       - valid_during
       - status
+      - basis
       - source
       properties:
         id:
@@ -7355,6 +7443,12 @@ components:
           - approved
           - proposed
           - rejected
+        basis:
+          type: string
+          enum:
+          - contract_price
+          - internal_rate
+          - provider_price
         source:
           type: string
         proposed_by:
@@ -7406,6 +7500,12 @@ components:
               - string
               - 'null'
               format: date-time
+        basis:
+          type: string
+          enum:
+          - contract_price
+          - internal_rate
+          - provider_price
         source:
           type: string
         lines:
@@ -7476,7 +7576,11 @@ components:
       - id
       - subscription_id
       - name
+      - connection_type
+      - sign_in_method
+      - is_self_hosted
       - endpoint_host
+      - base_path
       - owner_id
       - status
       properties:
@@ -7491,7 +7595,27 @@ components:
           format: uuid
         name:
           type: string
+        connection_type:
+          type: string
+          enum:
+          - anthropic
+          - azure_foundry
+          - bedrock
+          - google
+          - openai
+          - openai_compatible
+          - sagemaker
+        sign_in_method:
+          type: string
+          enum:
+          - api_key
+          - cloud_identity
+          - private_network
+        is_self_hosted:
+          type: boolean
         endpoint_host:
+          type: string
+        base_path:
           type: string
         owner_id:
           type: string
@@ -7515,6 +7639,7 @@ components:
       required:
       - subscription_id
       - name
+      - connection_type
       - endpoint_host
       - owner_id
       properties:
@@ -7523,7 +7648,27 @@ components:
           format: uuid
         name:
           type: string
+        connection_type:
+          type: string
+          enum:
+          - anthropic
+          - azure_foundry
+          - bedrock
+          - google
+          - openai
+          - openai_compatible
+          - sagemaker
+        sign_in_method:
+          type: string
+          enum:
+          - api_key
+          - cloud_identity
+          - private_network
+        is_self_hosted:
+          type: boolean
         endpoint_host:
+          type: string
+        base_path:
           type: string
         owner_id:
           type: string
@@ -7551,7 +7696,27 @@ components:
           format: uuid
         name:
           type: string
+        connection_type:
+          type: string
+          enum:
+          - anthropic
+          - azure_foundry
+          - bedrock
+          - google
+          - openai
+          - openai_compatible
+          - sagemaker
+        sign_in_method:
+          type: string
+          enum:
+          - api_key
+          - cloud_identity
+          - private_network
+        is_self_hosted:
+          type: boolean
         endpoint_host:
+          type: string
+        base_path:
           type: string
         owner_id:
           type: string
@@ -7632,6 +7797,7 @@ components:
       - model_id
       - provider_model_name
       - service_tier
+      - accepts_formats
       - processing_location
       - status
       properties:
@@ -7651,6 +7817,10 @@ components:
           type: string
         service_tier:
           type: string
+        accepts_formats:
+          type: array
+          items:
+            type: string
         processing_location:
           type: string
         status:
@@ -7677,6 +7847,7 @@ components:
       - account_id
       - model_id
       - provider_model_name
+      - accepts_formats
       - processing_location
       properties:
         account_id:
@@ -7689,6 +7860,10 @@ components:
           type: string
         service_tier:
           type: string
+        accepts_formats:
+          type: array
+          items:
+            type: string
         processing_location:
           type: string
         status:
@@ -7713,6 +7888,10 @@ components:
           type: string
         service_tier:
           type: string
+        accepts_formats:
+          type: array
+          items:
+            type: string
         processing_location:
           type: string
         status:
@@ -8592,6 +8771,7 @@ components:
           enum:
           - chat_completions
           - embeddings
+          - messages
           - other
           - responses
         gateway_environment:
@@ -8858,6 +9038,66 @@ components:
           type:
           - string
           - 'null'
+          description: Decimal text, so nothing is lost to rounding.
+    HostingCost:
+      type: object
+      required:
+      - organization_id
+      - deployment_id
+      - starts_at
+      - ends_at
+      - servers
+      - cost_usd
+      - source
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        deployment_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        servers:
+          type: string
+          description: Decimal text, so nothing is lost to rounding.
+        cost_usd:
+          type: string
+          description: Decimal text, so nothing is lost to rounding.
+        source:
+          type: string
+          enum:
+          - cloud_bill
+          - estimate
+          - manual
+    HostingCostInput:
+      type: object
+      additionalProperties: false
+      required:
+      - deployment_id
+      - starts_at
+      - ends_at
+      - servers
+      - cost_usd
+      properties:
+        deployment_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        servers:
+          type: string
+          description: Decimal text, so nothing is lost to rounding.
+        cost_usd:
+          type: string
           description: Decimal text, so nothing is lost to rounding.
     Warning:
       type: object
