@@ -1,6 +1,6 @@
 # Feature list
 
-The product has 47 features across three releases. The numbers are permanent references, so they do not run in order within each table.
+The product has 47 features across three releases. The numbers are permanent references, so they do not run in order within each table. Ideas that are not yet approved are in [Feature enhancements](feature-enhancements.md).
 
 ## Release 1: core product
 

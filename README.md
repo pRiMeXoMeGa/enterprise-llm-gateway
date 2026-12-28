@@ -11,6 +11,7 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | [Feature list](docs/feature-list.md) | All 47 features, numbered and grouped by release |
 | [Feature specification](docs/feature-specification.md) | Every page and module in detail |
 | [Extended features](docs/extended-features.md) | Features 33 to 47: contents, rules, dependencies and finish line |
+| [Feature enhancements](docs/feature-enhancements.md) | 14 ideas for later, not yet approved |
 | [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
 | [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
 | [Backend architecture](docs/architecture/backend-architecture.md) | Services, data stores, how they communicate, and the options considered |
