@@ -111,11 +111,31 @@ Roles are explained where they are chosen. Reading saved prompts is a separate r
 
 ![List of people with the role of one person opened](../diagrams/screens/people.png)
 
+### Invite a person
+
+An invitation works only for its own address.
+
+![Form to invite people](../diagrams/screens/invite-person.png)
+
+### Yearly access check
+
+For each person an administrator keeps or removes the access. Nobody decides about themselves.
+
+![List of people with decisions to keep or remove](../diagrams/screens/access-review.png)
+
 ### Projects and teams
 
 Cost, requests, success rate and budget of each project and its teams.
 
 ![Projects with their teams and budgets](../diagrams/screens/projects.png)
+
+### New project and new team
+
+Both forms show how much budget is still free.
+
+![Form for a new project](../diagrams/screens/new-project.png)
+
+![Form for a new team](../diagrams/screens/new-team.png)
 
 ### Project settings
 
@@ -141,6 +161,12 @@ The person who decides sees the effect on the project before approving. Nobody c
 
 ![Request for a bigger budget and its effect](../diagrams/screens/access-requests.png)
 
+### Ask for access
+
+For a model, budget, limit or key. The access can end by itself.
+
+![Form to ask for access to a model](../diagrams/screens/ask-for-access.png)
+
 ## Control
 
 ### Models and routes
@@ -149,17 +175,45 @@ A route is the name applications call. It lists the first model and the one that
 
 ![Models with their health, and routes with fallbacks](../diagrams/screens/models.png)
 
+### One model
+
+What the model can do is tested, not only copied from the provider.
+
+![Abilities, state, limits and users of one model](../diagrams/screens/model-detail.png)
+
+### Add a model
+
+New models start as a preview for chosen projects. A price is required.
+
+![Test results, price and first users of a new model](../diagrams/screens/add-model.png)
+
+### New route
+
+Calls can be shared between models, and tries and waiting time are set here.
+
+![Form for a new route](../diagrams/screens/add-route.png)
+
 ### Provider accounts
 
 A new secret is tested before it replaces the old one. Nobody can read a saved secret.
 
 ![Provider accounts with the form to change a secret](../diagrams/screens/provider-accounts.png)
 
+### Add a provider account
+
+One test call shows whether answers come from the region.
+
+![Form to add a provider account](../diagrams/screens/add-provider-account.png)
+
 ### Prices
 
 A price change needs a second person and never changes past costs. The calculator shows the cost of a day.
 
 ![Prices, a change that waits for approval, and the calculator](../diagrams/screens/prices.png)
+
+### Change a price
+
+![Form to change a price](../diagrams/screens/change-price.png)
 
 ### Budgets
 
@@ -172,6 +226,10 @@ Every budget from the organization down to a single key, and what happens at the
 What is open, who is told about what, and what was closed.
 
 ![Open alerts, rules and closed alerts](../diagrams/screens/alerts.png)
+
+### New alert rule
+
+![Form for a new alert rule](../diagrams/screens/add-alert-rule.png)
 
 ### Emergency stop
 
@@ -235,7 +293,25 @@ Ways to sign in, second step, recovery codes and devices.
 
 ![Own account with a list of devices](../diagrams/screens/my-account.png)
 
-## Arabic and phone
+## Platform owner
+
+### First setup of a region
+
+Three steps: own account, second step, emergency account. The link works once, for one hour.
+
+![First step with name, email and password](../diagrams/screens/first-setup.png)
+
+![Second step with the authenticator app](../diagrams/screens/first-setup-code.png)
+
+![Third step with the emergency account](../diagrams/screens/first-setup-emergency.png)
+
+### Organizations
+
+The platform owner sees usage and cost, but no prompts or replies.
+
+![List of organizations with the form for a new one](../diagrams/screens/organizations.png)
+
+## Arabic
 
 ### Team page in Arabic
 
@@ -243,15 +319,54 @@ A preview of the direction only. A native speaker must check the words before Ar
 
 ![Team page from right to left](../diagrams/screens/team-arabic.png)
 
+## Phone
+
+Every page has a phone version, except the dark and Arabic previews. The rules are the same everywhere:
+
+- Tables become lists, so nothing scrolls sideways except code
+- Forms open as their own page
+- The menu opens from the top right
+- Buttons and text fields are at least 44 pixels high
+
 ### Overview on a phone
 
 ![Overview on a phone](../diagrams/screens/overview-phone.png)
 
-## Still to design
+### Usage pages on a phone
 
-- **Platform owner:** first setup of a region, and the list of organizations
-- **Small forms:** invite a person, new project, add a model, add a route, and model abilities
-- **Phone:** all pages except Overview
+![Menu, Requests, Live health and Errors](../diagrams/screens/phone-usage-1.png)
+
+![Latency, Fallback, Cost and Tag coverage](../diagrams/screens/phone-usage-2.png)
+
+![Playground, Embeddings, API guide and Release notes](../diagrams/screens/phone-usage-3.png)
+
+### Access pages on a phone
+
+![People, Invite a person, Yearly check and Projects](../diagrams/screens/phone-access-1.png)
+
+![New project, New team, Project settings and Team](../diagrams/screens/phone-access-2.png)
+
+![API keys, Access requests and Ask for access](../diagrams/screens/phone-access-3.png)
+
+### Control pages on a phone
+
+![Models, One model, Add a model and New route](../diagrams/screens/phone-control-1.png)
+
+![Provider accounts, Add an account, Prices and Change a price](../diagrams/screens/phone-control-2.png)
+
+![Budgets, Alerts, New alert rule and Emergency stop](../diagrams/screens/phone-control-3.png)
+
+![Audit log, Settings and Backups](../diagrams/screens/phone-control-4.png)
+
+### Signing in on a phone
+
+![Sign in, Second step, Create an account and Waiting](../diagrams/screens/phone-sign-in-1.png)
+
+![Forgot password, New password and My account](../diagrams/screens/phone-sign-in-2.png)
+
+### Platform owner on a phone
+
+![First setup and Organizations](../diagrams/screens/phone-platform.png)
 
 ## Later releases
 

@@ -31,6 +31,9 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Cloud for the UAE | Azure |
 | Limits and budgets cannot be checked, because the fast store is down | Calls continue for 60 seconds, then are refused |
 | A caller sets no output limit | The project's standard limit of 8,000 tokens applies |
+| Time limits named in the designs | Invitations work for 7 days and password links for 30 minutes |
+| Yearly access check | People nobody has confirmed by the end date are suspended |
+| New models | Start as a preview for chosen projects |
 | Details of the admin website, such as fonts and colors | As drawn in [Screens](screens.md) |
 
 ## Still open
@@ -44,4 +47,4 @@ What has been decided, and what is still open. All decisions below are from Dece
 
 ## Design documents
 
-All planned design documents are written, and the main pages of the first release are drawn. A few are left, see [Screens](screens.md#still-to-design). Pages of later releases are drawn when the first release is in use.
+All planned design documents are written, and the pages of the first release are drawn, see [Screens](screens.md). Pages of later releases are drawn when the first release is in use.
