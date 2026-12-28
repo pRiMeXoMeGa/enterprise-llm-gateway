@@ -27,7 +27,8 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Tracing and measurements | OpenTelemetry |
 | Python quality checks | uv, Ruff, mypy, pytest |
 | Website pages and data | TanStack Router, TanStack Query, openapi-fetch |
-| Website design and charts | Tailwind CSS, Recharts |
+| Website components | shadcn/ui on Base UI, styled with Tailwind CSS |
+| Website charts | Recharts, through the chart parts of shadcn/ui |
 | Website languages | i18next, see [Languages](languages.md) |
 | Website tests | Vitest, Playwright |
 
@@ -40,6 +41,8 @@ The website's API types come from the Control API file. A wrong field name stops
 | Go or Rust for the Gateway | Faster, but Python adds about 4 ms to calls that usually take seconds. It can be replaced later without changing the API |
 | Next.js | Adds a third server; the admin website does not need search engines or server-made pages |
 | LiteLLM as the engine | Saves time at the start, but one large dependency would see every key and prompt. Small adapters of our own are easier to check |
+| Material UI, Ant Design or Mantine for the website | Complete and proven, but each brings its own look. shadcn/ui copies its parts into our repository, so we can change every detail |
+| ECharts or Tremor for charts | ECharts suits very large data sets, which these pages do not have. Tremor adds a second set of components beside shadcn/ui |
 | Kafka or RabbitMQ | One more system to run, far beyond what 5,000 requests a day needs |
 | Kubernetes from day one | Too much upkeep for one developer; a managed container service is enough |
 | Python 3.15 | Released in October 2026; 3.14 is more settled and supported until October 2030 |
@@ -96,6 +99,8 @@ The test saved every queue write to disk at once. Some managed services save onc
 | redis | 8.2.1 | recharts | 3.11.3 |
 | authlib | 1.10.0 | zod | 4.6.7 |
 | argon2-cffi | 25.1.0 | vitest | 5.1.2 |
+
+shadcn/ui was chosen after this test and has not been tried with the other pieces yet.
 
 Releases use a lock file with exact versions. Updates are proposed automatically and merged only after the tests pass.
 

@@ -11,6 +11,9 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Regions | A full, separate copy in each region, UAE first | [Regions](architecture/regions.md) |
 | Services | Two at launch: Gateway and Control | [Backend architecture](architecture/backend-architecture.md) |
 | Languages for code | Python for services, TypeScript for the admin website | [Tech stack](architecture/tech-stack.md) |
+| Website components | shadcn/ui | [Tech stack](architecture/tech-stack.md#main-libraries) |
+| Website charts | Recharts | [Tech stack](architecture/tech-stack.md#main-libraries) |
+| Website style | Quiet and clear, in the direction of Stripe and Vercel | [Screens](screens.md#look) |
 | Providers | Many, not only OpenAI, including models we host ourselves | [Providers](architecture/providers.md) |
 | Teams | A team has its own budget, limits and reports | [Identity and access](identity-and-access.md#teams) |
 | Arabic | English first, with everything needed to add Arabic built in from the start | [Languages](architecture/languages.md) |
@@ -27,7 +30,7 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Cloud for the UAE | Azure |
 | Limits and budgets cannot be checked, because the fast store is down | Calls continue for 60 seconds, then are refused |
 | A caller sets no output limit | The project's standard limit of 8,000 tokens applies |
-| Look of the admin website | As drawn in [Screens](screens.md) |
+| Details of the admin website, such as fonts and colors | As drawn in [Screens](screens.md) |
 
 ## Still open
 
