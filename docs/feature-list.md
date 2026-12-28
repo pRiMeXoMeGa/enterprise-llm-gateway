@@ -21,7 +21,7 @@ The product has 47 features across three releases. The numbers are permanent ref
 | 13 | Budgets | For organizations, projects, teams, people and keys, with alerts and blocking |
 | 14 | Main dashboards | Overview, Requests, Errors, Latency, Fallback, Cost & Tokens, Projects, Attribution Coverage |
 | 15 | Live health and alerts | Test calls, provider status, notifications |
-| 16 | Playgrounds | Chat and embeddings |
+| 16 | Playgrounds | Chat, with two models side by side, and embeddings |
 | 17 | Developer documentation | API guide, Python SDK, release notes |
 | 18 | Backups and checks | Snapshots, settings validators, approved restore |
 | 33 | Load balancing | Traffic shared across accounts and regions |

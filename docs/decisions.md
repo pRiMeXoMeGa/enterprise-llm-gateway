@@ -13,6 +13,7 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Languages for code | Python for services, TypeScript for the admin website | [Tech stack](architecture/tech-stack.md) |
 | Website components | shadcn/ui | [Tech stack](architecture/tech-stack.md#main-libraries) |
 | Website charts | Recharts | [Tech stack](architecture/tech-stack.md#main-libraries) |
+| Playground | Compares two models side by side from the first release | [Screens](screens.md#playground) |
 | Website style | Quiet and clear, in the direction of Stripe and Vercel | [Screens](screens.md#look) |
 | Providers | Many, not only OpenAI, including models we host ourselves | [Providers](architecture/providers.md) |
 | Teams | A team has its own budget, limits and reports | [Identity and access](identity-and-access.md#teams) |
@@ -43,4 +44,4 @@ What has been decided, and what is still open. All decisions below are from Dece
 
 ## Design documents
 
-All planned design documents are written. Remaining pages of the admin website are drawn just before they are built, see [Screens](screens.md#still-to-design).
+All planned design documents are written, and every page of the first release is drawn, see [Screens](screens.md). Pages of later releases are drawn when the first release is in use.
