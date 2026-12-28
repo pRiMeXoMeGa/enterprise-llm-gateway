@@ -96,7 +96,7 @@ When a person is erased, their name, email and sign-in details are removed. Usag
 
 ## Test results
 
-Tested on PostgreSQL 16 on December 28, 2026.
+Tested on December 28, 2026. The rules were checked on PostgreSQL 16 and 18, and the speed on 16.
 
 **Rules:** all 41 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
 

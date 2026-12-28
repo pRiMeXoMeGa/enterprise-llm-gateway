@@ -2,7 +2,7 @@
 
 One secure front door for every AI model a company uses, from OpenAI, Claude, Azure and Amazon to open models it hosts itself: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements, backend architecture, database and API design are written. The tech stack comes next.
+**Status:** requirements, architecture, database, API and tech stack are decided. The deployment plan comes next.
 
 ## Documents
 
@@ -18,6 +18,7 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | [Database](docs/architecture/database.md) | Tables, how customers are kept apart, and test results |
 | [API](docs/architecture/api.md) | What applications and the admin website can call, errors, and test results |
 | [Providers](docs/architecture/providers.md) | How each provider connects, models we host ourselves, and what runs in each region |
+| [Tech stack](docs/architecture/tech-stack.md) | Languages, tools, why they were chosen, and test results |
 | [API files](api/) | Machine-readable [Gateway API](api/gateway.openapi.yaml) and [Control API](api/control.openapi.yaml) |
 | [Database files](database/schema.sql) | The table definitions, with [rule checks](database/tests/checks.sql) and a [one-year traffic test](database/tests/one-year-of-traffic.sql) |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
@@ -47,5 +48,5 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 
 ## Next steps
 
-1. Tech stack
-2. Deployment
+1. Deployment plan
+2. Build release 1
