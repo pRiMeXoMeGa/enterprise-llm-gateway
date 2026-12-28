@@ -2,7 +2,7 @@
 
 One secure front door for every AI model a company uses, from OpenAI, Claude, Azure and Amazon to open models it hosts itself: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements, architecture, database, API and tech stack are decided. The deployment plan comes next.
+**Status:** requirements, architecture, database, API and tech stack are decided. Building release 1 comes next. Deployment is planned separately.
 
 ## Documents
 
@@ -48,5 +48,5 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 
 ## Next steps
 
-1. Deployment plan
-2. Build release 1
+1. Build release 1, following the [build order](docs/build-order.md)
+2. Deployment plan, handled separately by the project owner
