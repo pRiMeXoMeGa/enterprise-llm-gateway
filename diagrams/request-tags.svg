@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 348" width="760" height="348" role="img" aria-labelledby="t" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">Every model call carries two separate sets of tags</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker></defs>
+<rect width="760" height="348" fill="#ffffff"/>
+<text x="32" y="30" font-size="15" font-weight="600" fill="#1f2328" text-anchor="start">Every model call carries two separate sets of tags</text>
+<text x="32" y="62" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Who owns the work: a tree, opened one level at a time</text>
+<g fill="none" stroke="#8c959f" stroke-width="1.25"><path d="M152 102H176" marker-end="url(#arrow)"/><path d="M296 102H320" marker-end="url(#arrow)"/><path d="M440 102H464" marker-end="url(#arrow)"/><path d="M584 102H608" marker-end="url(#arrow)"/><path d="M668 130V164" marker-end="url(#arrow)"/><path d="M92 242V208" marker-end="url(#arrow)"/><path d="M236 242V208" marker-end="url(#arrow)"/><path d="M380 242V208" marker-end="url(#arrow)"/><path d="M524 242V208" marker-end="url(#arrow)"/><path d="M668 242V208" marker-end="url(#arrow)"/></g>
+<rect x="32" y="74" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="92" y="98" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Platform</text>
+<text x="92" y="117" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Top level</text>
+<rect x="176" y="74" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="236" y="98" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Project</text>
+<text x="236" y="117" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Under platform</text>
+<rect x="320" y="74" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="380" y="98" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Module</text>
+<text x="380" y="117" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Part of project</text>
+<rect x="464" y="74" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="524" y="98" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Sub-module</text>
+<text x="524" y="117" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Part of module</text>
+<rect x="608" y="74" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="668" y="98" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Process</text>
+<text x="668" y="117" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Business step</text>
+<rect x="32" y="242" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="92" y="266" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">API operation</text>
+<text x="92" y="285" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">What was called</text>
+<rect x="176" y="242" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="236" y="266" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Run</text>
+<text x="236" y="285" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">One user action</text>
+<rect x="320" y="242" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="380" y="266" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Agent</text>
+<text x="380" y="285" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Named actor</text>
+<rect x="464" y="242" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="524" y="266" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Work scope</text>
+<text x="524" y="285" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">What it targets</text>
+<rect x="608" y="242" width="120" height="56" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="668" y="266" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Work item</text>
+<text x="668" y="285" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Item produced</text>
+<rect x="32" y="164" width="696" height="44" rx="8" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="380" y="191" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">One model call, with its cost, tokens, time and result</text>
+<text x="32" y="324" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">What caused the work: independent tags, each ranked on its own</text>
+</svg>

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 444" width="760" height="444" role="img" aria-labelledby="t" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">Every request passes identity, budget and safety checks before a model is called</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker></defs>
+<rect width="760" height="444" fill="#ffffff"/>
+<text x="24" y="32" font-size="15" font-weight="600" fill="#1f2328" text-anchor="start">Every request passes identity, budget and safety checks before a model is called</text>
+<g fill="none" stroke="#8c959f" stroke-width="1.25"><path d="M240 104H272" marker-end="url(#arrow)"/><path d="M488 104H520" marker-end="url(#arrow)"/><path d="M628 148V196" marker-end="url(#arrow)"/><path d="M520 240H488" marker-end="url(#arrow)"/><path d="M272 240H240" marker-end="url(#arrow)"/><path d="M132 284V332" marker-end="url(#arrow)"/><path d="M240 376H272" marker-end="url(#arrow)"/><path d="M488 376H520" marker-end="url(#arrow)"/></g>
+<rect x="24" y="60" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="36" y="86" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">1. Identify the caller</text>
+<text x="36" y="108" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Token or API key</text>
+<text x="36" y="126" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Attach tracking tags</text>
+<rect x="272" y="60" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="284" y="86" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">2. Check access</text>
+<text x="284" y="108" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Role, project, approved model</text>
+<text x="284" y="126" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Region and data rules</text>
+<rect x="520" y="60" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="532" y="86" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">3. Check limits</text>
+<text x="532" y="108" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Requests and tokens a minute</text>
+<text x="532" y="126" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Budget remaining</text>
+<rect x="520" y="196" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="532" y="222" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">4. Screen the input</text>
+<text x="532" y="244" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Personal data and secrets</text>
+<text x="532" y="262" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Prompt injection</text>
+<rect x="272" y="196" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="284" y="222" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">5. Look in the cache</text>
+<text x="284" y="244" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Separate for each customer</text>
+<text x="284" y="262" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">A hit skips the model call</text>
+<rect x="24" y="196" width="216" height="88" rx="8" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="36" y="222" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">6. Route and call</text>
+<text x="36" y="244" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Translate to provider format</text>
+<text x="36" y="262" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Retry, breaker, fallback</text>
+<rect x="24" y="332" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="36" y="358" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">7. Screen the output</text>
+<text x="36" y="380" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Moderation and data leaks</text>
+<text x="36" y="398" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Check the response format</text>
+<rect x="272" y="332" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="284" y="358" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">8. Reply</text>
+<text x="284" y="380" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">One response format</text>
+<text x="284" y="398" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Cost, usage and warnings</text>
+<rect x="520" y="332" width="216" height="88" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.25"/>
+<text x="532" y="358" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">9. Record</text>
+<text x="532" y="380" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">One entry per attempt</text>
+<text x="532" y="398" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Cost, trace and audit</text>
+</svg>

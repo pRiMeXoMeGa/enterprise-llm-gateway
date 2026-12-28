@@ -1,0 +1,32 @@
+# Enterprise LLM gateway
+
+One secure front door for every AI model a company uses: a single API, two ways to sign in, and full control over access, cost and reliability.
+
+**Status:** requirements are written. Architecture, database and API design come next.
+
+## Documents
+
+| Document | What it covers |
+| --- | --- |
+| [Feature list](docs/feature-list.md) | All 46 features, numbered and grouped by release |
+| [Extended features](docs/extended-features.md) | Features 33 to 46: contents, rules, dependencies and finish line |
+| [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
+| [Gateway core](docs/gateway-core.md) | Request path, retries, limits, security and operations |
+| [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
+| [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
+
+## Request path
+
+![Request path in nine steps](diagrams/request-path.svg)
+
+## Request tags
+
+![Request tags: ownership and cause](diagrams/request-tags.svg)
+
+## Next steps
+
+1. Architecture and technical diagram
+2. Database design
+3. API design
+4. Tech stack
+5. Deployment
