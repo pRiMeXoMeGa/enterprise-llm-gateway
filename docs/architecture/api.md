@@ -7,7 +7,7 @@ There are two APIs in each region. Applications call the Gateway API. The admin 
 | File | What it is |
 | --- | --- |
 | [gateway.openapi.yaml](../../api/gateway.openapi.yaml) | The Gateway API: 5 operations and every error code |
-| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 186 operations, each with the permission it needs |
+| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 209 operations, each with the permission it needs |
 | [usage-record.schema.json](../../api/usage-record.schema.json) | The record the Gateway sends to the Worker after each request |
 
 ## Main decisions
@@ -102,21 +102,22 @@ Address: `https://uae.<domain>/api/v1`
 | Group | Operations | What it covers |
 | --- | --- | --- |
 | Sign-in | 10 | Microsoft or email and password, reset, session renewal |
+| First setup | 3 | The first platform owner and emergency account of a new region, from a one-hour link |
 | My account | 15 | Profile, devices, second factors, notifications |
 | Organization | 24 | Settings, company sign-in, people, roles, invitations |
-| Projects | 33 | Projects, teams, service accounts, access requests and reviews |
-| Providers and models | 25 | Accounts, secrets, deployments, models, prices, cost calculator |
+| Projects | 37 | Projects and the routes they may call, teams, service accounts, access requests and yearly checks |
+| Providers and models | 28 | Accounts, secrets, deployments and their ability tests, allowed models, prices, cost calculator |
 | Traffic control | 23 | Routes, API keys, limits, budgets, emergency stops |
-| Usage and cost | 10 | Dashboards, request search, runs, tags, hosting costs, saved prompts |
-| Playground | 8 | Conversations and embedding tests |
-| Operations | 21 | Health, alerts, settings history, audit log |
-| Region | 17 | Organizations, approved locations, public models, abilities, prices and exchange rates; platform owners only |
+| Usage and cost | 16 | Dashboards, request search, runs, tags and tag rules, hosting costs, saved prompts |
+| Playground | 8 | Conversations with one or two models, and embedding tests |
+| Operations | 24 | Health, alert rules with a 30-day preview, settings history, backups and comparisons, audit log |
+| Region | 21 | Organizations with their models and totals, emergency accounts, approved locations, public models, abilities, prices and exchange rates; platform owners only |
 
 ### Rules
 
 - **Sign-in:** a secure cookie that scripts cannot read. Changes are accepted only from the admin website's own address.
 - **Permissions:** each operation needs a named permission, checked on the server. A person sees only their own organizations and projects.
-- **Second factor again:** needed before saving secrets, creating keys, changing roles or sign-in, approving prices and restoring settings.
+- **Second factor again:** needed before saving secrets, creating keys, changing roles or sign-in, approving prices, restoring settings, adding an emergency account and changing the models an organization may use.
 - **Two people:** nobody can approve their own access request, contract price, settings restore or credential restore, or lift their own security stop.
 - **Emergency stop:** needs no second factor, because speed matters more. A preview shows who would be affected.
 - **Editing at the same time:** if someone else changed the record first, the second change is refused.
@@ -126,7 +127,7 @@ Address: `https://uae.<domain>/api/v1`
 
 ## Test results
 
-All 25 checks passed on December 28, 2026, using the official OpenAI library for Python, version 3.76.1.
+All 33 checks passed on December 29, 2026, on PostgreSQL 18.7, using the official OpenAI library for Python, version 3.76.1.
 
 The OpenAI library is used because its format is the common one, not because the models come from OpenAI. Translation for the other providers is tested in [Providers](providers.md).
 

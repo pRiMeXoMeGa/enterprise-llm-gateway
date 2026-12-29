@@ -18,16 +18,16 @@ Each region has one PostgreSQL database holding people, customers, settings, usa
 
 ## Tables
 
-There are 67 tables in six groups.
+There are 74 tables in six groups.
 
 | Group | Tables | What it holds |
 | --- | --- | --- |
-| `identity` | 9 | People, Microsoft identities, passwords, second factors, sessions, refresh tokens, platform owners |
+| `identity` | 10 | People, Microsoft identities, passwords, second factors, sessions, refresh tokens, platform owners, the first-setup link |
 | `tenancy` | 19 | Organizations, projects, teams, roles, service accounts and their cloud sign-in, invitations, access requests, access reviews |
 | `catalog` | 6 | Providers, models, abilities, prices with dates, exchange rates |
-| `gateway` | 13 | Provider accounts, credentials, deployments, routes, API keys, limits, budgets, emergency stops |
-| `usage` | 9 | Tags, requests, attempts, cost lines, hosting costs, warnings, prompts and replies, playground chats |
-| `ops` | 11 | Region settings, settings releases, health checks, alerts, notifications, audit log, jobs |
+| `gateway` | 16 | Models each organization may use, provider accounts, credentials, deployments and their tested abilities, routes and the projects that may call them, API keys, limits, budgets, emergency stops |
+| `usage` | 10 | Tags and tag rules, requests, attempts, cost lines, hosting costs, warnings, prompts and replies, playground chats |
+| `ops` | 13 | Region settings, signed settings releases and backups, health checks, alert rules with their channels and recipients, alerts, notifications, audit log, jobs |
 
 ## How a request is stored
 
@@ -48,6 +48,10 @@ These hold even if the application has a bug.
 | Customers cannot see each other | Every customer table has row-level security. With no organization set, nothing is visible |
 | Records cannot point at another customer | Every link between customer tables includes the organization |
 | Models outside the region cannot be added | A deployment must use an approved processing location |
+| An organization uses only the models it was given | Deployments, projects and keys must stay inside the list the platform owner set |
+| The built-in test model is only for trying the product | It and its location work only in trial mode, and trial mode cannot end while it is in use |
+| Nobody decides about their own access in the yearly check | The decision is refused, and nobody can be named to review themselves |
+| The first-setup link works once, for one hour | Only one link is open at a time, and a used link names the owner it created |
 | Nobody approves their own access request | The decision is refused if both people are the same |
 | Lifting a security stop needs a second person | The same check on emergency stops |
 | Old prices stay fixed, with one price at a time | An approved price can only be ended, never edited, and approved periods cannot overlap |
@@ -67,7 +71,7 @@ Each part of the application signs in with its own database login.
 | Prompt reader | Saved prompts of one organization, with each view logged | Everything else except request records |
 | Worker | One organization at a time, to save usage | Passwords, sessions |
 | Dashboards | Read-only usage and cost | Prompts, credentials, API keys |
-| Platform owner | Settings of all organizations in the region | Usage, prompts, passwords |
+| Platform owner | Settings of all organizations in the region, plus totals of requests and cost for each organization and the names of emergency accounts, through two read-only functions | Single requests, prompts, passwords |
 
 Passwords use Argon2id. API keys and tokens are stored only as fingerprints. Provider secrets stay in the key vault, and the database holds just their address.
 
@@ -97,9 +101,9 @@ When a person is erased, their name, email and sign-in details are removed. Usag
 
 ## Test results
 
-Tested on December 28, 2026. The rules were checked on PostgreSQL 16 and 18, and the speed on 16.
+Rules tested on December 29, 2026, on PostgreSQL 18.7. Speed tested on December 28, 2026, on PostgreSQL 16.
 
-**Rules:** all 47 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
+**Rules:** all 100 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
 
 **Speed:** one year of made-up traffic, 1.8 million requests at 5,000 a day, used 2.6 GB. These times are from a small two-processor test computer, with one person using it.
 

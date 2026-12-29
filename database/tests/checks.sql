@@ -39,7 +39,12 @@ insert into tenancy.projects(organization_id,id,name,owner_id) values
 insert into catalog.providers(id,code,name) values ('c0000000-0000-0000-0000-000000000001','p','P');
 insert into catalog.models(id,provider_id,name,made_by,kind) values
  ('d0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','model-1','M','chat'),
- ('d0000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000001','model-2','M','chat');
+ ('d0000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000001','model-2','M','chat'),
+ ('d0000000-0000-0000-0000-000000000003','c0000000-0000-0000-0000-000000000001','model-3','M','chat');
+-- The platform owner allows A two of the three models.
+insert into gateway.organization_models(organization_id,model_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','d0000000-0000-0000-0000-000000000001'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','d0000000-0000-0000-0000-000000000002');
 insert into catalog.price_versions(id,model_id,valid_during,status,source,approved_by) values
  ('e0000000-0000-0000-0000-000000000001','d0000000-0000-0000-0000-000000000001','[2026-01-01,2026-07-01)','approved','x','a0000000-0000-0000-0000-000000000001'),
  ('e0000000-0000-0000-0000-000000000002','d0000000-0000-0000-0000-000000000001','[2026-07-01,)','approved','x','a0000000-0000-0000-0000-000000000001');
@@ -220,6 +225,224 @@ update ops.audit_events set reason='changed later' where position=3;
 select pg_temp.must_be('A forced change is found at the right entry', (select broken_position=3 from ops.first_broken_audit_entry('aaaaaaaa-0000-0000-0000-000000000000')));
 update ops.audit_events set reason=null where position=3; delete from ops.audit_events where position=2;
 select pg_temp.must_be('A removed entry is found', (select broken_position=3 from ops.first_broken_audit_entry('aaaaaaaa-0000-0000-0000-000000000000')));
+alter table ops.audit_events enable trigger no_change;
+
+-- Design corrections of step 1.01 (C1 to C21) ----------------------------------------------------
+-- Safe start values
+select pg_temp.must_be('A project''s standard output limit starts at 8,000 tokens (C1)', (select bool_and(default_max_output_tokens=8000) from tenancy.projects));
+select pg_temp.must_fail('A standard output limit must be above zero (C1)', 'default_max_output_tokens', 'update tenancy.projects set default_max_output_tokens=0');
+select pg_temp.must_be('A budget moves to its cheaper route from 80% (C3)', (select bool_and(cheaper_route_from_percent=80) from gateway.budgets));
+select pg_temp.must_fail('The cheaper-route percentage stays between 1 and 100 (C3)', 'cheaper_route_from_percent', 'update gateway.budgets set cheaper_route_from_percent=101');
+select pg_temp.must_be('A new organization allows email sign-in and needs the second step from everyone (C14)',
+ (select bool_and(allow_email_sign_in and require_second_factor) from tenancy.organizations));
+select pg_temp.must_be('Nobody gets release notes by email until they ask (C18)', (select bool_and(not release_notes_email) from identity.users));
+update tenancy.projects set content_logging='failed' where name='A1';
+select pg_temp.must_be('A project can save failed requests only (C21)', (select content_logging='failed' from tenancy.projects where name='A1'));
+set local role app_control; set local app.organization_id = 'aaaaaaaa-0000-0000-0000-000000000000';
+update tenancy.organizations set require_second_factor=false, allow_email_sign_in=false;
+select pg_temp.must_be('An admin can change the ways to sign in (C14)', (select not require_second_factor and not allow_email_sign_in from tenancy.organizations));
+reset role;
+
+-- C2: routes a project may call
+insert into gateway.routes(organization_id,id,name) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000001','chat-default');
+insert into gateway.project_routes(organization_id,project_id,route_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','30000000-0000-0000-0000-000000000001');
+select pg_temp.must_fail('A project cannot be given another customer''s route (C2)', 'foreign key', $$
+ insert into gateway.project_routes(organization_id,project_id,route_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','bbbbbbbb-0000-0000-0000-0000000000b1','30000000-0000-0000-0000-000000000001')$$);
+
+-- C4, C13: signed settings versions and kinds of backup
+select pg_temp.must_fail('A published settings version must carry a signature (C4)', 'signature', $$
+ insert into ops.settings_releases(organization_id,version,snapshot,checksum,signing_key_name) values
+ ('aaaaaaaa-0000-0000-0000-000000000000',1,'{}',sha256('v1'),'settings-key-1')$$);
+insert into ops.settings_releases(organization_id,version,snapshot,checksum,signature,signing_key_name) values
+ ('aaaaaaaa-0000-0000-0000-000000000000',1,'{}',sha256('v1'),sha256('signed v1'),'settings-key-1');
+insert into ops.settings_releases(organization_id,version,snapshot,checksum,signature,signing_key_name,kind) values
+ ('aaaaaaaa-0000-0000-0000-000000000000',2,'{}',sha256('v2'),sha256('signed v2'),'settings-key-1','nightly'),
+ ('aaaaaaaa-0000-0000-0000-000000000000',3,'{}',sha256('v3'),sha256('signed v3'),'settings-key-1','manual');
+select pg_temp.must_be('A backup is marked as automatic, nightly or manual (C13)',
+ (select array_agg(kind order by version)='{automatic,nightly,manual}' from ops.settings_releases));
+select pg_temp.must_fail('A backup cannot have an unknown kind (C13)', 'kind', $$
+ update ops.settings_releases set kind='weekly' where version=1$$);
+
+-- C5: an invitation can name a team
+select pg_temp.must_fail('An invitation''s team must be in the invitation''s project (C5)', 'foreign key', $$
+ insert into tenancy.invitations(organization_id,email,role_code,project_id,team_id,token_hash,invited_by,expires_at) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','noor@a.example','developer','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000d2',sha256('i1'),'a0000000-0000-0000-0000-000000000001',now()+interval '7 days')$$);
+select pg_temp.must_fail('An invitation to a team names its project (C5)', 'team_names_its_project', $$
+ insert into tenancy.invitations(organization_id,email,role_code,team_id,token_hash,invited_by,expires_at) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','noor@a.example','analyst','aaaaaaaa-0000-0000-0000-0000000000d1',sha256('i2'),'a0000000-0000-0000-0000-000000000001',now()+interval '7 days')$$);
+insert into tenancy.invitations(organization_id,email,role_code,project_id,team_id,token_hash,invited_by,expires_at) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','noor@a.example','developer','aaaaaaaa-0000-0000-0000-0000000000a1','aaaaaaaa-0000-0000-0000-0000000000d1',sha256('i3'),'a0000000-0000-0000-0000-000000000001',now()+interval '7 days');
+select pg_temp.must_be('An invitation can name the team that pays (C5)', (select count(*)=1 from tenancy.invitations where team_id is not null));
+
+-- C6: tag rules
+insert into usage.tag_rules(organization_id,kind,level,changed_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','platform','warning','a0000000-0000-0000-0000-000000000001');
+insert into usage.tag_rules(organization_id,kind,environment,level,required_from,changed_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','api_operation','production','required','2027-01-11','a0000000-0000-0000-0000-000000000001');
+select pg_temp.must_fail('A required tag has a start date, so owners get time to change (C6)', 'required_has_a_start_date', $$
+ insert into usage.tag_rules(organization_id,kind,level,changed_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','agent','required','a0000000-0000-0000-0000-000000000001')$$);
+select pg_temp.must_fail('A tag has one rule for each project and environment (C6)', 'duplicate key', $$
+ insert into usage.tag_rules(organization_id,kind,level,changed_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','platform','optional','a0000000-0000-0000-0000-000000000001')$$);
+
+-- C7: an alert rule has several channels and recipients
+insert into ops.notification_channels(organization_id,id,kind,name) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000011','email','Email'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000012','teams','Teams');
+insert into ops.alert_rules(organization_id,id,name,measure,comparison,threshold,window_minutes) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','Many failures','failed_share','above',5,15);
+insert into ops.alert_rule_channels(organization_id,rule_id,channel_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','30000000-0000-0000-0000-000000000011'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','30000000-0000-0000-0000-000000000012');
+insert into ops.alert_rule_recipients(organization_id,rule_id,kind,role_code) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','role','organization_admin');
+insert into ops.alert_rule_recipients(organization_id,rule_id,kind,user_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','person','a0000000-0000-0000-0000-000000000002');
+insert into ops.alert_rule_recipients(organization_id,rule_id,kind) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','owner');
+select pg_temp.must_be('An alert rule can tell several channels and people (C7)',
+ (select count(*)=2 from ops.alert_rule_channels) and (select count(*)=3 from ops.alert_rule_recipients));
+select pg_temp.must_fail('A recipient names a role or a person, as its kind says (C7)', 'recipient_names_one', $$
+ insert into ops.alert_rule_recipients(organization_id,rule_id,kind) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','person')$$);
+select pg_temp.must_fail('A rule cannot tell someone outside the organization (C7)', 'foreign key', $$
+ insert into ops.alert_rule_recipients(organization_id,rule_id,kind,user_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','person','b0000000-0000-0000-0000-000000000001')$$);
+
+-- C8: the platform owner sees only totals
+set local role app_platform;
+select pg_temp.must_be('The platform owner sees requests and cost for each organization (C8)',
+ (select count(*)=2 and sum(requests)=1 and sum(cost_usd)=0.0003 from ops.organization_totals('2000-01-01','2100-01-01')));
+select pg_temp.must_fail('The platform owner cannot read single requests (C8)', 'permission denied', 'select * from usage.requests');
+reset role; set local role app_control;
+select pg_temp.must_fail('The admin website cannot read the totals of all organizations (C8)', 'permission denied',
+ $$select * from ops.organization_totals('2000-01-01','2100-01-01')$$);
+reset role;
+
+-- C9: models an organization may use
+select pg_temp.must_fail('A customer can connect only models the platform owner allowed (C9)', 'foreign key', $$
+ insert into gateway.deployments(organization_id,account_id,model_id,provider_model_name,accepts_formats,processing_location)
+ values ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000003','m3','{chat_completions}','uae-1')$$);
+select pg_temp.must_fail('A project can get only models its organization may use (C9)', 'foreign key', $$
+ insert into gateway.project_models(organization_id,project_id,model_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','d0000000-0000-0000-0000-000000000003')$$);
+set local role app_control;
+select pg_temp.must_fail('Organization admins cannot widen their own model list (C9)', 'permission denied', $$
+ insert into gateway.organization_models(organization_id,model_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','d0000000-0000-0000-0000-000000000003')$$);
+reset role; set local role app_platform;
+insert into gateway.organization_models(organization_id,model_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','d0000000-0000-0000-0000-000000000003');
+reset role;
+select pg_temp.must_be('The platform owner can allow another model (C9)', (select count(*)=3 from gateway.organization_models));
+
+-- C10: the first-setup link
+insert into identity.setup_links(token_hash,expires_at) values (sha256('setup-1'), now()+interval '1 hour');
+select pg_temp.must_fail('A first-setup link works for one hour at most (C10)', 'setup_link_works_one_hour', $$
+ update identity.setup_links set expires_at=now()+interval '2 hours'$$);
+select pg_temp.must_fail('Only one first-setup link is open at a time (C10)', 'duplicate key', $$
+ insert into identity.setup_links(token_hash,expires_at) values (sha256('setup-2'), now()+interval '30 minutes')$$);
+select pg_temp.must_fail('A used first-setup link names the owner it created (C10)', 'used_by_its_owner', $$
+ update identity.setup_links set used_at=now()$$);
+set local role app_control;
+select pg_temp.must_fail('The admin website cannot read first-setup links (C10)', 'permission denied', 'select * from identity.setup_links');
+reset role;
+
+-- C11: tested abilities and the preview state
+insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,accepts_formats,processing_location,status) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000021','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000002','m2-new','{chat_completions}','uae-1','preview');
+select pg_temp.must_be('A new model can start as a preview (C11)', (select status='preview' from gateway.deployments where provider_model_name='m2-new'));
+insert into gateway.ability_tests(organization_id,deployment_id,ability,result,details) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000021','tools','works','{"at_once": 1}');
+select pg_temp.must_fail('An ability test has a known result (C11)', 'result', $$
+ insert into gateway.ability_tests(organization_id,deployment_id,ability,result) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000021','images','maybe')$$);
+
+-- C12: the yearly check decides for each person
+insert into tenancy.access_reviews(organization_id,id,name,reviewer_id,due_at) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000031','Yearly check','a0000000-0000-0000-0000-000000000001',now()+interval '30 days');
+insert into tenancy.access_review_items(organization_id,review_id,subject_kind,subject_id,description,user_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000031','role_assignment','30000000-0000-0000-0000-000000000032','Developer','a0000000-0000-0000-0000-000000000002');
+insert into tenancy.access_review_items(organization_id,review_id,subject_kind,subject_id,description,user_id,reviewer_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000031','role_assignment','30000000-0000-0000-0000-000000000033','Organization admin','a0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002');
+select pg_temp.must_be('A review lists each item under its person, with another reviewer where needed (C12)',
+ (select count(distinct user_id)=2 and count(reviewer_id)=1 from tenancy.access_review_items));
+select pg_temp.must_fail('Nobody decides about their own access (C12)', 'nobody_decides_about_themselves', $$
+ update tenancy.access_review_items set decision='keep', decided_by=user_id, decided_at=now() where description='Organization admin'$$);
+select pg_temp.must_fail('Nobody is named to review themselves (C12)', 'nobody_reviews_themselves', $$
+ update tenancy.access_review_items set reviewer_id=user_id where description='Developer'$$);
+select pg_temp.must_fail('A decision names who made it (C12)', 'decision_names_who_decided', $$
+ update tenancy.access_review_items set decision='keep' where description='Developer'$$);
+
+-- C15: emergency accounts, for platform owners only
+insert into identity.platform_owners(user_id,is_emergency_account) values ('a0000000-0000-0000-0000-000000000002',true);
+select pg_temp.must_be('Emergency accounts show only name, last use and second step (C15)',
+ (select proargnames from pg_proc where oid='ops.emergency_accounts()'::regprocedure)='{user_id,display_name,last_used_at,has_second_factor}');
+set local role app_platform;
+select pg_temp.must_be('The platform owner sees the emergency accounts (C15)', (select count(*)=1 from ops.emergency_accounts()));
+reset role; set local role app_control;
+select pg_temp.must_fail('The admin website cannot list emergency accounts (C15)', 'permission denied', 'select * from ops.emergency_accounts()');
+reset role;
+
+-- C16, C20: two models answer in the Playground, and a team pays
+insert into usage.playground_conversations(organization_id,id,project_id,user_id,title,team_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000041','aaaaaaaa-0000-0000-0000-0000000000a1','a0000000-0000-0000-0000-000000000001','Returns','aaaaaaaa-0000-0000-0000-0000000000d1');
+select pg_temp.must_fail('A chat''s paying team must be in the chat''s project (C20)', 'foreign key', $$
+ insert into usage.playground_conversations(organization_id,project_id,user_id,title,team_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a1','a0000000-0000-0000-0000-000000000001','X','aaaaaaaa-0000-0000-0000-0000000000d2')$$);
+insert into usage.playground_messages(organization_id,conversation_id,position,author,encrypted_body,vault_key_ref) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000041',1,'user','\x00','local-key-1');
+insert into usage.playground_messages(organization_id,conversation_id,position,author,model_name,encrypted_body,vault_key_ref) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000041',2,'model','chat-default','\x00','local-key-1'),
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000041',3,'model','our-open-model','\x00','local-key-1');
+select pg_temp.must_be('Each reply stores which model wrote it (C16)', (select count(distinct model_name)=2 from usage.playground_messages));
+select pg_temp.must_fail('A model reply always names its model (C16)', 'model_reply_names_its_model', $$
+ insert into usage.playground_messages(organization_id,conversation_id,position,author,encrypted_body,vault_key_ref) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000041',4,'model','\x00','local-key-1')$$);
+
+-- C17: the built-in test model, only in trial mode
+insert into ops.approved_locations(code,description,checked_at,source_url,trial_only) values
+ ('this-computer','This computer, for trying the product only',now(),'https://example.com',true);
+select pg_temp.must_fail('The test model cannot be connected outside trial mode (C17)', 'trial mode', $$
+ insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,sign_in_method,is_self_hosted,endpoint_host,owner_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000051','aaaaaaaa-0000-0000-0000-0000000000a2','Test model','test_model','private_network',true,'localhost','a0000000-0000-0000-0000-000000000001')$$);
+select pg_temp.must_fail('Nothing can run at a trial location outside trial mode (C17)', 'trial mode', $$
+ insert into gateway.deployments(organization_id,account_id,model_id,provider_model_name,accepts_formats,processing_location)
+ values ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000a3','d0000000-0000-0000-0000-000000000001','m-local','{chat_completions}','this-computer')$$);
+update ops.region set is_trial=true;
+insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,sign_in_method,is_self_hosted,endpoint_host,owner_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000051','aaaaaaaa-0000-0000-0000-0000000000a2','Test model','test_model','private_network',true,'localhost','a0000000-0000-0000-0000-000000000001');
+insert into gateway.deployments(organization_id,account_id,model_id,provider_model_name,accepts_formats,processing_location,status,approved_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000051','d0000000-0000-0000-0000-000000000001','test-chat','{chat_completions,responses}','this-computer','enabled','a0000000-0000-0000-0000-000000000001');
+select pg_temp.must_be('In trial mode the test model works on this computer (C17)', (select count(*)=1 from gateway.deployments where processing_location='this-computer'));
+select pg_temp.must_fail('Trial mode cannot end while the test model is in use (C17)', 'trial mode', 'update ops.region set is_trial=false');
+
+-- Every new customer table keeps customers apart
+set local role app_control; set local app.organization_id = 'bbbbbbbb-0000-0000-0000-000000000000';
+select pg_temp.must_be('B sees none of A''s rows in the new tables',
+ (select count(*) from gateway.project_routes) + (select count(*) from gateway.organization_models) + (select count(*) from usage.tag_rules)
+ + (select count(*) from ops.alert_rule_channels) + (select count(*) from ops.alert_rule_recipients) + (select count(*) from gateway.ability_tests) = 0);
+select pg_temp.must_fail('B cannot add a tag rule to A', 'row-level security', $$
+ insert into usage.tag_rules(organization_id,kind,level,changed_by) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','agent','optional','b0000000-0000-0000-0000-000000000001')$$);
+select pg_temp.must_fail('B cannot give a route to A''s project', 'row-level security', $$
+ insert into gateway.project_routes(organization_id,project_id,route_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000c1','30000000-0000-0000-0000-000000000001')$$);
+select pg_temp.must_fail('B cannot add itself to A''s alert rule', 'row-level security', $$
+ insert into ops.alert_rule_recipients(organization_id,rule_id,kind,user_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000013','person','b0000000-0000-0000-0000-000000000001')$$);
+select pg_temp.must_fail('B cannot add an ability test to A''s model', 'row-level security', $$
+ insert into gateway.ability_tests(organization_id,deployment_id,ability,result) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','30000000-0000-0000-0000-000000000021','chat','works')$$);
+set local app.organization_id = 'aaaaaaaa-0000-0000-0000-000000000000';
+select pg_temp.must_be('A sees its own rows in each new table',
+ (select count(*)>0 from gateway.project_routes) and (select count(*)>0 from gateway.organization_models) and (select count(*)>0 from usage.tag_rules)
+ and (select count(*)>0 from ops.alert_rule_channels) and (select count(*)>0 from ops.alert_rule_recipients) and (select count(*)>0 from gateway.ability_tests));
+reset role;
 
 select case when passed then 'PASS  ' else 'FAIL  ' end || check_name || case when passed then '' else '  ('||coalesce(note,'')||')' end from results order by n;
 select count(*) filter (where passed) || ' of ' || count(*) || ' checks passed' from results;

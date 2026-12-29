@@ -46,7 +46,7 @@ Companies run it inside their own region. Admins configure models, keys, budgets
 - Languages: no fixed text in page code; all text comes from language files. Layouts use start and end, not left and right, so pages can turn around for Arabic without a separate design (`docs/architecture/languages.md`).
 - The region is always visible, and the menu shows only what a person may use.
 - Never show secrets, prompts, internal endpoint names or developer notes to users.
-- The visual look in `docs/screens.md` (fonts, colors, black main buttons) is a starting proposal, not binding. It is open to a fresh design.
+- The visual look is decided and binding: details such as fonts and colors stay as drawn (`docs/decisions.md`). See "Look" and "Rules for every page" in `docs/screens.md`: shadcn/ui components, Recharts charts, Hanken Grotesk (Red Hat Mono for times and IDs, IBM Plex Sans Arabic for Arabic), near-black `#0A0D14` for text and main buttons, `#E6E8EC` and `#5B6270` for lines and quiet text, data colors blue `#2F4FE0`, teal `#0E9F95`, gold `#E9A100` and coral `#E4573D`, and a dark version with other color values rather than a second design. Style: quiet and clear, in the direction of Stripe and Vercel.
 
 ## Brand Commitments
 

@@ -13,6 +13,7 @@ insert into tenancy.projects(organization_id,id,name,owner_id)
 insert into catalog.providers(id,code,name) values ('c0000000-0000-0000-0000-000000000001','p','P');
 insert into catalog.models(id,provider_id,name,made_by,kind)
   select ('d0000000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'c0000000-0000-0000-0000-000000000001','model-'||g,'M','chat' from generate_series(1,10) g;
+insert into gateway.organization_models(organization_id,model_id) select 'aaaaaaaa-0000-0000-0000-000000000000',id from catalog.models;
 insert into gateway.provider_subscriptions(organization_id,id,provider_id,name) values
   ('aaaaaaaa-0000-0000-0000-000000000000','e0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','S');
 insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,endpoint_host,owner_id) values

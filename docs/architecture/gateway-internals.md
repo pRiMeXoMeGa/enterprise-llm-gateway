@@ -62,7 +62,7 @@ Example: a team has $5.00 and has spent $4.60. One call is running with $0.30 re
 
 - Alerts at 50%, 80% and 100%, each sent once per period.
 - **Block:** new calls get a clear "budget reached" error. Running calls may finish.
-- **Cheaper route:** from 80%, calls move to the cheaper route. At 100% they are blocked.
+- **Cheaper route:** from 80%, calls move to the cheaper route. At 100% they are blocked. Each budget can set its own percentage; 80 is the start value.
 - A budget period follows the time zone of the budget, so a month starts at midnight in Dubai for a Dubai budget.
 
 ## Limits
@@ -79,7 +79,7 @@ A refused caller is told how long to wait.
 
 A route has steps. Models in the same step share the traffic. The next step is the fallback.
 
-1. Remove models that the project may not use, that cannot do what was asked, that are stopped, or whose account is paused.
+1. Refuse the call if the project may not call this route. Then remove models that the project may not use, that cannot do what was asked, that are stopped, or whose account is paused.
 2. Share the rest by weight, by fewest running calls or by shortest delay, as set for the route.
 3. Keep one conversation on one account where possible, so the provider's own cache keeps saving money.
 4. Move traffic away from an account before it reaches the provider's limit.
@@ -137,8 +137,11 @@ With an `Idempotency-Key`, the first reply is kept encrypted for one hour.
 | Queue | Nothing. Records wait on the Gateway's own disk |
 | Key vault | Nothing for 5 minutes, then calls that need a new secret fail |
 
-## Changes this needs when we build
+## Where these settings are stored
 
-- A standard output limit for each project
-- The percentage at which a budget moves to its cheaper route
-- A signature on every published settings version
+Added to the database design in step 1.01:
+
+- A standard output limit for each project, 8,000 tokens at the start
+- The routes each project may call
+- The percentage at which a budget moves to its cheaper route, 80 at the start
+- A signature on every published settings version, with the name of the key that signed it

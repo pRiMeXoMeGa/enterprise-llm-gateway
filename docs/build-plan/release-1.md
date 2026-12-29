@@ -160,7 +160,7 @@
 
 **Tables:** `identity.second_factors`, `identity.recovery_codes`, `identity.platform_owners`
 
-**Operations:** `finishSecondFactor` `confirmSecondFactor` `listMySecondFactors` `addSecondFactor` `confirmNewSecondFactor` `removeSecondFactor`, plus the setup operations from the [corrections](design-corrections.md)
+**Operations:** `finishSecondFactor` `confirmSecondFactor` `listMySecondFactors` `addSecondFactor` `confirmNewSecondFactor` `removeSecondFactor`, `openSetupLink` `createFirstOwner` `createEmergencyAccount` (from the [corrections](design-corrections.md))
 
 **Tests**
 
@@ -509,7 +509,7 @@
 - Register of names: new names are unreviewed. An administrator can approve, block, rename or merge them.
 - A rule for each tag: optional, warning only, or required from a date. A preview shows which keys would be refused, and owners can be reminded.
 
-**Tables:** `usage.tag_values` and the tag rules table from the [corrections](design-corrections.md)
+**Tables:** `usage.tag_values` `usage.tag_rules`
 
 **Operations:** `listTags` `createTag` `changeTag`
 
@@ -787,7 +787,7 @@
 - Checks for missing prices, routes without a second model, old secrets, unused keys, wrong region and copies that lag behind.
 - Database backup and restore scripts with encryption, stored in a folder by default and in cloud storage by setting. A guide for the restore test.
 
-**Operations:** `checkSettings` `askRestore` `approveRestore`, plus the backup operations from the [corrections](design-corrections.md)
+**Operations:** `checkSettings` `askRestore` `approveRestore`, `createRelease` `compareReleases`
 
 **Pages:** `Backups`
 
