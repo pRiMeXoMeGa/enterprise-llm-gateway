@@ -34,6 +34,10 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Sending changes to GitHub | Claude Code makes a branch and a pull request for each step. The project owner merges it | [Build plan](build-plan/README.md) |
 | First cloud secret store | Azure Key Vault | [Regions](architecture/regions.md) |
 | Made-up example data | Only when asked, with one extra command. A new copy starts empty | [Build order](build-order.md#ready-to-use) |
+| Website server | The official nginx image, run as its own unprivileged user. It also passes `/api` to Control | [Tech stack](architecture/tech-stack.md) |
+| Website format and lint | Biome | [Tech stack](architecture/tech-stack.md#main-libraries) |
+| Scans in GitHub Actions | gitleaks for secrets, run from its checked release; OSV-Scanner for libraries; Trivy for images. Every action is pinned to an exact commit | [Security](../SECURITY.md) |
+| Private reports of weaknesses | Switched on in GitHub | [Security](../SECURITY.md) |
 | Yearly access check | People nobody has confirmed by the end date are suspended | [Screens](screens.md#yearly-access-check) |
 | New models | Start as a preview for chosen projects | [Screens](screens.md#add-a-model) |
 | Details of the admin website, such as fonts and colors | As drawn | [Screens](screens.md#look) |

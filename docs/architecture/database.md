@@ -120,7 +120,14 @@ Add summary tables when a common dashboard takes more than two seconds. Build th
 
 ### Run the tests
 
-Use a new, empty database for each test, never a real one.
+The easiest way is the same as in GitHub Actions, with a throwaway database:
+
+```bash
+eval "$(sh infrastructure/ci/start-test-services.sh)"
+sh infrastructure/ci/design-checks.sh
+```
+
+Or by hand. Use a new, empty database for each test, never a real one.
 
 ```bash
 createdb gateway_checks
@@ -131,6 +138,12 @@ createdb gateway_speed
 psql -v ON_ERROR_STOP=1 -1 -d gateway_speed -f database/schema.sql
 psql -d gateway_speed -f database/tests/one-year-of-traffic.sql
 ```
+
+## Changes to the database
+
+Every change goes through Alembic, in `database/migrations/versions`. The first change, `0001`, is a frozen copy of `schema.sql` as designed in step 1.01. A later change gets a new file, and `schema.sql` is changed the same way: a test builds a database both ways and requires them to be equal.
+
+The change step runs as the database owner. It then gives each login its own random password, created on the first start. The services never use the owner.
 
 ## Later releases
 

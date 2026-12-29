@@ -135,7 +135,9 @@ The checks cover normal replies, streaming, errors, retries and tags, and compar
 
 ### Run the tests
 
-Use a new, empty database, never a real one.
+The easiest way is the same as in GitHub Actions: `sh infrastructure/ci/design-checks.sh`, after starting a throwaway database with `eval "$(sh infrastructure/ci/start-test-services.sh)"`. It also checks that rebuilding the Control API file changes nothing.
+
+Or by hand. Use a new, empty database, never a real one.
 
 ```bash
 pip install openai openapi-spec-validator jsonschema pyyaml
