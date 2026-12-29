@@ -2,7 +2,9 @@
 
 One secure front door for every AI model a company uses, from OpenAI, Claude, Azure and Amazon to open models it hosts itself: a single API, two ways to sign in, and full control over access, cost and reliability.
 
-**Status:** requirements, architecture, database, API and tech stack are decided. The design documents are complete. Building starts when the project owner decides. Deployment is planned separately.
+**Goal:** a ready-to-use repository. Once built, anyone can fork it and run it without outside accounts, then add their own AI providers, web address and email service as settings.
+
+**Status:** requirements, architecture, database, API and tech stack are decided. The design documents are complete. Nothing is built yet; building starts when the project owner decides. Deployment is planned separately.
 
 ## Documents
 

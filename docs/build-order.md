@@ -2,6 +2,22 @@
 
 Build identity, request tagging and correct counting first, because access, cost and every dashboard depend on them. Numbers in brackets refer to the feature list.
 
+## Ready to use
+
+The finished repository must work for anyone who forks it. Nothing outside it is needed to start, and every outside service is a setting that can be added later.
+
+| Part | Works from the start | Can be added later |
+| --- | --- | --- |
+| AI models | A built-in test model with made-up answers | OpenAI, Claude, Azure, Amazon, or models hosted by the user |
+| Email | A local mailbox that shows every message | Any email service |
+| Web address | The user's own computer | Any domain |
+| Sign-in | Email and password | Microsoft company sign-in |
+| Provider secrets | An encrypted store on the same computer | A cloud key vault |
+| Region | Set to the UAE | EU, India or US |
+| Place to run | Containers, started with one command | Any cloud |
+
+The test model, local mailbox and local secret store are for trying the product. The start page must warn when any of them is still in use, so nobody mistakes a trial for a real setup.
+
 ## First release
 
 1. One region-locked copy for the UAE, with organizations, projects, teams and data isolation (47, 3)
@@ -48,6 +64,8 @@ Build identity, request tagging and correct counting first, because access, cost
 
 ## Tests that must pass before launch
 
+- [ ] A fresh fork starts with one command and answers a chat request, without any outside account
+- [ ] Adding a provider, email service or web address needs only settings, no change to the code
 - [ ] One failed attempt followed by a successful fallback counts as one successful request and two attempts
 - [ ] Request totals match on every page for the same fixed period
 - [ ] Tagged plus unattributed spend equals total spend

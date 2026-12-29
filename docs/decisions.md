@@ -7,6 +7,8 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Topic | Decision | Details |
 | --- | --- | --- |
 | Name | LLM Gateway, for now | A final name can come later |
+| Goal of the repository | Ready to use: anyone can fork it and run the finished product without outside accounts | [Ready to use](build-order.md#ready-to-use) |
+| Providers, web address, email and cloud | Added later as settings, without changing the code | [Ready to use](build-order.md#ready-to-use) |
 | License | MIT: anyone may use, change, share and sell it, free of charge | [License](../LICENSE) |
 | Regions | A full, separate copy in each region, UAE first | [Regions](architecture/regions.md) |
 | Services | Two at launch: Gateway and Control | [Backend architecture](architecture/backend-architecture.md) |
@@ -34,8 +36,12 @@ What has been decided, and what is still open. All decisions below are from Dece
 
 ## Still open
 
+None of this is needed to build the product or to try it. It matters to whoever runs a copy for real users.
+
 | Topic | Needed before |
 | --- | --- |
+| Provider accounts, such as Azure or OpenAI | Real models can answer |
+| Written confirmation of which Azure models run inside the UAE | An Azure model is used for UAE data |
 | Web address | Company sign-in and emails can work outside a test computer |
 | Who sends our emails, from inside the region | The first real users sign up |
 | How long to keep the audit log | The end of the first year of use |
