@@ -27,7 +27,8 @@ create table ops.region (
   code           text not null,                    -- uae, eu, india, us
   web_address    text not null,
   time_zone      text not null,
-  currency       char(3) not null
+  currency       char(3) not null,
+  is_trial       boolean not null default false    -- trying the product with the built-in test model
 );
 
 -- The only places where a model may process requests for this region.
@@ -35,7 +36,8 @@ create table ops.approved_locations (
   code           text primary key,                 -- for example a cloud region name
   description    text not null,
   checked_at     timestamptz not null,
-  source_url     text not null
+  source_url     text not null,
+  trial_only     boolean not null default false    -- exists only in trial mode, for the built-in test model
 );
 
 -- ---------------------------------------------------------------------------
@@ -50,6 +52,7 @@ create table identity.users (
                  check (status in ('pending','active','suspended','erased')),
   time_zone      text,
   language       text check (language ~ '^[a-z]{2}(-[A-Z]{2})?$'),   -- empty means the organization's default
+  release_notes_email boolean not null default false,  -- "tell me by email" on the release notes page
   created_at     timestamptz not null default now(),
   last_seen_at   timestamptz
 );
@@ -76,7 +79,7 @@ create table identity.password_logins (
 create table identity.one_time_tokens (
   token_hash     bytea primary key check (octet_length(token_hash) = 32),
   user_id        uuid not null references identity.users,
-  purpose        text not null check (purpose in ('verify_email','reset_password')),
+  purpose        text not null check (purpose in ('verify_email','reset_password','choose_password')),  -- choose_password: a new emergency account
   expires_at     timestamptz not null,
   used_at        timestamptz
 );
@@ -134,6 +137,18 @@ create table identity.platform_owners (
   granted_at     timestamptz not null default now()
 );
 
+-- The link that creates the first platform owner of a new region. It works once, for one hour.
+create table identity.setup_links (
+  token_hash     bytea primary key check (octet_length(token_hash) = 32),
+  created_at     timestamptz not null default now(),
+  expires_at     timestamptz not null,
+  used_at        timestamptz,
+  owner_id       uuid references identity.users,   -- the platform owner it created
+  constraint setup_link_works_one_hour check (expires_at <= created_at + interval '1 hour'),
+  constraint setup_link_used_by_its_owner check ((used_at is null) = (owner_id is null))
+);
+create unique index one_open_setup_link on identity.setup_links ((true)) where used_at is null;
+
 -- ---------------------------------------------------------------------------
 -- Tenancy: organizations, projects, teams, roles, approvals
 -- ---------------------------------------------------------------------------
@@ -147,6 +162,8 @@ create table tenancy.organizations (
   time_zone      text not null default 'UTC',
   default_language text not null default 'en' check (default_language ~ '^[a-z]{2}(-[A-Z]{2})?$'),
   usage_retention_months int not null default 24 check (usage_retention_months between 1 and 120),
+  allow_email_sign_in boolean not null default true,      -- for people outside the company
+  require_second_factor boolean not null default true,    -- for everyone; administrators always need it
   created_at     timestamptz not null default now()
 );
 
@@ -207,9 +224,10 @@ create table tenancy.projects (
   environment    text not null default 'production' check (environment in ('development','test','production')),
   status         text not null default 'active' check (status in ('active','archived')),
   data_level     text not null default 'internal' check (data_level in ('public','internal','confidential','restricted')),
-  content_logging text not null default 'off' check (content_logging in ('off','sampled','redacted','full')),
+  content_logging text not null default 'off' check (content_logging in ('off','failed','sampled','redacted','full')),
   content_retention_days int not null default 30 check (content_retention_days between 1 and 3650),
   on_mismatch    text not null default 'reject' check (on_mismatch in ('adjust','reject')),
+  default_max_output_tokens int not null default 8000 check (default_max_output_tokens > 0),  -- when the caller sets none
   created_at     timestamptz not null default now(),
   unique (organization_id, id),
   unique (organization_id, name),
@@ -292,13 +310,16 @@ create table tenancy.invitations (
   email          citext not null,
   role_code      text not null references tenancy.roles,
   project_id     uuid,
+  team_id        uuid,                             -- the team that pays for what they use
   token_hash     bytea not null unique check (octet_length(token_hash) = 32),
   invited_by     uuid not null references identity.users,
   expires_at     timestamptz not null,
   accepted_by    uuid references identity.users,
   accepted_at    timestamptz,
   cancelled_at   timestamptz,
-  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id)
+  constraint invitation_team_names_its_project check (team_id is null or project_id is not null),
+  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
+  foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id)
 );
 
 create table tenancy.access_reviews (
@@ -311,17 +332,28 @@ create table tenancy.access_reviews (
   unique (organization_id, id)
 );
 
+-- Items are grouped by person. The job access_review_close suspends people still undecided on the due date.
 create table tenancy.access_review_items (
   organization_id uuid not null,
   review_id      uuid not null,
   subject_kind   text not null check (subject_kind in ('role_assignment','api_key','model_access')),
   subject_id     uuid not null,
   description    text not null,                    -- kept even if the access is later removed
+  user_id        uuid not null,                    -- whose access this is
+  reviewer_id    uuid,                             -- another reviewer for this item; empty means the review's reviewer
   decision       text check (decision in ('keep','remove')),
+  decided_by     uuid,
   decided_at     timestamptz,
   primary key (review_id, subject_kind, subject_id),
-  foreign key (organization_id, review_id) references tenancy.access_reviews (organization_id, id)
+  foreign key (organization_id, review_id) references tenancy.access_reviews (organization_id, id),
+  foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
+  foreign key (organization_id, reviewer_id) references tenancy.organization_members (organization_id, user_id),
+  foreign key (organization_id, decided_by) references tenancy.organization_members (organization_id, user_id),
+  constraint nobody_reviews_themselves check (reviewer_id <> user_id),
+  constraint nobody_decides_about_themselves check (decided_by <> user_id),
+  constraint decision_names_who_decided check ((decision is null) = (decided_by is null) and (decision is null) = (decided_at is null))
 );
+create index on tenancy.access_review_items (review_id, user_id);
 
 create table tenancy.access_requests (
   organization_id uuid not null references tenancy.organizations,
@@ -486,6 +518,15 @@ create table catalog.exchange_rates (
 -- Gateway: accounts, deployments, routes, keys, limits, budgets, stops
 -- ---------------------------------------------------------------------------
 
+-- Models the platform owner allows an organization to use. Deployments and projects must stay inside this list.
+create table gateway.organization_models (
+  organization_id uuid not null references tenancy.organizations,
+  model_id       uuid not null references catalog.models,
+  granted_by     uuid references identity.users,
+  granted_at     timestamptz not null default now(),
+  primary key (organization_id, model_id)
+);
+
 create table gateway.provider_subscriptions (
   organization_id uuid not null references tenancy.organizations,
   id             uuid not null default gen_random_uuid() primary key,
@@ -502,7 +543,8 @@ create table gateway.provider_accounts (
   subscription_id uuid not null,
   name           text not null,
   connection_type text not null check (connection_type in (
-                   'openai','anthropic','azure_foundry','bedrock','sagemaker','google','openai_compatible')),
+                   'openai','anthropic','azure_foundry','bedrock','sagemaker','google','openai_compatible',
+                   'test_model')),                  -- test_model: the built-in model with made-up answers, trial mode only
   sign_in_method text not null default 'api_key' check (sign_in_method in ('api_key','cloud_identity','private_network')),
   is_self_hosted boolean not null default false,
   endpoint_host  text not null,
@@ -549,15 +591,34 @@ create table gateway.deployments (
   accepts_formats text[] not null check (cardinality(accepts_formats) > 0 and accepts_formats <@
                    array['chat_completions','responses','messages','converse','generate_content','embeddings']),
   processing_location text not null references ops.approved_locations,  -- the region lock
-  status         text not null default 'waiting' check (status in ('waiting','enabled','disabled','retired')),
+  -- preview: only the projects in project_models may use it, until it is approved.
+  status         text not null default 'waiting' check (status in ('waiting','preview','enabled','disabled','retired')),
   approved_by    uuid references identity.users,
   approved_at    timestamptz,
   unique (organization_id, id),
   unique (account_id, provider_model_name, service_tier),
   foreign key (organization_id, account_id) references gateway.provider_accounts (organization_id, id),
+  foreign key (organization_id, model_id) references gateway.organization_models (organization_id, model_id),
   check (status <> 'enabled' or approved_by is not null)
 );
 create index on gateway.deployments (model_id);
+
+-- What the model could really do when we tested it, not only what the provider claims.
+create table gateway.ability_tests (
+  organization_id uuid not null,
+  id             uuid not null default gen_random_uuid() primary key,
+  deployment_id  uuid not null,
+  ability        text not null check (ability in ('chat','streaming','tools','images','documents',
+                   'structured_output','reasoning_levels','audio','embeddings')),
+  result         text not null check (result in ('works','limited','not_possible','failed')),
+  details        jsonb not null default '{}',      -- measured values, for example {"images_per_request": 20}
+  measured_ms    int check (measured_ms >= 0),
+  tested_at      timestamptz not null default now(),
+  started_by     uuid references identity.users,   -- empty for the nightly test
+  unique (organization_id, id),
+  foreign key (organization_id, deployment_id) references gateway.deployments (organization_id, id)
+);
+create index on gateway.ability_tests (deployment_id, tested_at desc);
 
 create table gateway.project_models (
   organization_id uuid not null,
@@ -568,7 +629,8 @@ create table gateway.project_models (
   expires_at     timestamptz,
   primary key (project_id, model_id),
   foreign key (organization_id, access_request_id) references tenancy.access_requests (organization_id, id),
-  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id)
+  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
+  foreign key (organization_id, model_id) references gateway.organization_models (organization_id, model_id)
 );
 
 -- A name that callers use. An empty project_id is the organization default.
@@ -596,6 +658,17 @@ create table gateway.route_targets (
   primary key (route_id, deployment_id),
   foreign key (organization_id, route_id) references gateway.routes (organization_id, id),
   foreign key (organization_id, deployment_id) references gateway.deployments (organization_id, id)
+);
+
+-- Routes a project may call. A call must pass both this list and the project's models.
+create table gateway.project_routes (
+  organization_id uuid not null,
+  project_id     uuid not null,
+  route_id       uuid not null,
+  granted_at     timestamptz not null default now(),
+  primary key (project_id, route_id),
+  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
+  foreign key (organization_id, route_id) references gateway.routes (organization_id, id)
 );
 
 create table gateway.api_keys (
@@ -632,7 +705,8 @@ create table gateway.api_key_models (
   api_key_id     uuid not null,
   model_id       uuid not null references catalog.models,
   primary key (api_key_id, model_id),
-  foreign key (organization_id, api_key_id) references gateway.api_keys (organization_id, id)
+  foreign key (organization_id, api_key_id) references gateway.api_keys (organization_id, id),
+  foreign key (organization_id, model_id) references gateway.organization_models (organization_id, model_id)
 );
 
 -- Limits and budgets apply to every column that is filled in. A call must fit every budget it falls under:
@@ -669,6 +743,7 @@ create table gateway.budgets (
   alert_percents int[] not null default '{50,80,100}',
   at_limit       text not null default 'block' check (at_limit in ('alert_only','block','cheaper_route')),
   cheaper_route_id uuid,
+  cheaper_route_from_percent int not null default 80 check (cheaper_route_from_percent between 1 and 100),
   status         text not null default 'active' check (status in ('active','disabled')),
   unique (organization_id, id),
   unique nulls not distinct (organization_id, project_id, team_id, user_id, api_key_id, period),
@@ -741,6 +816,24 @@ create table usage.tag_values (
   unique nulls not distinct (organization_id, kind, parent_id, name),
   foreign key (organization_id, parent_id) references usage.tag_values (organization_id, id),
   foreign key (organization_id, merged_into) references usage.tag_values (organization_id, id)
+);
+
+-- How strictly a tag is asked for: optional, a warning, or required from a date. Empty project or
+-- environment means every one. The Gateway receives the rules in the published settings.
+create table usage.tag_rules (
+  organization_id uuid not null references tenancy.organizations,
+  id             uuid not null default gen_random_uuid() primary key,
+  kind           text not null check (kind in ('platform','module','sub_module','process','api_operation','agent','work_scope','cost_centre')),
+  project_id     uuid,
+  environment    text check (environment in ('development','test','production')),
+  level          text not null default 'optional' check (level in ('optional','warning','required')),
+  required_from  timestamptz,                      -- owners get time to change their application
+  changed_by     uuid not null references identity.users,
+  changed_at     timestamptz not null default now(),
+  unique (organization_id, id),
+  unique nulls not distinct (organization_id, kind, project_id, environment),
+  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
+  constraint required_has_a_start_date check (level <> 'required' or required_from is not null)
 );
 
 create table usage.requests (
@@ -909,6 +1002,7 @@ create table usage.playground_conversations (
   organization_id uuid not null,
   id             uuid not null default gen_random_uuid() primary key,
   project_id     uuid not null,
+  team_id        uuid,                             -- the team that pays for these calls
   user_id        uuid not null,
   title          text not null,
   is_pinned      boolean not null default false,
@@ -916,6 +1010,7 @@ create table usage.playground_conversations (
   updated_at     timestamptz not null default now(),
   unique (organization_id, id),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
+  foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id),
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id)
 );
 create index on usage.playground_conversations (organization_id, user_id, updated_at desc);
@@ -925,11 +1020,13 @@ create table usage.playground_messages (
   conversation_id uuid not null,
   position       int not null,
   author         text not null check (author in ('system','user','model','tool')),
+  model_name     text,                             -- which of the two models wrote this reply
   encrypted_body bytea not null,
   vault_key_ref  text not null,
   request_id     uuid,                             -- cost and trace of a model reply
   created_at     timestamptz not null default now(),
   primary key (conversation_id, position),
+  constraint model_reply_names_its_model check ((author = 'model') = (model_name is not null)),
   foreign key (organization_id, conversation_id)
     references usage.playground_conversations (organization_id, id) on delete cascade
 );
@@ -944,6 +1041,9 @@ create table ops.settings_releases (
   version        bigint not null,
   snapshot       jsonb not null,                   -- vault references only, never secrets
   checksum       bytea not null,
+  signature      bytea not null,                   -- the Gateway refuses a version it cannot verify
+  signing_key_name text not null,                  -- which key in the vault signed it
+  kind           text not null default 'automatic' check (kind in ('automatic','nightly','manual')),  -- automatic: before a change
   reason         text,
   created_by     uuid references identity.users,
   created_at     timestamptz not null default now(),
@@ -995,11 +1095,33 @@ create table ops.alert_rules (
   threshold      numeric not null,
   window_minutes int not null check (window_minutes > 0),
   minimum_requests int not null default 20,        -- no alert from a tiny sample
-  channel_id     uuid not null,
   is_active      boolean not null default true,
   unique (organization_id, id),
-  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
+  foreign key (organization_id, project_id) references tenancy.projects (organization_id, id)
+);
+
+-- How a rule tells people: email, Teams, an on-call webhook, and so on.
+create table ops.alert_rule_channels (
+  organization_id uuid not null,
+  rule_id        uuid not null,
+  channel_id     uuid not null,
+  primary key (rule_id, channel_id),
+  foreign key (organization_id, rule_id) references ops.alert_rules (organization_id, id) on delete cascade,
   foreign key (organization_id, channel_id) references ops.notification_channels (organization_id, id)
+);
+
+-- Who a rule tells: everyone with a role, one person, or the owner of what the alert is about.
+create table ops.alert_rule_recipients (
+  organization_id uuid not null,
+  id             uuid not null default gen_random_uuid() primary key,
+  rule_id        uuid not null,
+  kind           text not null check (kind in ('role','person','owner')),
+  role_code      text references tenancy.roles,
+  user_id        uuid,
+  unique nulls not distinct (rule_id, kind, role_code, user_id),
+  foreign key (organization_id, rule_id) references ops.alert_rules (organization_id, id) on delete cascade,
+  foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
+  constraint recipient_names_one check ((kind = 'role') = (role_code is not null) and (kind = 'person') = (user_id is not null))
 );
 
 create table ops.alerts (
@@ -1119,6 +1241,73 @@ language sql stable as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Trial mode: the built-in test model works only while the region is a trial
+-- ---------------------------------------------------------------------------
+
+create function ops.is_trial() returns boolean language sql stable as
+$$ select coalesce((select is_trial from ops.region), false) $$;
+
+create function gateway.test_model_only_in_trial() returns trigger language plpgsql as $$
+begin
+  if new.connection_type = 'test_model' and not ops.is_trial() then
+    raise exception 'The test model works only in trial mode';
+  end if;
+  return new;
+end $$;
+create trigger test_model_only_in_trial before insert or update of connection_type on gateway.provider_accounts
+  for each row execute function gateway.test_model_only_in_trial();
+
+create function gateway.trial_location_only_in_trial() returns trigger language plpgsql as $$
+begin
+  if not ops.is_trial() and exists (select from ops.approved_locations l where l.code = new.processing_location and l.trial_only) then
+    raise exception 'This location exists only in trial mode';
+  end if;
+  return new;
+end $$;
+create trigger trial_location_only_in_trial before insert or update of processing_location on gateway.deployments
+  for each row execute function gateway.trial_location_only_in_trial();
+
+create function ops.keep_trial_while_used() returns trigger language plpgsql as $$
+begin
+  if old.is_trial and not new.is_trial and (
+     exists (select from gateway.provider_accounts a where a.connection_type = 'test_model' and a.status = 'active')
+     or exists (select from gateway.deployments d join ops.approved_locations l on l.code = d.processing_location
+                where l.trial_only and d.status not in ('disabled','retired'))) then
+    raise exception 'Trial mode cannot end while the test model is in use';
+  end if;
+  return new;
+end $$;
+create trigger keep_trial_while_used before update of is_trial on ops.region
+  for each row execute function ops.keep_trial_while_used();
+
+-- ---------------------------------------------------------------------------
+-- Platform owner views: totals and names only, never single requests or secrets
+-- ---------------------------------------------------------------------------
+
+-- Requests and cost of each organization for a period. Cost without a known price is counted, not guessed.
+create function ops.organization_totals(from_time timestamptz, until_time timestamptz)
+returns table (organization_id uuid, people bigint, requests bigint, requests_without_price bigint, cost_usd numeric)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select o.id,
+         (select count(*) from tenancy.organization_members m where m.organization_id = o.id and m.status = 'active'),
+         count(r.id), count(r.id) filter (where r.cost_usd is null), coalesce(sum(r.cost_usd), 0)
+  from tenancy.organizations o
+  left join usage.requests r on r.organization_id = o.id and r.started_at >= from_time and r.started_at < until_time
+  group by o.id
+$$;
+
+-- Emergency accounts: name, last use and whether the second step is set up. Nothing else.
+create function ops.emergency_accounts()
+returns table (user_id uuid, display_name text, last_used_at timestamptz, has_second_factor boolean)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select u.id, u.display_name, u.last_seen_at,
+         exists (select from identity.second_factors f where f.user_id = u.id and f.confirmed_at is not null)
+  from identity.platform_owners p join identity.users u on u.id = p.user_id
+  where p.is_emergency_account
+  order by u.display_name
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Database logins. The Gateway has none: it reads published settings and writes to the queue.
 -- ---------------------------------------------------------------------------
 
@@ -1145,12 +1334,15 @@ grant select on identity.users to app_control;
 grant select, insert, update, delete on all tables in schema tenancy, gateway to app_control;
 grant select on all tables in schema catalog, usage, ops to app_control;
 grant insert, update on usage.tag_values, usage.hosting_costs, ops.settings_releases, ops.alerts, ops.notifications to app_control;
-grant insert, update, delete on usage.playground_conversations, usage.playground_messages,
-  ops.notification_channels, ops.alert_rules to app_control;
+grant insert, update, delete on usage.playground_conversations, usage.playground_messages, usage.tag_rules,
+  ops.notification_channels, ops.alert_rules, ops.alert_rule_channels, ops.alert_rule_recipients to app_control;
 grant insert on ops.audit_events to app_control;
 revoke select on usage.request_contents from app_control;
 revoke insert, update, delete on tenancy.organizations, tenancy.roles, tenancy.role_permissions from app_control;
-grant update (name, display_currency, time_zone, default_language, usage_retention_months) on tenancy.organizations to app_control;
+-- Only the platform owner decides which models an organization may use.
+revoke insert, update, delete on gateway.organization_models from app_control;
+grant update (name, display_currency, time_zone, default_language, usage_retention_months,
+  allow_email_sign_in, require_second_factor) on tenancy.organizations to app_control;
 -- Contract prices only: row-level security refuses a price without the current organization.
 grant insert, update on catalog.price_versions to app_control;
 grant insert on catalog.price_lines to app_control;
@@ -1169,6 +1361,8 @@ grant delete on usage.requests, usage.request_contents, ops.health_checks to app
 grant update (last_used_at) on gateway.api_keys to app_worker;
 grant insert, update on gateway.budget_periods, ops.gateway_instances, ops.health_checks,
   ops.alerts, ops.notifications, ops.job_runs to app_worker;
+grant insert on gateway.ability_tests to app_worker;                      -- the nightly ability test
+grant update (status) on tenancy.organization_members to app_worker;      -- the end of a yearly access check
 
 -- Dashboards: read only, with no prompts, replies, keys or credentials.
 grant select on identity.users to app_reporting;
@@ -1176,7 +1370,7 @@ grant select on all tables in schema catalog to app_reporting;
 grant select on tenancy.organizations, tenancy.projects, tenancy.teams, tenancy.team_members, tenancy.service_accounts,
   tenancy.organization_members, gateway.provider_subscriptions, gateway.provider_accounts, gateway.deployments,
   gateway.routes, gateway.budgets, gateway.budget_periods, usage.tag_values, usage.requests, usage.attempts,
-  usage.cost_lines, usage.hosting_costs, usage.request_warnings, ops.health_checks, ops.alerts, ops.region to app_reporting;
+  usage.cost_lines, usage.hosting_costs, usage.request_warnings, usage.tag_rules, ops.health_checks, ops.alerts, ops.region to app_reporting;
 
 -- Platform owner pages and region-wide jobs. Every use is written to the audit log.
 grant select on all tables in schema tenancy, catalog, gateway, ops to app_platform;
@@ -1184,6 +1378,12 @@ grant insert, update on tenancy.organizations, catalog.providers, catalog.models
   catalog.price_versions, catalog.price_lines, catalog.exchange_rates, ops.approved_locations, ops.region to app_platform;
 grant delete on ops.approved_locations to app_platform;  -- refused while a deployment uses it
 grant insert on ops.audit_events to app_platform;
+-- A new organization gets its models and its first monthly budget in the same step.
+grant insert, delete on gateway.organization_models to app_platform;  -- refused while a deployment or project uses it
+grant insert on gateway.budgets to app_platform;
+-- Totals and emergency accounts only through these functions, never the tables behind them.
+revoke execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() from public;
+grant execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() to app_platform;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security: a login sees only the organization set for the current transaction

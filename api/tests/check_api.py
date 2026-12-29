@@ -69,6 +69,20 @@ def names(s, seen=()):
 leaks = [f"{n}: {x}" for n, o in operations(control) for r in o["responses"].values() for c in r.get("content", {}).values() for x in names(c["schema"]) if secret.search(x)]
 check("No reply contains a password, fingerprint or vault address", not leaks, leaks[:3])
 
+ids = {o["operationId"]: o for _, o in operations(control)}
+body = lambda oid: ids[oid]["requestBody"]["content"]["application/json"]["schema"]
+props = lambda name: control["components"]["schemas"][name]["properties"]
+added = "listProjectRoutes allowProjectRoute removeProjectRoute listTagRules createTagRule changeTagRule removeTagRule previewTagRule remindTagOwners previewAlertRule listOrganizationTotals listAllowedModels listOrganizationModels replaceOrganizationModels openSetupLink createFirstOwner createEmergencyAccount listAbilityTests testAbilities assignOtherReviewer createRelease compareReleases listEmergencyAccounts".split()
+check("Every page of the first release has the operations it needs (step 1.01)", set(added) <= set(ids), set(added) - set(ids))
+check("A route's name cannot change after it is created (C19)", "name" not in props("RouteChange") and "name" in props("RouteInput"))
+check("One Playground message can go to two models (C16)", body("sendMessage")["properties"]["models"]["maxItems"] == 2)
+check("A new organization gets its budget and models in the same step (C9)", {"monthly_budget_usd", "model_ids"} <= set(body("createOrganization")["properties"]))
+check("An invitation can name a team (C5)", "team_id" in props("InvitationInput"))
+check("An alert rule needs at least one channel and one recipient (C7)", {"channel_ids", "recipients"} <= set(control["components"]["schemas"]["AlertRuleInput"]["required"]))
+check("The first-setup link never travels in an address (C10)", not [n for n, o in operations(control) if n.split(" ")[1].startswith("/setup") and o.get("parameters")])
+check("Emergency accounts show only name, last use and second step (C15)",
+      set(ids["listEmergencyAccounts"]["responses"]["200"]["content"]["application/json"]["schema"]["items"]["properties"]) == {"user_id", "display_name", "last_used_at", "has_second_factor"})
+
 codes = {c["code"]: c for c in gateway["x-error-codes"]}
 types = set(re.findall(r"'([a-z_]+)'::text", sql("select pg_get_constraintdef(oid) from pg_constraint where conname = 'requests_error_type_check'")))
 check("Every error code is saved under a type the database knows", all(c["recorded_as"] in types | {"not saved"} for c in codes.values()))
@@ -101,6 +115,7 @@ insert into tenancy.organization_members(organization_id,user_id) values ('{org}
 insert into tenancy.projects(organization_id,id,name,owner_id) values ('{org}','{project}','P','{user}');
 insert into catalog.providers(id,code,name) values ('{U(4)}','p','P');
 insert into catalog.models(id,provider_id,name,made_by,kind) values ('{U(5)}','{U(4)}','m','M','chat');
+insert into gateway.organization_models(organization_id,model_id) values ('{org}','{U(5)}');
 insert into gateway.provider_subscriptions(organization_id,id,provider_id,name) values ('{org}','{U(6)}','{U(4)}','S');
 insert into gateway.provider_accounts(organization_id,id,subscription_id,name,connection_type,endpoint_host,owner_id) values ('{org}','{U(7)}','{U(6)}','A','openai','x','{user}');
 insert into gateway.deployments(organization_id,id,account_id,model_id,provider_model_name,accepts_formats,processing_location,status,approved_by) values ('{org}','{dep}','{U(7)}','{U(5)}','m','{{chat_completions}}','uae-1','enabled','{user}');

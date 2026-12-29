@@ -16,7 +16,7 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 ### Email and password
 
 - Any email address works, including Gmail; the password is created in our app
-- Sign-up, email verification, forgot password, reset password. A password link works once, for 30 minutes
+- Sign-up, email verification, forgot password, reset password. A password link works once, for 30 minutes. A link to confirm an email address works for 24 hours
 - At least 15 characters if the password is the only factor, or 8 with a second factor; no forced symbols or regular expiry (NIST SP 800-63B-4)
 - Reject breached passwords, using a list kept inside the region; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
 - Authenticator app, mandatory for administrators; passkeys follow in release 2
@@ -31,9 +31,9 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 ### Sessions and refresh tokens
 
 - The browser holds only a secure, HttpOnly cookie, with no tokens in browser storage
-- Access tokens last 5 to 15 minutes
+- Access tokens last 10 minutes
 - Each refresh token works once; reuse of an old one more than 10 seconds later cancels the whole session family ([RFC 9700](https://www.rfc-editor.org/info/rfc9700/))
-- Sessions end after inactivity and at a fixed maximum age
+- Sessions end after 12 hours without use, and after 30 days in any case
 - Users see their devices and can sign out of any or all of them
 - Ask for the second factor again before saving credentials, creating keys or restoring backups
 
@@ -59,7 +59,7 @@ A new region starts with no accounts, so the first one is created on the server.
 
 1. A command on the server creates a link that works once, for one hour. It refuses to run if a platform owner already exists.
 2. The person opens the link, sets a password and adds a second factor.
-3. The product then asks for a second emergency account before anything else can be set up.
+3. The product then asks for an emergency account, held by another trusted person, before anything else can be set up. That person gets a link to choose a password and a second factor.
 
 There is never a default password.
 

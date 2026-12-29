@@ -4,7 +4,7 @@ The complete plan for building the product with Claude Code: 80 steps in three r
 
 | File | What it holds |
 | --- | --- |
-| [Design corrections](design-corrections.md) | 19 mismatches to solve first |
+| [Design corrections](design-corrections.md) | 21 mismatches, solved in step 1.01 |
 | [Release 1](release-1.md) | 36 steps: the core product, ready to fork and use |
 | [Release 2](release-2.md) | 29 steps: enterprise depth |
 | [Release 3](release-3.md) | 15 steps: agents, quality, forecasts and trust |

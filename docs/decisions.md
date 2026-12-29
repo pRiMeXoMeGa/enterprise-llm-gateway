@@ -26,6 +26,14 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Limits and budgets cannot be checked, because the fast store is down | Calls continue for 60 seconds, then are refused | [Gateway inner workings](architecture/gateway-internals.md) |
 | A caller sets no output limit | The project's standard limit of 8,000 tokens applies | [Gateway inner workings](architecture/gateway-internals.md) |
 | Invitations and password links | Invitations work for 7 days, password links for 30 minutes | [Screens](screens.md) |
+| Email confirmation and sessions | A confirmation link works for 24 hours. Access lasts 10 minutes before it is renewed. A session ends after 12 hours without use, and after 30 days in any case | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
+| Lists | 50 rows on a page, at most 200 | [API](architecture/api.md) |
+| Second step | Needed from everyone in a new organization; administrators always need it | [Database](architecture/database.md) |
+| Models of an organization | The platform owner chooses which models each organization may use. Its own models, projects and keys stay inside that list | [Database](architecture/database.md) |
+| Saving prompts | A project can save nothing, only failed requests, a sample, cleaned requests or all requests. Nothing is saved at the start | [Screens](screens.md#project-settings) |
+| Sending changes to GitHub | Claude Code makes a branch and a pull request for each step. The project owner merges it | [Build plan](build-plan/README.md) |
+| First cloud secret store | Azure Key Vault | [Regions](architecture/regions.md) |
+| Made-up example data | Only when asked, with one extra command. A new copy starts empty | [Build order](build-order.md#ready-to-use) |
 | Yearly access check | People nobody has confirmed by the end date are suspended | [Screens](screens.md#yearly-access-check) |
 | New models | Start as a preview for chosen projects | [Screens](screens.md#add-a-model) |
 | Details of the admin website, such as fonts and colors | As drawn | [Screens](screens.md#look) |

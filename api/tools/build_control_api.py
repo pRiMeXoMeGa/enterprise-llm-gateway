@@ -12,7 +12,7 @@ for c in json.load(sys.stdin):
     COLUMNS.setdefault(c["table"], []).append(c)
 
 # Never returned by the API, whatever the table.
-HIDDEN = ("_hash", "vault_ref", "vault_key_ref", "encrypted_data", "encrypted_body", "checksum")
+HIDDEN = ("_hash", "vault_ref", "vault_key_ref", "encrypted_data", "encrypted_body", "checksum", "signature")
 TYPES = {
     "uuid": {"type": "string", "format": "uuid"}, "text": {"type": "string"}, "citext": {"type": "string"},
     "character": {"type": "string"}, "boolean": {"type": "boolean"}, "integer": {"type": "integer"},
@@ -43,17 +43,17 @@ def columns(table):
 
 # ---- Resources: API name -> table, and fields a caller may write ---------------------------------
 R = {
-    "User": ("identity.users", "display_name time_zone language"),
+    "User": ("identity.users", "display_name time_zone language release_notes_email"),
     "Session": ("identity.sessions", ""),
     "SecondFactor": ("identity.second_factors", "kind label"),
-    "Organization": ("tenancy.organizations", "name display_currency time_zone default_language usage_retention_months"),
+    "Organization": ("tenancy.organizations", "name display_currency time_zone default_language usage_retention_months allow_email_sign_in require_second_factor"),
     "Domain": ("tenancy.organization_domains", "domain require_microsoft"),
     "MicrosoftTenant": ("tenancy.microsoft_tenants", "tenant_id create_users_on_first_sign_in"),
     "MicrosoftRole": ("tenancy.microsoft_role_mappings", "tenant_id entra_role role_code"),
     "Member": ("tenancy.organization_members", "status"),
     "RoleAssignment": ("tenancy.role_assignments", "user_id role_code project_id expires_at"),
-    "Invitation": ("tenancy.invitations", "email role_code project_id"),
-    "Project": ("tenancy.projects", "name owner_id cost_centre environment status data_level content_logging content_retention_days on_mismatch"),
+    "Invitation": ("tenancy.invitations", "email role_code project_id team_id"),
+    "Project": ("tenancy.projects", "name owner_id cost_centre environment status data_level content_logging content_retention_days on_mismatch default_max_output_tokens"),
     "Team": ("tenancy.teams", "project_id name status"),
     "TeamMember": ("tenancy.team_members", "user_id is_lead"),
     "ServiceAccount": ("tenancy.service_accounts", "project_id name owner_id status"),
@@ -73,25 +73,30 @@ R = {
     "Credential": ("gateway.credential_versions", "rotate_by"),
     "Deployment": ("gateway.deployments", "account_id model_id provider_model_name service_tier accepts_formats processing_location status"),
     "ProjectModel": ("gateway.project_models", "model_id expires_at"),
+    "ProjectRoute": ("gateway.project_routes", "route_id"),
+    "OrganizationModel": ("gateway.organization_models", ""),
+    "AbilityTest": ("gateway.ability_tests", ""),
     "Route": ("gateway.routes", "project_id name balance_by max_retries timeout_seconds status"),
     "RouteTarget": ("gateway.route_targets", "deployment_id step weight"),
     "ApiKey": ("gateway.api_keys", "project_id team_id service_account_id name allowed_ips expires_at"),
     "Limit": ("gateway.limits", "project_id team_id user_id api_key_id model_id measure maximum expires_at"),
-    "Budget": ("gateway.budgets", "project_id team_id user_id api_key_id period time_zone amount_usd alert_percents at_limit cheaper_route_id status"),
+    "Budget": ("gateway.budgets", "project_id team_id user_id api_key_id period time_zone amount_usd alert_percents at_limit cheaper_route_id cheaper_route_from_percent status"),
     "BudgetPeriod": ("gateway.budget_periods", ""),
     "EmergencyStop": ("gateway.emergency_stops", "provider_id model_id project_id user_id api_key_id reason is_security running_requests ends_at"),
     "Tag": ("usage.tag_values", "name parent_id status merged_into"),
+    "TagRule": ("usage.tag_rules", "kind project_id environment level required_from"),
     "Request": ("usage.requests", ""),
     "Attempt": ("usage.attempts", ""),
     "CostLine": ("usage.cost_lines", ""),
     "HostingCost": ("usage.hosting_costs", "deployment_id starts_at ends_at servers cost_usd"),
     "Warning": ("usage.request_warnings", ""),
-    "Conversation": ("usage.playground_conversations", "project_id title is_pinned settings"),
+    "Conversation": ("usage.playground_conversations", "project_id team_id title is_pinned settings"),
     "SettingsRelease": ("ops.settings_releases", ""),
     "GatewayInstance": ("ops.gateway_instances", ""),
     "HealthCheck": ("ops.health_checks", ""),
     "Channel": ("ops.notification_channels", "kind name"),
-    "AlertRule": ("ops.alert_rules", "project_id name measure comparison threshold window_minutes minimum_requests channel_id is_active"),
+    "AlertRule": ("ops.alert_rules", "project_id name measure comparison threshold window_minutes minimum_requests is_active"),
+    "AlertRecipient": ("ops.alert_rule_recipients", "kind role_code user_id"),
     "Alert": ("ops.alerts", ""),
     "Notification": ("ops.notifications", ""),
     "AuditEvent": ("ops.audit_events", ""),
@@ -131,6 +136,16 @@ schemas["Route"]["properties"]["targets"] = {"type": "array", "items": ref("Rout
 for k in ("RouteInput", "RouteChange"):
     schemas[k]["properties"]["targets"] = {"type": "array", "minItems": 1, "items": ref("RouteTargetInput")}
 schemas["RouteInput"]["required"].append("targets")
+schemas["RouteChange"]["properties"].pop("name")   # applications call routes by name, so it never changes
+route_ids = {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Routes the project may call. A call must also use a model the project may use."}
+for k in ("Project", "ProjectInput"):
+    schemas[k]["properties"]["route_ids"] = route_ids
+schemas["AlertRule"]["properties"]["channel_ids"] = {"type": "array", "items": {"type": "string", "format": "uuid"}}
+schemas["AlertRule"]["properties"]["recipients"] = {"type": "array", "items": ref("AlertRecipient")}
+for k in ("AlertRuleInput", "AlertRuleChange"):
+    schemas[k]["properties"]["channel_ids"] = {"type": "array", "minItems": 1, "items": {"type": "string", "format": "uuid"}}
+    schemas[k]["properties"]["recipients"] = {"type": "array", "minItems": 1, "items": ref("AlertRecipientInput")}
+schemas["AlertRuleInput"]["required"] += ["channel_ids", "recipients"]
 schemas["AccessRequest"]["properties"]["decisions"] = {"type": "array", "items": ref("AccessDecision")}
 schemas["AttemptDetail"] = {"allOf": [ref("Attempt"), {"type": "object", "properties": {"cost_lines": {"type": "array", "items": ref("CostLine")}}}]}
 schemas["RequestDetail"] = {"allOf": [ref("Request"), {"type": "object", "properties": {
@@ -230,6 +245,11 @@ op("post", "/auth/password/reset", "resetPassword", "Set a new password", "publi
 op("post", "/auth/refresh", "refreshSession", "Renew the session", "refresh_cookie", notes="Each refresh token works once. A second use within 10 seconds, for example from another tab, is refused without harm. A later second use ends the session.")
 op("post", "/auth/sign-out", "signOut", "Sign out on this device", "signed_in")
 
+group("First setup", "Creates the first platform owner of a new region from a link that works once, for one hour. Three steps: own account, second step, emergency account.")
+op("post", "/setup/open", "openSetupLink", "Check a first-setup link", "public", body=obj(token="secret"), reply=obj(region="s", expires_at={"type": "string", "format": "date-time"}), status=200, notes="The token is sent in the body, so it never appears in an address or a log.")
+op("post", "/setup/owner", "createFirstOwner", "Create the first platform owner", "public", body=obj(token="secret", display_name="s", email="s", password="secret"), status=201, notes="Uses up the link and signs the new owner in. The second step comes next, with addSecondFactor.")
+op("post", "/setup/emergency-account", "createEmergencyAccount", "Add an emergency account", "region.manage", body=obj(display_name="s", email="s"), status=202, step_up=True, notes="The other person gets a link to choose a password and a second step. Setup is finished only after this step. Every use of the account alerts all administrators.")
+
 group("My account", "What a signed-in person can do for themselves.")
 op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "required": ["user", "organizations"], "properties": {
     "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}}})
@@ -269,6 +289,9 @@ crud(O + "/projects", "project", "projects", "Project", "projects.read", "projec
 op("get", O + "/projects/{project_id}/models", "listProjectModels", "List models a project may use", "projects.read", reply="ProjectModel", paged=True)
 op("post", O + "/projects/{project_id}/models", "allowProjectModel", "Allow a model in a project", "models.manage", body="ProjectModelInput", reply="ProjectModel")
 op("delete", O + "/projects/{project_id}/models/{model_id}", "removeProjectModel", "Remove a model from a project", "models.manage")
+op("get", O + "/projects/{project_id}/routes", "listProjectRoutes", "List routes a project may call", "projects.read", reply="ProjectRoute", paged=True)
+op("post", O + "/projects/{project_id}/routes", "allowProjectRoute", "Allow a route in a project", "projects.manage", body="ProjectRouteInput", reply="ProjectRoute")
+op("delete", O + "/projects/{project_id}/routes/{route_id}", "removeProjectRoute", "Remove a route from a project", "projects.manage")
 crud(O + "/teams", "team", "teams", "Team", "projects.read", "projects.manage", "lcud", filters=["project_id"])
 op("put", O + "/teams/{team_id}/members", "replaceTeamMembers", "Set the people in a team", "projects.manage", body={"type": "array", "items": ref("TeamMemberInput")})
 op("get", O + "/teams/{team_id}/members", "listTeamMembers", "List the people in a team", "projects.read", reply="TeamMember", paged=True)
@@ -280,8 +303,9 @@ op("post", O + "/access-requests/{access_request_id}/withdraw", "withdrawAccessR
 op("get", O + "/access-requests/{access_request_id}/comments", "listComments", "List comments on a request", "access_requests.read", reply="Comment", paged=True)
 op("post", O + "/access-requests/{access_request_id}/comments", "addComment", "Comment on a request", "access_requests.read", body="CommentInput", reply="Comment")
 crud(O + "/access-reviews", "access_review", "access_reviews", "AccessReview", "access_reviews.manage", "access_reviews.manage", "lcg")
-op("get", O + "/access-reviews/{access_review_id}/items", "listReviewItems", "List access to review", "access_reviews.manage", reply="AccessReviewItem", paged=True)
-op("post", O + "/access-reviews/{access_review_id}/decisions", "decideReviewItems", "Keep or remove access", "access_reviews.manage", body={"type": "array", "minItems": 1, "items": obj(subject_kind="s", subject_id="u", decision={"type": "string", "enum": ["keep", "remove"]})})
+op("get", O + "/access-reviews/{access_review_id}/items", "listReviewItems", "List access to review, person by person", "access_reviews.manage", reply="AccessReviewItem", paged=True, filters=["user_id", "decided"], notes="Sorted by person. People still undecided on the due date are suspended.")
+op("post", O + "/access-reviews/{access_review_id}/decisions", "decideReviewItems", "Keep or remove access", "access_reviews.manage", body={"type": "array", "minItems": 1, "items": obj(subject_kind="s", subject_id="u", decision={"type": "string", "enum": ["keep", "remove"]})}, notes="Nobody decides about their own access. Each item can be decided only by the review's reviewer, or by the other reviewer named for it.")
+op("post", O + "/access-reviews/{access_review_id}/reviewer", "assignOtherReviewer", "Let another administrator decide one item", "access_reviews.manage", body=obj(subject_kind="s", subject_id="u", reviewer_id="u"), reply="AccessReviewItem", status=200, notes="Used when the reviewer is the person being reviewed. The other reviewer is told.")
 
 group("Providers and models", "Provider accounts, secrets, models and prices.")
 crud(O + "/subscriptions", "subscription", "subscriptions", "Subscription", "providers.read", "providers.manage", "lcud")
@@ -292,6 +316,9 @@ op("get", O + "/accounts/{account_id}/credentials", "listCredentials", "List sec
 op("post", O + "/accounts/{account_id}/credentials", "saveCredential", "Save or rotate a secret", "credentials.manage", body=obj(secret="secret", rotate_by_={"type": "string", "format": "date"}), reply="Credential", step_up=True, notes="The secret goes straight to the vault and is never returned. It is tested before it replaces the old one.")
 op("post", O + "/accounts/{account_id}/credentials/{credential_id}/restore", "restoreCredential", "Return to an earlier secret", "credentials.manage", body=obj(reason=reason), reply="Credential", status=200, step_up=True, notes="Refused for the person who created it.")
 crud(O + "/deployments", "deployment", "deployments", "Deployment", "models.read", "models.manage", "lcgud", filters=["account_id", "status"])
+op("get", O + "/deployments/{deployment_id}/ability-tests", "listAbilityTests", "Show what a model could do when tested", "models.read", reply="AbilityTest", paged=True)
+op("post", O + "/deployments/{deployment_id}/ability-tests", "testAbilities", "Test what a model can do", "models.manage", status=202, notes="Runs short test calls for each ability. They are recorded as test calls, not as usage.")
+op("get", O + "/allowed-models", "listAllowedModels", "List models the organization may use", "models.read", reply="OrganizationModel", paged=True, notes="Set by the platform owner. Deployments and projects stay inside this list.")
 op("get", "/models", "listCatalogModels", "List the model catalog", "signed_in", reply="Model", paged=True, filters=["search", "kind", "lifecycle"])
 op("get", "/models/{model_id}", "getCatalogModel", "Show a model and its abilities", "signed_in", reply="Model")
 op("get", O + "/prices", "listPrices", "List prices, including contract prices", "prices.read", reply="Price", paged=True, filters=["model_id", "status", "on_date"], csv=True)
@@ -324,6 +351,10 @@ op("post", O + "/hosting-costs", "addHostingCost", "Enter a hosting cost by hand
 op("get", O + "/tags", "listTags", "List tag names", "usage.read or cost.read", reply="Tag", paged=True, filters=["kind", "status"])
 op("post", O + "/tags", "createTag", "Add a tag name", "projects.manage", body={"allOf": [ref("TagInput"), obj(kind="s")]}, reply="Tag")
 op("patch", O + "/tags/{tag_id}", "changeTag", "Approve, block, rename or merge a tag", "projects.manage", body="TagChange", reply="Tag", etag=True)
+crud(O + "/tag-rules", "tag_rule", "tag_rules", "TagRule", "usage.read or cost.read", "projects.manage", "lcud", filters=["kind", "project_id"])
+op("post", O + "/tag-rules/preview", "previewTagRule", "Show which keys a tag rule would refuse", "projects.manage", body="TagRuleInput", status=200, reply=obj(
+    requests_per_day="i", api_keys={"type": "array", "items": obj(api_key_id="u", name="s", requests_per_day="i", spending_usd="s")}), notes="Based on the last 30 days. Nothing is changed.")
+op("post", O + "/tag-rules/remind", "remindTagOwners", "Remind the owners of keys that send calls without a tag", "projects.manage", body=obj(kind="s"), reply=obj(owners_told="i"), status=200)
 # allOf with closed objects would refuse every body, so the tag body is written out in full.
 paths[O + "/tags"]["post"]["requestBody"]["content"]["application/json"]["schema"] = {
     "type": "object", "additionalProperties": False, "required": ["kind", "name"], "properties": {
@@ -331,8 +362,10 @@ paths[O + "/tags"]["post"]["requestBody"]["content"]["application/json"]["schema
 
 group("Playground", "Test models in the browser. Control passes calls to the Gateway, so keys never reach the browser.")
 crud(O + "/playground/conversations", "conversation", "conversations", "Conversation", "playground.use", "playground.use", "lcgud")
-op("get", O + "/playground/conversations/{conversation_id}/messages", "listMessages", "List messages", "playground.use", reply=obj(position="i", author="s", content="o", request_id="u"), paged=True)
-op("post", O + "/playground/conversations/{conversation_id}/messages", "sendMessage", "Send a message and stream the reply", "playground.use", body=obj(content="o", model="s", settings_="o"), status=200, notes="Replies with a stream of events in the Gateway's Responses format.")
+op("get", O + "/playground/conversations/{conversation_id}/messages", "listMessages", "List messages", "playground.use", reply=obj(position="i", author="s", model_name_={"type": ["string", "null"]}, content="o", request_id="u"), paged=True)
+op("post", O + "/playground/conversations/{conversation_id}/messages", "sendMessage", "Send a message to one or two models and stream the replies", "playground.use",
+   body=obj(content="o", models={"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string"}, "description": "Route or model names. Two models answer side by side."}, settings_="o"),
+   status=200, notes="Replies with a stream of events in the Gateway's Responses format. With two models, each event names the model it belongs to. The conversation's team pays.")
 op("post", O + "/playground/embeddings", "tryEmbeddings", "Try an embedding model", "playground.use", body=obj(model="s", input="l"), reply=obj(result="o"), status=200)
 
 group("Operations", "Health, alerts, settings history and the audit log.")
@@ -341,10 +374,16 @@ crud(O + "/notification-channels", "channel", "channels", "Channel", "alerts.rea
 op("post", O + "/notification-channels", "createChannel", "Add a notification channel", "alerts.manage", body=obj(kind="s", name="s", address_="secret"), reply="Channel", notes="A webhook address is saved in the vault and never returned.")
 op("post", O + "/notification-channels/{channel_id}/test", "testChannel", "Send a test notification", "alerts.manage")
 crud(O + "/alert-rules", "alert_rule", "alert_rules", "AlertRule", "alerts.read", "alerts.manage", "lcgud")
+op("post", O + "/alert-rules/preview", "previewAlertRule", "Show how often a rule would have alerted", "alerts.read", body="AlertRuleInput", status=200, reply=obj(
+    alerts_last_30_days="i", first_alerts={"type": "array", "items": obj(opened_at={"type": "string", "format": "date-time"}, value="s")}), notes="Based on the last 30 days. Nothing is saved or sent.")
 op("get", O + "/alerts", "listAlerts", "List alerts", "alerts.read", reply="Alert", paged=True, filters=["severity", "open"])
 op("post", O + "/alerts/{alert_id}/acknowledge", "acknowledgeAlert", "Take responsibility for an alert", "alerts.manage", reply="Alert", status=200)
 op("get", O + "/settings-releases", "listReleases", "List published settings", "settings.read", reply="SettingsRelease", paged=True)
+op("post", O + "/settings-releases", "createRelease", "Back up the settings now", "settings.restore", body=obj(reason=reason), reply="SettingsRelease", notes="Saved as a manual backup. Secrets are never inside.")
 op("get", O + "/settings-releases/{version}", "getRelease", "Show one settings version and its changes", "settings.read", reply="SettingsRelease")
+op("get", O + "/settings-releases/{version}/compare", "compareReleases", "Compare two settings versions", "settings.read", filters=["with_version"], status=200, reply=obj(
+    changes={"type": "array", "items": obj(area="s", change={"type": "string", "enum": ["added", "removed", "changed"]}, before_={"type": ["object", "null"]}, after_={"type": ["object", "null"]})}),
+   notes="Shows what going back would change. Keys, people and usage records are not part of a version.")
 op("post", O + "/settings-releases/{version}/restore", "askRestore", "Ask to return to an earlier version", "settings.restore", body=obj(reason=reason), reply="SettingsRelease", step_up=True)
 op("post", O + "/settings-releases/{version}/approve", "approveRestore", "Approve a restore", "settings.restore", reply="SettingsRelease", status=200, step_up=True, notes="Refused for the person who asked.")
 op("post", O + "/settings-check", "checkSettings", "Find missing or broken settings", "settings.read", reply=obj(problems={"type": "array", "items": obj(area="s", message="s")}), status=200)
@@ -354,7 +393,19 @@ op("post", O + "/audit-events/verify", "verifyAudit", "Check that the audit log 
 
 group("Region", "For platform owners only. Applies to this region and no other.")
 op("get", "/region/organizations", "listOrganizations", "List organizations", "region.manage", reply="Organization", paged=True)
-op("post", "/region/organizations", "createOrganization", "Create an organization", "region.manage", body=obj(name="s", slug="s", first_admin_email="s"), reply="Organization", step_up=True)
+op("post", "/region/organizations", "createOrganization", "Create an organization", "region.manage", body=obj(
+    name="s", slug="s", first_admin_email="s",
+    monthly_budget_usd_={"type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,2})?$", "description": "Decimal text. Becomes the organization's monthly budget."},
+    model_ids_={"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Models it may use."}),
+   reply="Organization", step_up=True, notes="The organization, its budget and its models are saved together. The invitation works only for the first administrator's address, for 7 days.")
+op("get", "/region/organization-totals", "listOrganizationTotals", "Show requests and cost of each organization", "region.manage", filters=["from", "until"], status=200,
+   reply={"type": "array", "items": obj(organization_id="u", people="i", requests="i", requests_without_price="i", cost_usd={"type": "string", "description": "Decimal text."})},
+   notes="Totals only. Single requests, prompts and replies stay hidden.")
+op("get", "/region/organizations/{organization_id}/models", "listOrganizationModels", "List models an organization may use", "region.manage", reply="OrganizationModel", paged=True)
+op("put", "/region/organizations/{organization_id}/models", "replaceOrganizationModels", "Set the models an organization may use", "region.manage", body={"type": "array", "items": {"type": "string", "format": "uuid"}}, step_up=True, notes="Refused while a removed model is still connected or given to a project.")
+op("get", "/region/emergency-accounts", "listEmergencyAccounts", "Show the emergency accounts", "region.manage", status=200,
+   reply={"type": "array", "items": obj(user_id="u", display_name="s", last_used_at={"type": ["string", "null"], "format": "date-time"}, has_second_factor="b")},
+   notes="Name, last use and second step only.")
 op("post", "/region/organizations/{organization_id}/suspend", "suspendOrganization", "Suspend an organization", "region.manage", body=obj(reason=reason), step_up=True)
 crud("/region/locations", "location", "locations", "Location", "region.manage", "region.manage", "lcd", step_up=True)
 crud("/region/providers", "provider", "providers", "Provider", "region.manage", "region.manage", "lcu")

@@ -73,7 +73,7 @@ Tested on December 28, 2026, on a small two-processor computer, with a stand-in 
 | Worker stops halfway | Every request saved exactly once |
 | Fast store stops suddenly | No queued record lost |
 | 200 calls sent together with a budget for 50 | Exactly 50 allowed |
-| Database rules on PostgreSQL 18 | All 47 checks passed |
+| Database rules on PostgreSQL 18 | All 47 checks passed (100 after step 1.01) |
 | Admin website | Builds, and refuses a wrong field name |
 
 ### Two problems found and solved

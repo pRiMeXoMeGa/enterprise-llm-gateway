@@ -6,7 +6,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 **Part A. Foundation**
 
-- [ ] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement
+- [x] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement · December 29, 2026 · PR_LINK
 - [ ] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command
 - [ ] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services
 - [ ] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer
@@ -170,3 +170,10 @@ One line for each surprise, open question or choice that later steps should know
 
 | Date | Step | Note |
 | --- | --- | --- |
+| 2026-12-29 | 1.01 | Two more mismatches were found and solved: C20 (team that pays in the Playground) and C21 (save failed requests only) |
+| 2026-12-29 | 1.01 | Every deployment, project model and key model must now be in `gateway.organization_models`. Test data must add the model there first |
+| 2026-12-29 | 1.01 | The organization setting for email sign-in is called `allow_email_sign_in`, because the API check refuses any reply field with "password" in its name |
+| 2026-12-29 | 1.01 | Settings says two emergency accounts are always required, but first setup creates one. Step 1.07 must decide when the second one is made |
+| 2026-12-29 | 1.01 | The job `access_review_close` suspends people still undecided when a yearly check ends. The Worker may change only the member's status, so ending their sessions needs the sign-in code. Step 1.27 builds it |
+| 2026-12-29 | 1.01 | Nothing yet stops a project from being given a route that belongs to another project of the same organization. Step 1.24 should refuse it in Control |
+| 2026-12-29 | 1.01 | The checks now run on PostgreSQL 18.7 in a container. The one-year speed test also ran there without errors, with the new tables. The times in the database document are still from the PostgreSQL 16 test computer |
