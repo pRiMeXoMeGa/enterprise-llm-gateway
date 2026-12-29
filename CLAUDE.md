@@ -18,7 +18,7 @@ Do one step at a time, in order. Stop after each step and wait for the owner. Do
 - `web/admin`: website in React, TypeScript, shadcn/ui and Recharts.
 - PostgreSQL 18, Valkey 9, Python 3.14 with FastAPI. Reasons are in `docs/architecture/tech-stack.md`.
 
-These folders appear from step 1.02 on. Until then, the repository holds designs only.
+These folders exist from step 1.02 on, together with `database/migrations` and `infrastructure`.
 
 ## Rules that never bend
 
@@ -56,4 +56,17 @@ Write for people who are not experts, on pages and in documents: plain words, sh
 
 ## Commands
 
-Step 1.02 fills this list in: start, stop, all checks, one test, database change, example data.
+Run from the repository root. Details are in `CONTRIBUTING.md`.
+
+| Task | Command |
+| --- | --- |
+| Start | `docker compose up --build --wait` |
+| Stop | `docker compose down` (add `--volumes` to delete data and secrets) |
+| Python checks | `uv run ruff format --check . && uv run ruff check . && uv run mypy` |
+| Test database and Valkey | `eval "$(sh infrastructure/ci/start-test-services.sh)"` |
+| All Python tests | `REQUIRE_SERVICES=1 uv run pytest` |
+| One test | `uv run pytest path/to/test_file.py::test_name` |
+| Design checks | `sh infrastructure/ci/design-checks.sh` |
+| Website checks | `cd web/admin && pnpm run check && pnpm run build && pnpm run test && pnpm run e2e` |
+| Database change | A new file in `database/migrations/versions`, the same change in `database/schema.sql`, then rebuild the API file |
+| Example data | Comes in step 1.03 |

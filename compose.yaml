@@ -1,0 +1,144 @@
+# The whole product on one computer. Start: docker compose up --wait
+# Settings are optional: copy .env.example to .env to change them. Secrets are created on the first start.
+
+name: llm-gateway
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+x-settings: &settings
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  REGION: ${REGION:-uae}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-ready: &ready
+  interval: 5s
+  timeout: 4s
+  retries: 12
+  start_period: 10s
+
+services:
+  # Creates the random secrets of this copy on its first start, then stops. Later starts keep them.
+  init:
+    <<: *service
+    build: { context: ., dockerfile: services/control/Dockerfile }
+    image: llm-gateway/control:local
+    restart: "no"
+    command: ["python", "-m", "llm_control.init_secrets", "/secrets"]
+    volumes: [secrets:/secrets]
+
+  postgres:
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: gateway_owner
+      POSTGRES_DB: gateway
+      POSTGRES_PASSWORD_FILE: /run/secrets/llm/password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: postgres } }
+    healthcheck: { <<: *ready, test: ["CMD", "pg_isready", "--username=gateway_owner", "--dbname=gateway"] }
+    depends_on: { init: { condition: service_completed_successfully } }
+
+  # Valkey saves every write to disk at once, so no queued record is lost.
+  valkey:
+    image: valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    command: ["valkey-server", "/run/secrets/llm/valkey.conf"]
+    volumes:
+      - valkey-data:/data
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: valkey } }
+    healthcheck:
+      <<: *ready
+      test: ["CMD-SHELL", "valkey-cli --no-auth-warning -a \"$$(sed -n 's/^requirepass //p' /run/secrets/llm/valkey.conf)\" ping | grep -q PONG"]
+    depends_on: { init: { condition: service_completed_successfully } }
+
+  # Brings the database up to date and gives each part its own login, then stops.
+  migrate:
+    <<: *service
+    image: llm-gateway/control:local
+    pull_policy: never  # built by init
+    restart: "no"
+    command: ["python", "-m", "llm_control.migrate"]
+    environment:
+      <<: *settings
+      DATABASE_OWNER_PASSWORD_FILE: /run/secrets/llm/owner_password
+      LOGINS_DIR: /run/secrets/llm
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: migrate } }
+    depends_on: { postgres: { condition: service_healthy } }
+
+  # Answers AI calls. It has no database login.
+  gateway:
+    <<: *service
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    image: llm-gateway/gateway:local
+    command: ["python", "-m", "llm_gateway"]
+    environment:
+      <<: *settings
+      VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: gateway } }
+    ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+    depends_on: { valkey: { condition: service_healthy } }
+
+  control:
+    <<: *service
+    image: llm-gateway/control:local
+    pull_policy: never  # built by init
+    command: ["python", "-m", "llm_control"]
+    environment:
+      <<: *settings
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      DATABASE_PASSWORD_FILE: /run/secrets/llm/app_control
+      VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: control } }
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready', timeout=3)"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+
+  worker:
+    <<: *service
+    image: llm-gateway/control:local
+    pull_policy: never  # built by init
+    command: ["python", "-m", "llm_control.worker"]
+    environment:
+      <<: *settings
+      DATABASE_PASSWORD_FILE: /run/secrets/llm/app_worker
+      VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: worker } }
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health/ready', timeout=3)"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+
+  # The admin website. It passes /api to Control, so the browser sees one address.
+  website:
+    <<: *service
+    build: { context: web/admin }
+    image: llm-gateway/website:local
+    ports: ["127.0.0.1:${WEBSITE_PORT:-8080}:8080"]
+    healthcheck: { <<: *ready, test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/live"] }
+    depends_on: { control: { condition: service_healthy } }
+
+volumes:
+  secrets:
+  postgres-data:
+  valkey-data:

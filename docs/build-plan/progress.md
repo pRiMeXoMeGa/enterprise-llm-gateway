@@ -7,7 +7,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 **Part A. Foundation**
 
 - [x] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement · December 29, 2026 · [PR 1](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/1)
-- [ ] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command
+- [x] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command · December 29, 2026 · [PR 2](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/2)
 - [ ] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services
 - [ ] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer
 
@@ -177,3 +177,12 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-29 | 1.01 | The job `access_review_close` suspends people still undecided when a yearly check ends. The Worker may change only the member's status, so ending their sessions needs the sign-in code. Step 1.27 builds it |
 | 2026-12-29 | 1.01 | Nothing yet stops a project from being given a route that belongs to another project of the same organization. Step 1.24 should refuse it in Control |
 | 2026-12-29 | 1.01 | The checks now run on PostgreSQL 18.7 in a container. The one-year speed test also ran there without errors, with the new tables. The times in the database document are still from the PostgreSQL 16 test computer |
+| 2026-12-29 | 1.02 | psycopg's async mode does not work with the Windows event loop. The readiness check runs a normal connection in a thread. Step 1.04 must choose the same, or a pool that works on every computer |
+| 2026-12-29 | 1.02 | All parts share one Valkey password for now. Step 1.17 should give the Gateway and Control their own Valkey users with only the commands they need |
+| 2026-12-29 | 1.02 | In Compose the database owner is the image's first user, which is a superuser. The services never use it. A real deployment needs an owner without superuser rights |
+| 2026-12-29 | 1.02 | The website is only a start page with words from the language file. Step 1.12 builds the real frame with shadcn/ui, the menu and the fonts |
+| 2026-12-29 | 1.02 | Health checks every 5 seconds fill the access log. A later step may leave /health out of the access log |
+| 2026-12-29 | 1.02 | PUBLIC_URL does not follow WEBSITE_PORT by itself. Whoever changes the port must change both |
+| 2026-12-29 | 1.02 | The secret scan covers the git history. A scan of the working folder also finds example keys inside installed libraries in .venv, which are not ours |
+| 2026-12-29 | 1.02 | The website image upgrades its base system packages while it is built, because the nginx image had an old busybox with known weaknesses. That image is therefore not exactly repeatable; the Python images are |
+| 2026-12-29 | 1.02 | Versions follow the one-week rule strictly: pnpm refuses anything younger, and Dependabot waits 7 days. uv has no such guard, so a person or Dependabot must check Python updates |

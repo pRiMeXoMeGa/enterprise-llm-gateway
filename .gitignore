@@ -2,3 +2,9 @@ __pycache__/
 .venv/
 node_modules/
 .env
+
+# Python
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/

@@ -1,0 +1,4 @@
+# Unix line endings everywhere, so scripts run in containers and SQL files build the same database on every computer.
+* text=auto eol=lf
+*.png binary
+*.svg text eol=lf

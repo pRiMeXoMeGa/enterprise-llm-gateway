@@ -1,0 +1,68 @@
+[project]
+name = "llm-gateway"
+version = "0.1.0"
+description = "One secure front door for every AI model a company uses."
+requires-python = ">=3.14,<3.15"
+license = "MIT"
+dependencies = []
+
+[tool.uv]
+required-version = "==0.14.0"
+package = false
+
+[tool.uv.workspace]
+members = ["packages/shared", "services/gateway", "services/control"]
+
+[tool.uv.sources]
+llm-shared = { workspace = true }
+llm-gateway-service = { workspace = true }
+llm-control = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "llm-shared",
+    "llm-gateway-service",
+    "llm-control",
+    "httpx==0.29.0",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+# The design checks of step 1.01: api/tests/check_api.py and api/tests/check_providers.py.
+design-checks = [
+    "anthropic==2.24.0",
+    "botocore==1.45.6",
+    "jsonschema==4.26.0",
+    "openai==3.74.1",
+    "openapi-spec-validator==0.9.0",
+    "pydantic==2.14.4",
+    "pyyaml==6.0.5",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+extend-exclude = ["api/tests", "api/tools", "experiments"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests build catalogue queries from fixed text in the test itself.
+"**/tests/**" = ["S608"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["conftest", "llm_control", "llm_gateway", "llm_shared"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+plugins = ["pydantic.mypy"]
+files = ["conftest.py", "packages/shared/src", "services/gateway/src", "services/control/src", "packages/shared/tests", "services/gateway/tests", "services/control/tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/shared/tests", "services/gateway/tests", "services/control/tests"]
+addopts = "--strict-markers -ra --import-mode=importlib"
+pythonpath = ["."]
+markers = ["services: needs a running PostgreSQL and Valkey; see CONTRIBUTING.md"]

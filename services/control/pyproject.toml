@@ -1,0 +1,23 @@
+[project]
+name = "llm-control"
+version = "0.1.0"
+description = "Control: sign-in, settings and reports. Worker and Reporting live inside it as separate modules."
+requires-python = ">=3.14,<3.15"
+license = "MIT"
+dependencies = [
+    "alembic==1.20.1",
+    "fastapi==0.168.4",
+    "llm-shared",
+    "psycopg[binary]==3.3.10",
+    "sqlalchemy==2.1.10",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "llm_control"
+
+[tool.uv.sources]
+llm-shared = { workspace = true }

@@ -14,6 +14,8 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Packaging | Docker containers | The same release runs in every region |
 | Cloud setup | Terraform | A new region is created from settings, not by hand |
 | Tests and releases | GitHub Actions | Already next to the code; it must never hold customer data |
+| Website server | nginx, as its own unprivileged user | Serves the built pages and passes `/api` to Control, so the browser sees one address |
+| Scans | gitleaks for secrets, OSV-Scanner for libraries, Trivy for images | Open source, and need no account |
 
 ## Main libraries
 
@@ -27,6 +29,7 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Tracing and measurements | OpenTelemetry |
 | Python quality checks | uv, Ruff, mypy, pytest |
 | Website pages and data | TanStack Router, TanStack Query, openapi-fetch |
+| Website format and lint | Biome: one tool instead of ESLint and Prettier |
 | Website components | shadcn/ui on Base UI, styled with Tailwind CSS |
 | Website charts | Recharts, through the chart parts of shadcn/ui |
 | Website languages | i18next, see [Languages](languages.md) |
@@ -85,7 +88,29 @@ Tested on December 28, 2026, on a small two-processor computer, with a stand-in 
 
 The test saved every queue write to disk at once. Some managed services save once a second, so a crash could lose the last second. The Gateway therefore keeps its last minute of records and sends them again after a restart. Repeats are ignored.
 
+## Versions in use
+
+From step 1.02, the lock files `uv.lock` and `web/admin/pnpm-lock.yaml` hold the exact versions. Each one had been out for at least a week when it was chosen. The main ones on December 29, 2026:
+
+| Python | Version | Website | Version |
+| --- | --- | --- | --- |
+| Python | 3.14.11 | Node.js | 24.24.0 |
+| fastapi | 0.168.4 | react | 19.3.1 |
+| uvicorn | 0.58.0 | vite | 8.4.5 |
+| pydantic | 2.14.4 | typescript | 7.1.2 |
+| psycopg | 3.3.10 | i18next | 27.2.16 |
+| sqlalchemy | 2.1.10 | vitest | 5.1.2 |
+| alembic | 1.20.1 | @playwright/test | 1.66.1 |
+| redis | 8.2.1 | @biomejs/biome | 2.6.11 |
+| uv | 0.14.0 | pnpm | 12.30.1 |
+
+Images: PostgreSQL 18.7, Valkey 9.2.2, Python 3.14.11 slim and nginx 1.31.11 Alpine, each pinned to its exact digest.
+
+psycopg uses the LGPL 3.0 license. That is fine here, because the product uses the library without changing it. Every other library uses MIT, BSD or Apache 2.0.
+
 ## Versions tested
+
+The stack check of December 28, 2026 used these:
 
 | Python | Version | Website | Version |
 | --- | --- | --- | --- |

@@ -1,0 +1,19 @@
+# Only what the images need goes into a build.
+.git
+.github
+.venv
+.claude
+.impeccable
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+web/admin/dist
+web/admin/test-results
+web/admin/playwright-report
+docs
+design
+diagrams
+experiments
+.env

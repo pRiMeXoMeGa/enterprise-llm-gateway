@@ -4,7 +4,17 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 
 **Goal:** a ready-to-use repository. Once built, anyone can fork it and run it without outside accounts, then add their own AI providers, web address and email service as settings.
 
-**Status:** requirements, architecture, database, API and tech stack are decided. The design documents are complete. Nothing is built yet; building starts when the project owner decides. Deployment is planned separately.
+**Status:** the designs are complete, and building has started. The frame of every part runs, but no AI call works yet. See [Progress](docs/build-plan/progress.md). Deployment is planned separately.
+
+## Try it
+
+You need only Docker. No outside account, and no password to choose: each copy creates its own on the first start.
+
+```bash
+docker compose up --build --wait
+```
+
+Then open <http://localhost:8080>. To stop: `docker compose down`. To help build it, read [Contributing](CONTRIBUTING.md). To report a weakness, read [Security](SECURITY.md).
 
 ## Documents
 
