@@ -11,22 +11,27 @@ required-version = "==0.14.0"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/shared", "services/gateway", "services/control"]
+members = ["packages/shared", "services/gateway", "services/control", "services/test-model"]
 
 [tool.uv.sources]
 llm-shared = { workspace = true }
 llm-gateway-service = { workspace = true }
 llm-control = { workspace = true }
+llm-test-model = { workspace = true }
 
 [dependency-groups]
 dev = [
     "llm-shared",
     "llm-gateway-service",
     "llm-control",
+    "llm-test-model",
     "httpx==0.29.0",
     "mypy==2.5.0",
+    "openai==3.74.1",
     "pytest==9.2.0",
+    "pyyaml==6.0.5",
     "ruff==0.17.8",
+    "types-pyyaml==6.0.12.20261220",
 ]
 # The design checks of step 1.01: api/tests/check_api.py and api/tests/check_providers.py.
 design-checks = [
@@ -53,16 +58,16 @@ ignore = ["S101"]
 "**/tests/**" = ["S608"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["conftest", "llm_control", "llm_gateway", "llm_shared"]
+known-first-party = ["conftest", "llm_control", "llm_gateway", "llm_shared", "llm_test_model"]
 
 [tool.mypy]
 strict = true
 python_version = "3.14"
 plugins = ["pydantic.mypy"]
-files = ["conftest.py", "packages/shared/src", "services/gateway/src", "services/control/src", "packages/shared/tests", "services/gateway/tests", "services/control/tests"]
+files = ["conftest.py", "packages/shared/src", "services/gateway/src", "services/control/src", "services/test-model/src", "packages/shared/tests", "services/gateway/tests", "services/control/tests", "services/test-model/tests"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/shared/tests", "services/gateway/tests", "services/control/tests"]
+testpaths = ["packages/shared/tests", "services/gateway/tests", "services/control/tests", "services/test-model/tests"]
 addopts = "--strict-markers -ra --import-mode=importlib"
 pythonpath = ["."]
 markers = ["services: needs a running PostgreSQL and Valkey; see CONTRIBUTING.md"]

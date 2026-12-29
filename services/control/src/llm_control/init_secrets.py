@@ -4,8 +4,10 @@ Each part gets a folder with only the secrets it needs, so a container never see
 Run with: python -m llm_control.init_secrets /secrets
 """
 
+import base64
 import secrets
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 # One database login for each part. They are created by schema.sql without a password; migrate gives each one.
@@ -24,8 +26,13 @@ def _new() -> str:
     return secrets.token_urlsafe(36)
 
 
-def _existing_or_new(path: Path) -> str:
-    return path.read_text(encoding="utf-8") if path.is_file() else _new()
+def _new_key() -> str:
+    """The master key of the local secret store: 32 random bytes, as text."""
+    return base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
+
+
+def _existing_or_new(path: Path, new: Callable[[], str] = _new) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else new()
 
 
 def _write(path: Path, value: str) -> None:
@@ -40,12 +47,15 @@ def create_secrets(root: Path) -> None:
     owner = _existing_or_new(root / "postgres" / "password")
     valkey = _existing_or_new(root / "gateway" / "valkey_password")
     logins = {login: _existing_or_new(root / "migrate" / login) for login in LOGINS}
+    vault_key = _existing_or_new(root / "control" / "vault_key", _new_key)
 
     files = {
         "postgres/password": owner,
         "migrate/owner_password": owner,
         "valkey/valkey.conf": VALKEY_CONF.format(password=valkey),
         "gateway/valkey_password": valkey,
+        "gateway/vault_key": vault_key,
+        "control/vault_key": vault_key,
         "control/valkey_password": valkey,
         "worker/valkey_password": valkey,
         "worker/app_worker": logins["app_worker"],

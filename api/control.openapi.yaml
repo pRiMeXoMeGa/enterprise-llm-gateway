@@ -5398,6 +5398,37 @@ paths:
                     type: object
         default:
           $ref: '#/components/responses/Error'
+  /stand-ins:
+    get:
+      operationId: listStandIns
+      tags:
+      - Operations
+      summary: Show which built-in stand-ins this copy uses
+      x-permission: public
+      description: Names only, never an address or a secret. Open to everyone until sign-in exists; step 1.12 limits it to
+        administrators.
+      security: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - stand_ins
+                properties:
+                  stand_ins:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - test_model
+                      - local_mailbox
+                      - local_secret_store
+        default:
+          $ref: '#/components/responses/Error'
   /organizations/{organization_id}/health:
     get:
       operationId: getHealth

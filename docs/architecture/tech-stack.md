@@ -26,6 +26,7 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Use the database | psycopg and SQLAlchemy; Alembic for changes to tables |
 | Microsoft sign-in | Authlib |
 | Passwords and second factor | argon2-cffi, PyOTP; webauthn for passkeys in release 2 |
+| Encryption | cryptography, for the local secret store and later for prompts and second factors |
 | Tracing and measurements | OpenTelemetry |
 | Python quality checks | uv, Ruff, mypy, pytest |
 | Website pages and data | TanStack Router, TanStack Query, openapi-fetch |
@@ -101,10 +102,11 @@ From step 1.02, the lock files `uv.lock` and `web/admin/pnpm-lock.yaml` hold the
 | psycopg | 3.3.10 | i18next | 27.2.16 |
 | sqlalchemy | 2.1.10 | vitest | 5.1.2 |
 | alembic | 1.20.1 | @playwright/test | 1.66.1 |
+| cryptography | 51.0.1 | react-i18next | 18.0.4 |
 | redis | 8.2.1 | @biomejs/biome | 2.6.11 |
 | uv | 0.14.0 | pnpm | 12.30.1 |
 
-Images: PostgreSQL 18.7, Valkey 9.2.2, Python 3.14.11 slim and nginx 1.31.11 Alpine, each pinned to its exact digest.
+Images: PostgreSQL 18.7, Valkey 9.2.2, Mailpit 1.35.1, Python 3.14.11 slim and nginx 1.31.11 Alpine, each pinned to its exact digest.
 
 psycopg uses the LGPL 3.0 license. That is fine here, because the product uses the library without changing it. Every other library uses MIT, BSD or Apache 2.0.
 

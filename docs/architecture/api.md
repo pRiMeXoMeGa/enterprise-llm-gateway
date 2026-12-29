@@ -7,7 +7,7 @@ There are two APIs in each region. Applications call the Gateway API. The admin 
 | File | What it is |
 | --- | --- |
 | [gateway.openapi.yaml](../../api/gateway.openapi.yaml) | The Gateway API: 5 operations and every error code |
-| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 209 operations, each with the permission it needs |
+| [control.openapi.yaml](../../api/control.openapi.yaml) | The Control API: 210 operations, each with the permission it needs |
 | [usage-record.schema.json](../../api/usage-record.schema.json) | The record the Gateway sends to the Worker after each request |
 
 ## Main decisions
@@ -110,7 +110,7 @@ Address: `https://uae.<domain>/api/v1`
 | Traffic control | 23 | Routes, API keys, limits, budgets, emergency stops |
 | Usage and cost | 16 | Dashboards, request search, runs, tags and tag rules, hosting costs, saved prompts |
 | Playground | 8 | Conversations with one or two models, and embedding tests |
-| Operations | 24 | Health, alert rules with a 30-day preview, settings history, backups and comparisons, audit log |
+| Operations | 25 | Health, alert rules with a 30-day preview, settings history, backups and comparisons, audit log, the trial notice |
 | Region | 21 | Organizations with their models and totals, emergency accounts, approved locations, public models, abilities, prices and exchange rates; platform owners only |
 
 ### Rules

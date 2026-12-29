@@ -1,4 +1,6 @@
-"""Fixtures for tests that need a real PostgreSQL 18 and Valkey 9. See CONTRIBUTING.md for how to start them.
+"""Fixtures for tests that need a real PostgreSQL 18, Valkey 9 and the local mailbox.
+
+See CONTRIBUTING.md for how to start them.
 
 Without the TEST_* settings these tests are skipped, unless REQUIRE_SERVICES=1, as in GitHub Actions:
 there a missing service is a failure, so a skip can never hide a problem.
@@ -26,6 +28,9 @@ class Services:
     valkey_host: str
     valkey_port: int
     valkey_password: str = field(repr=False)
+    mailpit_host: str
+    mailpit_smtp_port: int
+    mailpit_http_port: int
 
     def connect(
         self, database: str = "postgres", user: str | None = None, password: str | None = None
@@ -50,11 +55,16 @@ def services() -> Services:
         "TEST_VALKEY_HOST",
         "TEST_VALKEY_PORT",
         "TEST_VALKEY_PASSWORD",
+        "TEST_MAILPIT_HOST",
+        "TEST_MAILPIT_SMTP_PORT",
+        "TEST_MAILPIT_HTTP_PORT",
     ]
     missing = [n for n in names if not os.environ.get(n)]
     if missing:
         if os.environ.get("REQUIRE_SERVICES") == "1":
-            pytest.fail(f"These tests need PostgreSQL and Valkey, but {', '.join(missing)} is not set.")
+            pytest.fail(
+                f"These tests need PostgreSQL, Valkey and the local mailbox, but {', '.join(missing)} is not set."
+            )
         pytest.skip("PostgreSQL and Valkey are not set up for tests. See CONTRIBUTING.md.")
     e = os.environ
     return Services(
@@ -65,6 +75,9 @@ def services() -> Services:
         e["TEST_VALKEY_HOST"],
         int(e["TEST_VALKEY_PORT"]),
         e["TEST_VALKEY_PASSWORD"],
+        e["TEST_MAILPIT_HOST"],
+        int(e["TEST_MAILPIT_SMTP_PORT"]),
+        int(e["TEST_MAILPIT_HTTP_PORT"]),
     )
 
 

@@ -369,6 +369,9 @@ op("post", O + "/playground/conversations/{conversation_id}/messages", "sendMess
 op("post", O + "/playground/embeddings", "tryEmbeddings", "Try an embedding model", "playground.use", body=obj(model="s", input="l"), reply=obj(result="o"), status=200)
 
 group("Operations", "Health, alerts, settings history and the audit log.")
+op("get", "/stand-ins", "listStandIns", "Show which built-in stand-ins this copy uses", "public",
+   reply=obj(stand_ins={"type": "array", "items": {"type": "string", "enum": ["test_model", "local_mailbox", "local_secret_store"]}}),
+   notes="Names only, never an address or a secret. Open to everyone until sign-in exists; step 1.12 limits it to administrators.")
 op("get", O + "/health", "getHealth", "Show the health of each deployment", "usage.read", reply="HealthCheck", paged=True)
 crud(O + "/notification-channels", "channel", "channels", "Channel", "alerts.read", "alerts.manage", "lud")
 op("post", O + "/notification-channels", "createChannel", "Add a notification channel", "alerts.manage", body=obj(kind="s", name="s", address_="secret"), reply="Channel", notes="A webhook address is saved in the vault and never returned.")

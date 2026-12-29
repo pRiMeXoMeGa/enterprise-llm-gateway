@@ -15,7 +15,7 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
   - package-ecosystem: docker
-    directories: [/services/gateway, /services/control, /web/admin]
+    directories: [/services/gateway, /services/control, /services/test-model, /web/admin]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
   - package-ecosystem: docker-compose

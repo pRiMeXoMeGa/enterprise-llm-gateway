@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel
+from pydantic import AnyHttpUrl, BaseModel, field_validator
 
-from llm_shared.settings import Port, SecretFile, ServiceSettings
+from llm_control.mail import MailSettings
+from llm_shared.secret_store import SecretStoreSettings
+from llm_shared.settings import Port, SecretFile, ServiceSettings, TrialSettings, trial_problems
 from llm_shared.valkey import ValkeySettings
 
 
@@ -21,10 +23,36 @@ class LoginSettings(DatabaseSettings, frozen=True):
     database_password: SecretFile
 
 
-class ControlSettings(ServiceSettings, LoginSettings, ValkeySettings, frozen=True):
+class ControlSettings(
+    ServiceSettings, LoginSettings, ValkeySettings, MailSettings, SecretStoreSettings, TrialSettings, frozen=True
+):
     port: Port = 8001
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8080")
     database_user: str = "app_control"
+    # The built-in test model. Empty means it is not used.
+    test_model_url: AnyHttpUrl | None = None
+
+    @field_validator("test_model_url", mode="before")
+    @classmethod
+    def empty_means_off(cls, value: object) -> object:
+        return None if value == "" else value
+
+    def stand_ins(self) -> list[str]:
+        """The built-in stand-ins this copy uses, in the order the trial notice shows them."""
+        return [
+            name
+            for name, used in (
+                ("test_model", self.test_model_url is not None),
+                ("local_mailbox", self.mail_service == "local"),
+                ("local_secret_store", self.secret_store == "local"),  # noqa: S105  (a store kind)
+            )
+            if used
+        ]
+
+    def problems(self) -> list[str]:
+        named = {"test_model": "test model", "local_mailbox": "local mailbox"}
+        trial = [named[s] for s in self.stand_ins() if s in named]
+        return self.mail_problems() + trial_problems(self.environment, self.allow_trial_parts_in_production, trial)
 
 
 class WorkerSettings(ServiceSettings, LoginSettings, ValkeySettings, frozen=True):

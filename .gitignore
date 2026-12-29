@@ -8,3 +8,7 @@ node_modules/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+
+# Local settings that may hold secrets
+compose.override.yaml
+smtp_password.txt

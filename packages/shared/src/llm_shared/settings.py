@@ -32,6 +32,8 @@ class _FromFile:
 
 Port = Annotated[int, Field(ge=1, le=65535)]
 SecretFile = Annotated[SecretStr, _FromFile()]
+# A secret that may be left out, such as the password of a mail service that needs none.
+OptionalSecretFile = Annotated[SecretStr | None, _FromFile()]
 
 
 class ServiceSettings(BaseModel, frozen=True):
@@ -40,6 +42,10 @@ class ServiceSettings(BaseModel, frozen=True):
     environment: Environment = Environment.DEVELOPMENT
     region: Annotated[str, Field(pattern=r"^[a-z]{2,12}$")] = "uae"
     log_level: LogLevel = LogLevel.INFO
+
+    def problems(self) -> list[str]:
+        """Problems that only show when several settings are seen together. Each service adds its own."""
+        return []
 
 
 class SettingsError(Exception):
@@ -83,6 +89,8 @@ def _plain(variable: str, error: ErrorDetails, secret: bool) -> str:
             return f"{variable} must be one of: {context['expected'].replace("'", '').replace(' or ', ', ')}{got}."
         case "url_parsing" | "url_scheme" | "url_type":
             return f"{variable} must be a web address that starts with http:// or https://{got}."
+        case "bool_parsing" | "bool_type":
+            return f"{variable} must be true or false{got}."
         case "string_pattern_mismatch":
             return f"{variable} has the wrong form{got}."
         case _:
@@ -95,6 +103,8 @@ def load[T: BaseModel](model: type[T], env: Mapping[str, str]) -> T:
     problems: dict[str, str] = {}
     for name, field in model.model_fields.items():
         variable = name.upper() + ("_FILE" if _is_secret(field) else "")
+        if _is_secret(field) and not env.get(variable) and not field.is_required():
+            continue
         if _is_secret(field):
             value, problem = _read_secret(variable, env)
             if problem:
@@ -112,4 +122,23 @@ def load[T: BaseModel](model: type[T], env: Mapping[str, str]) -> T:
             problems.setdefault(name, _plain(name.upper() + ("_FILE" if secret else ""), error, secret))
     if problems:
         raise SettingsError([problems[n] for n in model.model_fields if n in problems])
+    if isinstance(settings, ServiceSettings) and (together := settings.problems()):
+        raise SettingsError(together)
     return settings
+
+
+class TrialSettings(BaseModel, frozen=True):
+    """The built-in test model and local mailbox are for trying the product, never for real use."""
+
+    allow_trial_parts_in_production: bool = False
+
+
+def trial_problems(environment: Environment, allowed: bool, in_use: list[str]) -> list[str]:
+    if environment is not Environment.PRODUCTION or allowed or not in_use:
+        return []
+    many = len(in_use) > 1
+    return [
+        f"ENVIRONMENT is production, but the {' and the '.join(in_use)} {'are' if many else 'is'} still on. "
+        f"Replace {'them' if many else 'it'} with real services, or set ALLOW_TRIAL_PARTS_IN_PRODUCTION=true"
+        " if this is on purpose."
+    ]
