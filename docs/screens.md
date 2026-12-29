@@ -1,6 +1,6 @@
 # Screens
 
-Designs for the pages of the first release. They show layout and wording. People, companies and figures are made up. Nothing here is built yet.
+Designs for the pages of the first release. They show layout and wording. People, companies and figures are made up. Nothing here is built yet. The editable drawings are in [design](../design/README.md).
 
 ## Rules for every page
 

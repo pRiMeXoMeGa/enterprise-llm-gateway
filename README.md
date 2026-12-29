@@ -9,12 +9,12 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | Document | What it covers |
 | --- | --- |
 | [Feature list](docs/feature-list.md) | All 47 features, numbered and grouped by release |
-| [Decisions](docs/decisions.md) | What is decided, what is assumed and what is still open |
+| [Decisions](docs/decisions.md) | What is decided and what is still open |
 | [Feature specification](docs/feature-specification.md) | Every page and module in detail |
 | [Extended features](docs/extended-features.md) | Features 33 to 47: contents, rules, dependencies and finish line |
 | [Feature enhancements](docs/feature-enhancements.md) | 14 ideas for later, not yet approved |
 | [Identity and access](docs/identity-and-access.md) | Microsoft sign-in, email and password, sessions, tokens and roles |
-| [Screens](docs/screens.md) | Designs for the main pages of the admin website |
+| [Screens](docs/screens.md) | Designs for the pages of the first release, with [editable design files](design/) |
 | [Dashboard formulas](docs/dashboard-formulas.md) | The exact meaning of every number |
 | [Security plan](docs/security-plan.md) | Likely attacks, protections and what must be true before launch |
 | [Test plan](docs/test-plan.md) | What is tested, when, and what must pass |
@@ -56,9 +56,8 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 
 ## Next steps
 
-1. Review the design documents and the [assumptions](docs/decisions.md#assumed-until-confirmed)
-2. Build release 1, following the [build order](docs/build-order.md), when the project owner decides
-3. Deployment plan, handled separately by the project owner
+1. Build release 1, following the [build order](docs/build-order.md), when the project owner decides
+2. Deployment plan, handled separately by the project owner
 
 ## License
 

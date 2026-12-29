@@ -16,7 +16,7 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 ### Email and password
 
 - Any email address works, including Gmail; the password is created in our app
-- Sign-up, email verification, forgot password, reset password
+- Sign-up, email verification, forgot password, reset password. A password link works once, for 30 minutes
 - At least 15 characters if the password is the only factor, or 8 with a second factor; no forced symbols or regular expiry (NIST SP 800-63B-4)
 - Reject breached passwords, using a list kept inside the region; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
 - Authenticator app, mandatory for administrators; passkeys follow in release 2
@@ -51,7 +51,7 @@ Only the platform owner creates organizations. This is the safer start and can b
 1. The platform owner creates an organization in a region and invites its first administrator.
 2. That administrator invites people, or approves the company's Microsoft tenant so that its staff can join by signing in.
 3. A person who signs up without an invitation gets an account that waits. It belongs to no organization and can use nothing.
-4. An invitation works only for the email address it was sent to, once that address is verified.
+4. An invitation works only for the email address it was sent to, once that address is verified. It expires after 7 days.
 
 ### The very first administrator
 

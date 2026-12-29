@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; padding: 12px; font-family: 'Hanken Grotesk', 'Helvetica Neue', Arial, sans-serif; color: var(--ink, #0A0D14); display: flex; flex-direction: column; gap: 18px">
+<button type="button" style="min-height: 48px; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: start">
+<svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30" style="flex: none"><rect width="30" height="30" rx="7" fill="var(--ink, #0A0D14)"></rect><path d="M5 9C11 9 12 14 15 14M5 15H15M5 21C11 21 12 16 15 16M15 14C19 14 20 11 25 11M15 16C19 16 20 19 25 19" fill="none" stroke="var(--bg, #FFFFFF)" stroke-width="1.8"></path></svg>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3"><span style="font-size: 14px; font-weight: 600">Northwind Trading</span><span style="font-size: 13px; color: var(--muted, #5B6270)">LLM Gateway</span></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></button>
+<nav aria-label="{{ navLabel }}" style="display: flex; flex-wrap: wrap; gap: 18px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3"><div style="flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="padding: 0 10px 5px; font-size: 13px; color: var(--muted, #5B6270)">{{ g.name }}</span>
+<sc-for list="{{ g.items }}" as="i" hint-placeholder-count="4"><a href="{{ i.href }}" aria-current="{{ i.current }}" style="{{ i.look }}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="{{ i.d }}"></path></svg><span style="flex: 1">{{ i.label }}</span><sc-if value="{{ i.count }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 500; padding: 1px 7px; border-radius: 999px; background: var(--track, #E9EBF0)">2</span></sc-if></a></sc-for></div></sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active": {"editor": "enum", "options": ["Overview", "Requests", "Reliability", "Cost", "Playground", "People", "Projects", "API keys", "Access requests", "Models", "Budgets", "Alerts", "Emergency stop", "Audit log", "Settings", "None"], "default": "Overview"}, "language": {"editor": "enum", "options": ["en", "ar"], "default": "en"}, "$preview": {"width": 248, "height": 780}}'>
+class Component extends DCLogic {
+renderVals() {
+  const active = this.props.active ?? 'Overview', ar = this.props.language === 'ar', T = {"Reliability": "الموثوقية", "People": "الأشخاص", "Projects": "المشاريع", "Alerts": "التنبيهات", "Settings": "الإعدادات", "Usage": "الاستخدام", "Overview": "نظرة عامة", "Requests": "الطلبات", "Cost": "التكلفة", "Playground": "مساحة التجربة", "Access": "الوصول", "API keys": "مفاتيح الربط", "Teams": "الفرق", "Access requests": "طلبات الوصول", "Control": "التحكم", "Models": "النماذج", "Budgets": "الميزانيات", "Emergency stop": "إيقاف طارئ", "Audit log": "سجل التدقيق"}, G = [{"name": "Usage", "items": [{"label": "Overview", "d": "M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z", "href": "Overview.dc.html"}, {"label": "Requests", "d": "M22 12h-4l-3 9L9 3l-3 9H2", "href": "Requests.dc.html"}, {"label": "Reliability", "d": "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "href": "LiveHealth.dc.html"}, {"label": "Cost", "d": "M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3", "href": "Cost.dc.html"}, {"label": "Playground", "d": "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "href": "Playground.dc.html"}]}, {"name": "Access", "items": [{"label": "People", "d": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75", "href": "People.dc.html"}, {"label": "Projects", "d": "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z", "href": "Projects.dc.html"}, {"label": "API keys", "d": "M2.0 15.5a5.5 5.5 0 1 0 11.0 0a5.5 5.5 0 1 0 -11.0 0M21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3", "href": "ApiKeys.dc.html"}, {"label": "Access requests", "d": "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z", "href": "AccessRequests.dc.html"}]}, {"name": "Control", "items": [{"label": "Models", "d": "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16ZM3.3 7l8.7 5 8.7-5M12 22V12", "href": "Models.dc.html"}, {"label": "Budgets", "d": "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM2 10h20", "href": "Budgets.dc.html"}, {"label": "Alerts", "d": "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a2 2 0 0 0 3.4 0", "href": "Alerts.dc.html"}, {"label": "Emergency stop", "d": "M8.7 2h6.6L22 8.7v6.6L15.3 22H8.7L2 15.3V8.7zM15 9l-6 6M9 9l6 6", "href": "Stop.dc.html"}, {"label": "Audit log", "d": "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v5h6M16 13H8M16 17H8", "href": "AuditLog.dc.html"}, {"label": "Settings", "d": "M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "href": "Settings.dc.html"}]}];
+  const base = 'min-height:36px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:8px;font-size:14px;text-decoration:none;color:var(--ink,#0A0D14);';
+  const t = (s) => ar ? (T[s] ?? s) : s;
+  return { navLabel: ar ? 'القائمة' : 'Main menu', groups: G.map((g) => ({ name: t(g.name), items: g.items.map((i) => ({ ...i, label: t(i.label), count: i.label === 'Access requests', current: i.label === active ? 'page' : undefined,
+    look: base + (i.label === active ? 'background:var(--track,#E9EBF0);font-weight:600' : 'font-weight:500') })) })) };
+}
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Decisions
 
-What has been decided, and what is still open. All decisions below are from December 28, 2026.
+What has been decided, and what is still open. All decisions below are from December 28 and 29, 2026.
 
 ## Decided
 
@@ -19,22 +19,18 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Teams | A team has its own budget, limits and reports | [Identity and access](identity-and-access.md#teams) |
 | Arabic | English first, with everything needed to add Arabic built in from the start | [Languages](architecture/languages.md) |
 | Keeping usage records | 24 months for now | [Database](architecture/database.md) |
+| Who creates an organization | Only the platform owner; everyone else joins by invitation or company sign-in | [Identity and access](identity-and-access.md) |
+| Cloud for the UAE | Azure | [Regions](architecture/regions.md) |
+| Limits and budgets cannot be checked, because the fast store is down | Calls continue for 60 seconds, then are refused | [Gateway inner workings](architecture/gateway-internals.md) |
+| A caller sets no output limit | The project's standard limit of 8,000 tokens applies | [Gateway inner workings](architecture/gateway-internals.md) |
+| Invitations and password links | Invitations work for 7 days, password links for 30 minutes | [Screens](screens.md) |
+| Yearly access check | People nobody has confirmed by the end date are suspended | [Screens](screens.md#yearly-access-check) |
+| New models | Start as a preview for chosen projects | [Screens](screens.md#add-a-model) |
+| Details of the admin website, such as fonts and colors | As drawn | [Screens](screens.md#look) |
+| Early test scripts | Stay in the repository, because they check the database and API designs | [Test plan](test-plan.md) |
 | Deployment | Planned separately by the project owner | |
 | Building | Design documents only, until the project owner says to start building | |
 | Ideas for later | 14 ideas recorded, none approved yet | [Feature enhancements](feature-enhancements.md) |
-
-## Assumed until confirmed
-
-| Topic | Assumption |
-| --- | --- |
-| Who creates an organization | Only the platform owner; everyone else joins by invitation or company sign-in |
-| Cloud for the UAE | Azure |
-| Limits and budgets cannot be checked, because the fast store is down | Calls continue for 60 seconds, then are refused |
-| A caller sets no output limit | The project's standard limit of 8,000 tokens applies |
-| Time limits named in the designs | Invitations work for 7 days and password links for 30 minutes |
-| Yearly access check | People nobody has confirmed by the end date are suspended |
-| New models | Start as a preview for chosen projects |
-| Details of the admin website, such as fonts and colors | As drawn in [Screens](screens.md) |
 
 ## Still open
 

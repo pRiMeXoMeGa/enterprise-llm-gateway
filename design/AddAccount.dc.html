@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a provider account</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#2F4FE0}a:hover{color:#1C35B0}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #2F4FE0;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;font-variant-numeric:tabular-nums}
+input[role=switch]{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:#B4BBC8;position:relative;cursor:pointer}
+input[role=switch]::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;background:#FFFFFF}
+input[role=switch]:checked{background:#0A0D14}input[role=switch]:checked::after{inset-inline-start:18px}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0!important}
+.ph,.po{display:none}
+@container (max-width:700px){
+.sd,.dh,.as,.bgd{display:none!important}
+.ph{display:flex!important}
+.rt{min-height:844px!important}
+.ct{padding:20px 16px 36px!important;gap:20px!important}
+.au{padding:56px 24px 40px!important;justify-content:flex-start!important}
+.pg button,.pg .b,button.b,a.b{min-height:44px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select{height:46px!important}
+.t{min-width:0!important}
+.t thead{display:none}
+.t tbody,.t tfoot{display:block}
+.t tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 16px;padding:14px 20px;border-bottom:1px solid #E6E8EC}
+.t tbody tr:last-child{border-bottom:0}
+.t tfoot tr{border-top:1px solid #E6E8EC;border-bottom:0}
+.t th,.t td{display:block;width:auto!important;padding:0!important;border:0!important;background:none!important;text-align:start!important}
+.t th{grid-column:1/-1;font-size:15px}
+.t td[data-l]::before{content:attr(data-l);display:block;font-size:13px;font-weight:400;color:#5B6270;margin-bottom:2px}
+.t .e{display:none}.t .w{grid-column:1/-1}
+.t tr.on{background:#EEF1FF}
+.fx{padding:6px 0}.fx>div{flex-basis:112px!important;padding:10px 20px!important}.gn{display:none!important}.po{display:block!important}.hh{min-height:844px!important}
+.t tfoot td span{text-align:start!important}
+.pt{padding:48px 16px 12px!important}.pg button.av{min-height:0!important}
+.sv{flex-direction:column}.sv>span{flex:none!important}.sl{grid-template-columns:1fr!important}.rd{flex-basis:128px!important}
+.hm{min-width:0!important}.hm .lx{display:none}
+.sc{display:block!important;min-height:0!important;padding:0!important;background:#FFFFFF!important;position:static!important}
+.dl{max-width:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-height:844px}
+}
+</style>
+</helmet>
+<div class="pg" style="width: 100%; container-type: inline-size"><div class="hh" style="position: relative; min-height: 840px; font-family: 'Hanken Grotesk', 'Helvetica Neue', Arial, sans-serif; color: #0A0D14">
+<div class="bgd" aria-hidden="true" inert style="min-height: 840px"><dc-import name="Providers" hint-size="100%,840px"></dc-import></div>
+<div class="sc" style="position: absolute; inset: 0; background: rgba(10, 13, 20, 0.48); display: flex; justify-content: center; align-items: flex-start; padding: 64px 24px">
+<section class="dl" role="dialog" aria-modal="true" aria-label="Add a provider account" style="box-sizing: border-box; width: 100%; max-width: 560px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 24px 64px -12px rgba(10, 13, 20, 0.4)">
+<div class="ph" style="height: 36px"></div>
+<header style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px 0"><div style="display: flex; flex-direction: column; gap: 4px"><h1 style="margin: 0; font-size: 20px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em">Add a provider account</h1><p style="margin: 0; font-size: 14px; line-height: 1.55; color: #5B6270">For example an OpenAI project or a server of your own.</p></div><a class="b" href="Providers.dc.html" aria-label="Close" style="flex: none; width: 36px; min-height: 36px; margin: -4px -8px 0 0; display: grid; place-items: center; color: #5B6270"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M18 6L6 18M6 6l12 12"></path></svg></a></header>
+<div style="padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 20px"><fieldset style="margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 7px"><legend style="padding: 0 0 7px; font-size: 14px; font-weight: 500">Provider</legend><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px"><label class="rd" style="flex: 1 1 78px; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #D5D9E0; border-radius: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="prov" style="width: 16px; height: 16px; accent-color: #0A0D14">OpenAI</label><label class="rd" style="flex: 1 1 78px; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #D5D9E0; border-radius: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="prov" style="width: 16px; height: 16px; accent-color: #0A0D14">Anthropic</label><label class="rd" style="flex: 1 1 78px; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #0A0D14; border-radius: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="prov" checked style="width: 16px; height: 16px; accent-color: #0A0D14">Azure Foundry</label><label class="rd" style="flex: 1 1 78px; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #D5D9E0; border-radius: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="prov" style="width: 16px; height: 16px; accent-color: #0A0D14">Amazon Bedrock</label><label class="rd" style="flex: 1 1 78px; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #D5D9E0; border-radius: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="prov" style="width: 16px; height: 16px; accent-color: #0A0D14">SageMaker</label><label class="rd" style="flex: 1 1 78px; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid #D5D9E0; border-radius: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="prov" style="width: 16px; height: 16px; accent-color: #0A0D14">Our own server</label></div></fieldset><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; align-items: start"><label style="display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 500">Name<input type="text" value="Azure, UAE North" style="height: 38px; box-sizing: border-box; width: 100%; padding: 0 11px; border: 1px solid #C9CED7; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 15px; color: #0A0D14"></label><label style="display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 500">Owner<select style="height: 38px; box-sizing: border-box; width: 100%; padding: 0 11px; border: 1px solid #C9CED7; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 15px; color: #0A0D14"><option>Mona Nasser</option><option>Sara Haddad</option></select></label></div><label style="display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 500">Address<input type="text" value="https://example.openai.azure.com" style="height: 38px; box-sizing: border-box; width: 100%; padding: 0 11px; border: 1px solid #C9CED7; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 15px; color: #0A0D14"></label><label style="display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 500">Secret<input type="password" value="" style="height: 38px; box-sizing: border-box; width: 100%; padding: 0 11px; border: 1px solid #C9CED7; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 15px; color: #0A0D14"><span style="font-size: 13px; line-height: 1.45; font-weight: 400; color: #5B6270">It goes straight into the vault. Nobody can read it again.</span></label><p style="margin: 0; padding: 13px 15px; border-radius: 10px; background: #F4F5F7; font-size: 14px; line-height: 1.55">Before saving, we make one small call and check that the answer comes from the UAE. If not, the account is saved but switched off.</p><div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px"><a class="b" href="Providers.dc.html" style="min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border-radius: 8px; background: var(--ink, #0A0D14); color: var(--bg, #FFFFFF); border: 1px solid var(--ink, #0A0D14); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer">Test and save</a><a class="b" href="Providers.dc.html" style="min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border-radius: 8px; background: transparent; color: var(--ink, #0A0D14); border: 1px solid transparent; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer">Cancel</a></div></div>
+</section></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 840}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
