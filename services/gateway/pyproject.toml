@@ -1,0 +1,20 @@
+[project]
+name = "llm-gateway-service"
+version = "0.1.0"
+description = "The Gateway: answers AI calls. It has no database login and never waits for Control."
+requires-python = ">=3.14,<3.15"
+license = "MIT"
+dependencies = [
+    "fastapi==0.168.4",
+    "llm-shared",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "llm_gateway"
+
+[tool.uv.sources]
+llm-shared = { workspace = true }

@@ -1,0 +1,7 @@
+{
+  "start": {
+    "title": "LLM Gateway",
+    "status": "The services are running.",
+    "next": "The admin website comes in a later step."
+  }
+}

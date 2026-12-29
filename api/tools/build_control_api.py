@@ -457,7 +457,7 @@ class Plain(yaml.SafeDumper):
     ignore_aliases = lambda self, data: True
 
 
-(HERE / "control.openapi.yaml").write_text(yaml.dump(spec, Dumper=Plain, sort_keys=False, allow_unicode=True, width=120))
+(HERE / "control.openapi.yaml").write_text(yaml.dump(spec, Dumper=Plain, sort_keys=False, allow_unicode=True, width=120), newline="\n")
 
 # ---- The record the Gateway puts on the queue for the Worker ----------------------------------------
 
@@ -483,5 +483,5 @@ usage = {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Us
                          "required": ["capture", "encrypted_body", "vault_key_ref", "expires_at"], "properties": {
                              "capture": {"enum": ["redacted", "full"]}, "encrypted_body": {"type": "string", "contentEncoding": "base64"},
                              "vault_key_ref": {"type": "string"}, "expires_at": {"type": "string", "format": "date-time"}}}}}
-(HERE / "usage-record.schema.json").write_text(json.dumps(usage, indent=2) + "\n")
+(HERE / "usage-record.schema.json").write_text(json.dumps(usage, indent=2) + "\n", newline="\n")
 print(sum(len(v) for v in paths.values()), "operations,", len(paths), "paths,", len(schemas), "schemas")

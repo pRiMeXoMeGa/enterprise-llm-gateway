@@ -1,0 +1,37 @@
+/* Colors from docs/screens.md. The dark version uses other values, not a second design. */
+:root {
+  --text: #0a0d14;
+  --quiet: #5b6270;
+  --line: #e6e8ec;
+  --page: #ffffff;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f3f4f6;
+    --quiet: #a3a9b5;
+    --line: #2a2f3a;
+    --page: #0a0d14;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: "Hanken Grotesk", system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.start {
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding-block: 4rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.quiet {
+  color: var(--quiet);
+}

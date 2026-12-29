@@ -1,0 +1,115 @@
+"""Reads settings from the environment, checks all of them at start, and names every one that needs fixing.
+
+A field called `port` is read from PORT. A secret is never read from the environment itself: a field typed
+`SecretFile` and called `database_password` is read from the file named by DATABASE_PASSWORD_FILE.
+"""
+
+from collections.abc import Mapping
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, Any
+
+from pydantic import BaseModel, Field, SecretStr, ValidationError
+from pydantic_core import ErrorDetails
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class LogLevel(StrEnum):
+    DEBUG = "debug"
+    INFO = "info"
+    WARNING = "warning"
+    ERROR = "error"
+
+
+class _FromFile:
+    """Marks a setting whose value comes from a file, so it never sits in the environment or in logs."""
+
+
+Port = Annotated[int, Field(ge=1, le=65535)]
+SecretFile = Annotated[SecretStr, _FromFile()]
+
+
+class ServiceSettings(BaseModel, frozen=True):
+    """Settings every service has."""
+
+    environment: Environment = Environment.DEVELOPMENT
+    region: Annotated[str, Field(pattern=r"^[a-z]{2,12}$")] = "uae"
+    log_level: LogLevel = LogLevel.INFO
+
+
+class SettingsError(Exception):
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = problems
+        count = f"{len(problems)} setting" + ("s need" if len(problems) > 1 else " needs")
+        super().__init__(
+            "\n".join([f"The service cannot start, because {count} fixing:", *(f"- {p}" for p in problems)])
+        )
+
+
+def _is_secret(field: Any) -> bool:
+    return any(isinstance(m, _FromFile) for m in field.metadata)
+
+
+def _read_secret(variable: str, env: Mapping[str, str]) -> tuple[str | None, str | None]:
+    """Returns the secret, or a problem."""
+    path = env.get(variable)
+    if not path:
+        return None, f"{variable} is not set. It must name a file that holds the secret."
+    file = Path(path)
+    if not file.is_file():
+        return None, f"{variable} names a file that does not exist: {path}"
+    value = file.read_text(encoding="utf-8").strip()
+    if not value:
+        return None, f"{variable} names an empty file."
+    return value, None
+
+
+def _plain(variable: str, error: ErrorDetails, secret: bool) -> str:
+    got = "" if secret else f" (got {error['input']!r})"
+    context = error.get("ctx", {})
+    match error["type"]:
+        case "int_parsing" | "int_type" | "int_from_float":
+            return f"{variable} must be a whole number{got}."
+        case "less_than_equal":
+            return f"{variable} must be at most {context['le']}{got}."
+        case "greater_than_equal":
+            return f"{variable} must be at least {context['ge']}{got}."
+        case "enum":
+            return f"{variable} must be one of: {context['expected'].replace("'", '').replace(' or ', ', ')}{got}."
+        case "url_parsing" | "url_scheme" | "url_type":
+            return f"{variable} must be a web address that starts with http:// or https://{got}."
+        case "string_pattern_mismatch":
+            return f"{variable} has the wrong form{got}."
+        case _:
+            return f"{variable} is wrong: {error['msg']}{got}."
+
+
+def load[T: BaseModel](model: type[T], env: Mapping[str, str]) -> T:
+    """Builds the settings, or raises SettingsError listing every problem in the order of the fields."""
+    values: dict[str, Any] = {}
+    problems: dict[str, str] = {}
+    for name, field in model.model_fields.items():
+        variable = name.upper() + ("_FILE" if _is_secret(field) else "")
+        if _is_secret(field):
+            value, problem = _read_secret(variable, env)
+            if problem:
+                problems[name] = problem
+            else:
+                values[name] = value
+        elif variable in env:
+            values[name] = env[variable]
+    try:
+        settings = model.model_validate(values)
+    except ValidationError as e:
+        for error in e.errors():
+            name = str(error["loc"][0])
+            secret = _is_secret(model.model_fields[name])
+            problems.setdefault(name, _plain(name.upper() + ("_FILE" if secret else ""), error, secret))
+    if problems:
+        raise SettingsError([problems[n] for n in model.model_fields if n in problems])
+    return settings

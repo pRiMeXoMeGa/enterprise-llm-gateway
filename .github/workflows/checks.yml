@@ -1,0 +1,145 @@
+# Every change must pass these. They need no secrets and no outside account, so a new fork is green as it is.
+# Outside actions are pinned to an exact commit; the comment names the release it belongs to.
+name: Checks
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.14.0"
+  NODE_VERSION: "24.24.0"
+
+jobs:
+  python:
+    name: Python format, types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: "${{ env.UV_VERSION }}" }
+      - run: uv sync --locked --all-groups
+      - name: Format
+        run: uv run --no-sync ruff format --check .
+      - name: Lint
+        run: uv run --no-sync ruff check .
+      - name: Types
+        run: uv run --no-sync mypy
+      - name: Start a test database and Valkey
+        run: sh infrastructure/ci/start-test-services.sh > /dev/null
+      - name: Tests
+        run: uv run --no-sync pytest
+        env: { REQUIRE_SERVICES: "1" }
+      - name: Design checks (database rules, API files, providers)
+        run: sh infrastructure/ci/design-checks.sh
+
+  website:
+    name: Website format, types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: web/admin }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: web/admin/package.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: pnpm, cache-dependency-path: web/admin/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - name: Format and lint
+        run: pnpm run check
+      - name: Types and build
+        run: pnpm run build
+      - name: Tests
+        run: pnpm run test
+      - name: Browser tests, computer and phone
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run e2e
+
+  security:
+    name: Secret and library scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Secret scan of the whole history (gitleaks 8.30.1, checked against its published checksum)
+        run: |
+          curl -fsSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --no-banner --exit-code 1 .
+      - name: Known weaknesses in libraries
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --lockfile=uv.lock
+            --lockfile=web/admin/pnpm-lock.yaml
+
+  product:
+    name: The whole product starts with one command
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build the images
+        run: docker compose build
+      - name: Scan the images (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: llm-gateway/gateway:local
+          version: v0.77.0
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: llm-gateway/control:local
+          version: v0.77.0
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: llm-gateway/website:local
+          version: v0.77.0
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+      - name: Start everything, exactly as a new user would
+        run: docker compose up --wait --wait-timeout 300
+      - name: Every service is ready
+        run: |
+          docker compose ps
+          curl -fsS http://127.0.0.1:8000/health/ready
+          curl -fsS http://127.0.0.1:8080/ | grep -q "<title>LLM Gateway</title>"
+          test "$(docker compose ps --format '{{.Health}}' | grep -cv healthy)" = 0
+      - name: A wrong setting stops a service with a clear message
+        run: |
+          set +e
+          out="$(docker compose run --rm --no-deps -e VALKEY_PORT=abc gateway 2>&1)"; code=$?
+          echo "$out"
+          test "$code" = 2 && echo "$out" | grep -q "VALKEY_PORT must be a whole number"
+      - name: Logs, if something failed
+        if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down --volumes
