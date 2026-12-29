@@ -6,7 +6,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 **Part A. Foundation**
 
-- [x] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement · December 29, 2026 · PR_LINK
+- [x] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement · December 29, 2026 · [PR 1](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/1)
 - [ ] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command
 - [ ] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services
 - [ ] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer
