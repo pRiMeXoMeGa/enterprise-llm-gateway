@@ -31,7 +31,7 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Details of the admin website, such as fonts and colors | As drawn | [Screens](screens.md#look) |
 | Early test scripts | Stay in the repository, because they check the database and API designs | [Test plan](test-plan.md) |
 | Deployment | Planned separately by the project owner | |
-| Building | Design documents only, until the project owner says to start building | |
+| Building | The project owner builds with Claude Code, one step at a time | [Build plan](build-plan/README.md) |
 | Ideas for later | 14 ideas recorded, none approved yet | [Feature enhancements](feature-enhancements.md) |
 
 ## Still open

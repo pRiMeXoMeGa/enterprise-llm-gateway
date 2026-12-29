@@ -1,0 +1,172 @@
+# Progress
+
+Claude Code ticks a step only after its "Done when" is true and all checks pass. It adds the date and the pull request.
+
+## Release 1
+
+**Part A. Foundation**
+
+- [ ] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement
+- [ ] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command
+- [ ] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services
+- [ ] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer
+
+**Part B. People and customers**
+
+- [ ] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password
+- [ ] [1.06](release-1.md#106-sessions-renewal-and-devices) Sessions, renewal and devices
+- [ ] [1.07](release-1.md#107-second-step-recovery-codes-and-first-setup) Second step, recovery codes and first setup
+- [ ] [1.08](release-1.md#108-microsoft-company-sign-in) Microsoft company sign-in
+- [ ] [1.09](release-1.md#109-organizations-roles-people-and-invitations) Organizations, roles, people and invitations
+- [ ] [1.10](release-1.md#110-projects-teams-and-service-accounts) Projects, teams and service accounts
+- [ ] [1.11](release-1.md#111-audit-log) Audit log
+- [ ] [1.12](release-1.md#112-website-foundation-sign-in-and-own-account) Website foundation, sign-in and own account
+- [ ] [1.13](release-1.md#113-pages-for-people-projects-and-settings) Pages for people, projects and settings
+
+**Part C. First answers**
+
+- [ ] [1.14](release-1.md#114-provider-accounts-and-secrets) Provider accounts and secrets
+- [ ] [1.15](release-1.md#115-model-catalog-abilities-and-retirement) Model catalog, abilities and retirement
+- [ ] [1.16](release-1.md#116-prices-exchange-rates-and-calculator) Prices, exchange rates and calculator
+- [ ] [1.17](release-1.md#117-published-settings-and-the-gateway-frame) Published settings and the Gateway frame
+- [ ] [1.18](release-1.md#118-api-keys-and-tokens) API keys and tokens
+- [ ] [1.19](release-1.md#119-first-answer-chat-with-streaming) First answer: chat, with streaming
+- [ ] [1.20](release-1.md#120-responses-format-and-embeddings) Responses format and embeddings
+- [ ] [1.21](release-1.md#121-the-other-providers) The other providers
+
+**Part D. Control**
+
+- [ ] [1.22](release-1.md#122-request-tags) Request tags
+- [ ] [1.23](release-1.md#123-usage-records-queue-and-worker) Usage records, queue and Worker
+- [ ] [1.24](release-1.md#124-routes-retries-fallback-and-load-balancing) Routes, retries, fallback and load balancing
+- [ ] [1.25](release-1.md#125-limits-and-emergency-stop) Limits and emergency stop
+- [ ] [1.26](release-1.md#126-budgets) Budgets
+- [ ] [1.27](release-1.md#127-access-requests-and-yearly-check) Access requests and yearly check
+
+**Part E. Insight and tools**
+
+- [ ] [1.28](release-1.md#128-report-engine-overview-and-requests) Report engine, Overview and Requests
+- [ ] [1.29](release-1.md#129-errors-latency-fallback-cost-and-tag-coverage) Errors, Latency, Fallback, Cost and Tag coverage
+- [ ] [1.30](release-1.md#130-live-health-and-alerts) Live health and alerts
+- [ ] [1.31](release-1.md#131-playgrounds) Playgrounds
+- [ ] [1.32](release-1.md#132-api-guide-python-library-and-release-notes) API guide, Python library and release notes
+- [ ] [1.33](release-1.md#133-backups-checks-and-approved-restore) Backups, checks and approved restore
+
+**Part F. Ready to use**
+
+- [ ] [1.34](release-1.md#134-phone-right-to-left-and-accessibility) Phone, right-to-left and accessibility
+- [ ] [1.35](release-1.md#135-new-regions-from-settings) New regions from settings
+- [ ] [1.36](release-1.md#136-final-tests-and-version-10) Final tests and version 1.0
+
+## Release 2
+
+**Part A. Design**
+
+- [ ] [2.01](release-2.md#201-design-release-2) Design release 2
+
+**Part B. Identity and safety**
+
+- [ ] [2.02](release-2.md#202-automatic-user-removal-scim) Automatic user removal (SCIM)
+- [ ] [2.03](release-2.md#203-passkeys-and-required-microsoft-sign-in) Passkeys and required Microsoft sign-in
+- [ ] [2.04](release-2.md#204-guardrail-engine-and-policies) Guardrail engine and policies
+- [ ] [2.05](release-2.md#205-guardrail-checks) Guardrail checks
+
+**Part C. Cost and insight**
+
+- [ ] [2.06](release-2.md#206-cost-by-run-agent-operation-and-process) Cost by run, agent, operation and process
+- [ ] [2.07](release-2.md#207-runaway-agent-protection) Runaway agent protection
+- [ ] [2.08](release-2.md#208-more-dashboards-traffic) More dashboards: traffic
+- [ ] [2.09](release-2.md#209-more-dashboards-cost-and-ownership) More dashboards: cost and ownership
+- [ ] [2.10](release-2.md#210-more-dashboards-use-and-comparison) More dashboards: use and comparison
+- [ ] [2.11](release-2.md#211-unusual-changes-saved-views-and-reports-by-email) Unusual changes, saved views and reports by email
+
+**Part D. Prompts, models and routing**
+
+- [ ] [2.12](release-2.md#212-prompt-library) Prompt library
+- [ ] [2.13](release-2.md#213-routing-rules-and-other-names) Routing rules and other names
+- [ ] [2.14](release-2.md#214-safe-model-changes) Safe model changes
+- [ ] [2.15](release-2.md#215-model-retirement-assistant) Model retirement assistant
+
+**Part E. Data and operations**
+
+- [ ] [2.16](release-2.md#216-security-exports-retention-and-private-networking) Security exports, retention and private networking
+- [ ] [2.17](release-2.md#217-privacy-based-routing) Privacy-based routing
+- [ ] [2.18](release-2.md#218-settings-as-code) Settings as code
+
+**Part F. Speed and more AI types**
+
+- [ ] [2.19](release-2.md#219-response-caching-equal-requests) Response caching, equal requests
+- [ ] [2.20](release-2.md#220-response-caching-similar-meaning) Response caching, similar meaning
+- [ ] [2.21](release-2.md#221-batch-jobs-and-priorities) Batch jobs and priorities
+- [ ] [2.22](release-2.md#222-more-providers-and-claudes-own-format) More providers and Claude's own format
+- [ ] [2.23](release-2.md#223-speech) Speech
+- [ ] [2.24](release-2.md#224-document-ranking-and-images) Document ranking and images
+- [ ] [2.25](release-2.md#225-live-voice) Live voice
+
+**Part G. Finance, developers, finish**
+
+- [ ] [2.26](release-2.md#226-chargeback-and-invoice-matching) Chargeback and invoice matching
+- [ ] [2.27](release-2.md#227-typescript-library) TypeScript library
+- [ ] [2.28](release-2.md#228-helpers-for-agent-frameworks) Helpers for agent frameworks
+- [ ] [2.29](release-2.md#229-final-tests-and-version-20) Final tests and version 2.0
+
+## Release 3
+
+**Part A. Design**
+
+- [ ] [3.01](release-3.md#301-design-release-3) Design release 3
+
+**Part B. Quality**
+
+- [ ] [3.02](release-3.md#302-ratings-from-people) Ratings from people
+- [ ] [3.03](release-3.md#303-automatic-scoring) Automatic scoring
+- [ ] [3.04](release-3.md#304-routing-by-quality) Routing by quality
+
+**Part C. Agents and tools**
+
+- [ ] [3.05](release-3.md#305-tool-servers-through-the-gateway-mcp) Tool servers through the gateway (MCP)
+- [ ] [3.06](release-3.md#306-tool-permissions-approval-and-records) Tool permissions, approval and records
+- [ ] [3.07](release-3.md#307-agents-as-managed-members) Agents as managed members
+
+**Part D. Money**
+
+- [ ] [3.08](release-3.md#308-forecast) Forecast
+- [ ] [3.09](release-3.md#309-savings-advisor) Savings advisor
+
+**Part E. People and questions**
+
+- [ ] [3.10](release-3.md#310-ai-coding-tools) AI coding tools
+- [ ] [3.11](release-3.md#311-ask-your-data) Ask your data
+
+**Part F. Trust**
+
+- [ ] [3.12](release-3.md#312-keys-controlled-by-the-customer) Keys controlled by the customer
+- [ ] [3.13](release-3.md#313-evidence-for-audits) Evidence for audits
+- [ ] [3.14](release-3.md#314-whole-product-review) Whole-product review
+- [ ] [3.15](release-3.md#315-final-tests-and-version-30) Final tests and version 3.0
+
+## Later ideas
+
+None is approved. The owner decides which one starts, and when.
+
+- [ ] [E1](enhancements.md#e1-mcp-gateway-earlier) MCP gateway, earlier
+- [ ] [E2](enhancements.md#e2-knowledge-base) Knowledge base
+- [ ] [E3](enhancements.md#e3-document-reading) Document reading
+- [ ] [E4](enhancements.md#e4-company-chat-app) Company chat app
+- [ ] [E5](enhancements.md#e5-assistant-builder) Assistant builder
+- [ ] [E6](enhancements.md#e6-agent-to-agent-gateway) Agent-to-agent gateway
+- [ ] [E7](enhancements.md#e7-teams-and-slack-bot) Teams and Slack bot
+- [ ] [E8](enhancements.md#e8-automatic-model-choice) Automatic model choice
+- [ ] [E9](enhancements.md#e9-skills-library) Skills library
+- [ ] [E10](enhancements.md#e10-memory) Memory
+- [ ] [E11](enhancements.md#e11-web-search) Web search
+- [ ] [E12](enhancements.md#e12-drag-and-drop-workflow-builder) Drag-and-drop workflow builder
+- [ ] [E13](enhancements.md#e13-running-ai-written-code) Running AI-written code
+- [ ] [E14](enhancements.md#e14-training-our-own-models) Training our own models
+
+## Notes
+
+One line for each surprise, open question or choice that later steps should know.
+
+| Date | Step | Note |
+| --- | --- | --- |

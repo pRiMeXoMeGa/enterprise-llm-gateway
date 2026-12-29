@@ -2,6 +2,8 @@
 
 Build identity, request tagging and correct counting first, because access, cost and every dashboard depend on them. Numbers in brackets refer to the feature list.
 
+This page is the overview. The [build plan](build-plan/README.md) has the detailed steps, and its order is the one to follow.
+
 ## Ready to use
 
 The finished repository must work for anyone who forks it. Nothing outside it is needed to start, and every outside service is a setting that can be added later.

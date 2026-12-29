@@ -32,6 +32,7 @@ One secure front door for every AI model a company uses, from OpenAI, Claude, Az
 | [API files](api/) | Machine-readable [Gateway API](api/gateway.openapi.yaml) and [Control API](api/control.openapi.yaml) |
 | [Database files](database/schema.sql) | The table definitions, with [rule checks](database/tests/checks.sql) and a [one-year traffic test](database/tests/one-year-of-traffic.sql) |
 | [Design rules](docs/design-rules.md) | Rules for correct figures and effective controls |
+| [Build plan](docs/build-plan/README.md) | 80 detailed steps for Claude Code, plus a plan for the 14 later ideas |
 | [Build order](docs/build-order.md) | Three releases and the tests to pass before launch |
 | [Reference analysis](docs/reference/reference-analysis.md) | Problems and gaps found in an existing gateway, with the rule to build instead |
 | [Research report](docs/reference/research-report.md) | Competitor comparison, sign-in research, suggested architecture and data model, with sources |
