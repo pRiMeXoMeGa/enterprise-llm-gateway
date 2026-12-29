@@ -63,10 +63,10 @@ Run from the repository root. Details are in `CONTRIBUTING.md`.
 | Start | `docker compose up --build --wait` |
 | Stop | `docker compose down` (add `--volumes` to delete data and secrets) |
 | Python checks | `uv run ruff format --check . && uv run ruff check . && uv run mypy` |
-| Test database and Valkey | `eval "$(sh infrastructure/ci/start-test-services.sh)"` |
+| Test database, Valkey and mailbox | `eval "$(sh infrastructure/ci/start-test-services.sh)"` |
 | All Python tests | `REQUIRE_SERVICES=1 uv run pytest` |
 | One test | `uv run pytest path/to/test_file.py::test_name` |
 | Design checks | `sh infrastructure/ci/design-checks.sh` |
 | Website checks | `cd web/admin && pnpm run check && pnpm run build && pnpm run test && pnpm run e2e` |
 | Database change | A new file in `database/migrations/versions`, the same change in `database/schema.sql`, then rebuild the API file |
-| Example data | Comes in step 1.03 |
+| Example data | `docker compose run --rm example-data` (once, into a new, empty copy) |

@@ -8,7 +8,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 - [x] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement · December 29, 2026 · [PR 1](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/1)
 - [x] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command · December 29, 2026 · [PR 2](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/2)
-- [ ] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services
+- [x] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services · December 29, 2026 · [PR 3](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/3)
 - [ ] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer
 
 **Part B. People and customers**
@@ -186,3 +186,11 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-29 | 1.02 | The secret scan covers the git history. A scan of the working folder also finds example keys inside installed libraries in .venv, which are not ours |
 | 2026-12-29 | 1.02 | The website image upgrades its base system packages while it is built, because the nginx image had an old busybox with known weaknesses. That image is therefore not exactly repeatable; the Python images are |
 | 2026-12-29 | 1.02 | Versions follow the one-week rule strictly: pnpm refuses anything younger, and Dependabot waits 7 days. uv has no such guard, so a person or Dependabot must check Python updates |
+| 2026-12-29 | 1.03 | The trial notice at /api/v1/stand-ins is open to everyone. Step 1.12 must limit it to administrators and show it on every page |
+| 2026-12-29 | 1.03 | The test model has its own port 8010 until the Gateway answers in step 1.19. Step 1.19 should send it through the Gateway, and may close that port |
+| 2026-12-29 | 1.03 | Mailbox and test model always run in Compose, even when replaced by real services. A later step may move them to a Compose profile |
+| 2026-12-29 | 1.03 | The local secret store has one writer: Control. Two Control copies writing at once could lose a version, so it is for one copy only. Cloud stores do not have this limit |
+| 2026-12-29 | 1.03 | The example data uses the test model's names (test-chat, test-small, test-embed) instead of the made-up model names in the pictures, so every example request could really be answered |
+| 2026-12-29 | 1.03 | The example data sets the region to trial mode. Step 1.07 (first setup) must set the region row itself for a copy without example data |
+| 2026-12-29 | 1.03 | The secret store's interface is put, get and versions. Step 1.14 adds switching off a version for the change of a secret in three moves |
+| 2026-12-29 | 1.03 | Control's first API address is checked against the API file by a test. Every later address is covered by the same test |

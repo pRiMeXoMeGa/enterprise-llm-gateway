@@ -38,6 +38,10 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Website format and lint | Biome | [Tech stack](architecture/tech-stack.md#main-libraries) |
 | Scans in GitHub Actions | gitleaks for secrets, run from its checked release; OSV-Scanner for libraries; Trivy for images. Every action is pinned to an exact commit | [Security](../SECURITY.md) |
 | Private reports of weaknesses | Switched on in GitHub | [Security](../SECURITY.md) |
+| Local mailbox | Mailpit, in Compose. All mail goes through one SMTP interface | [Contributing](../CONTRIBUTING.md#trying-it-without-any-account) |
+| Local secret store | An encrypted file (AES-256-GCM, with the `cryptography` library). Control writes it, the Gateway only reads it | [Tech stack](architecture/tech-stack.md) |
+| Test model | Its own small service, reachable at port 8010 on the same computer until the Gateway answers in step 1.19 | [Contributing](../CONTRIBUTING.md#trying-it-without-any-account) |
+| Trial notice | Open to everyone until sign-in exists. It shows only the names of the stand-ins. Step 1.12 limits it to administrators | [Build plan](build-plan/release-1.md#112-website-foundation-sign-in-and-own-account) |
 | Yearly access check | People nobody has confirmed by the end date are suspended | [Screens](screens.md#yearly-access-check) |
 | New models | Start as a preview for chosen projects | [Screens](screens.md#add-a-model) |
 | Details of the admin website, such as fonts and colors | As drawn | [Screens](screens.md#look) |

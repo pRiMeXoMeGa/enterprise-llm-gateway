@@ -3,5 +3,12 @@
     "title": "LLM Gateway",
     "status": "The services are running.",
     "next": "The admin website comes in a later step."
+  },
+  "trial": {
+    "title": "This copy is for trying the product",
+    "intro": "These built-in stand-ins are still in use. Replace them before real use.",
+    "test_model": "Test model: answers are made up.",
+    "local_mailbox": "Local mailbox: mail stays on this computer and is never sent.",
+    "local_secret_store": "Local secret store: secrets are kept in an encrypted file on this computer."
   }
 }

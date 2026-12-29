@@ -118,6 +118,15 @@ jobs:
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
+          image-ref: llm-gateway/test-model:local
+          version: v0.77.0
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
           image-ref: llm-gateway/website:local
           version: v0.77.0
           severity: CRITICAL,HIGH
@@ -131,6 +140,20 @@ jobs:
           docker compose ps
           curl -fsS http://127.0.0.1:8000/health/ready
           curl -fsS http://127.0.0.1:8080/ | grep -q "<title>LLM Gateway</title>"
+          curl -fsS http://127.0.0.1:8080/api/v1/stand-ins | grep -q '"test_model"'
+      - name: A person without any account gets a made-up answer from the test model
+        run: |
+          curl -fsS http://127.0.0.1:8010/v1/chat/completions -H "Content-Type: application/json" -d '{"model": "test-chat", "messages": [{"role": "user", "content": "Hello"}]}' | grep -q "made-up"
+      - name: The optional example data loads once, and only once
+        run: |
+          docker compose run --rm example-data
+          if docker compose run --rm example-data; then echo "A second run must be refused"; exit 1; fi
+      - name: Production refuses the test model and the local mailbox
+        run: |
+          set +e
+          out="$(docker compose run --rm --no-deps -e ENVIRONMENT=production control 2>&1)"; code=$?
+          echo "$out"
+          test "$code" = 2 && echo "$out" | grep -q "ALLOW_TRIAL_PARTS_IN_PRODUCTION=true"
           test "$(docker compose ps --format '{{.Health}}' | grep -cv healthy)" = 0
       - name: A wrong setting stops a service with a clear message
         run: |

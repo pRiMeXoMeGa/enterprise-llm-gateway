@@ -21,8 +21,51 @@ docker compose down --volumes      # stop, and delete the data and the secrets
 | --- | --- |
 | <http://localhost:8080> | Admin website |
 | <http://localhost:8000> | Gateway, for applications |
+| <http://localhost:8010> | Test model, with made-up answers |
+| <http://localhost:8025> | Local mailbox: every mail the product sends |
 
-Both are open only to your own computer. To change a setting, copy `.env.example` to `.env`.
+All are open only to your own computer. To change a setting, copy `.env.example` to `.env`.
+
+## Trying it without any account
+
+Three built-in stand-ins replace outside services, so nothing outside this computer is needed:
+
+| Stand-in | Replaced later by |
+| --- | --- |
+| Test model: made-up answers in OpenAI's formats | A real provider account, in the admin website |
+| Local mailbox | Any mail service, with `MAIL_SERVICE=smtp` |
+| Local secret store: an encrypted file | Azure Key Vault and others, from step 1.14 |
+
+Ask the test model directly:
+
+```bash
+curl http://localhost:8010/v1/chat/completions -H "Content-Type: application/json"   -d '{"model": "test-chat", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+The models `test-slow`, `test-busy`, `test-broken`, `test-cut-off` and `test-withdrawn` fail on purpose. So does
+any model when a message contains `[test:busy]` or one of the others.
+
+To fill a new, empty copy with the made-up companies, people and requests from the designs:
+
+```bash
+docker compose run --rm example-data
+```
+
+It runs only once. Nobody in the example data has a password.
+
+### A real mail service
+
+Set `MAIL_SERVICE=smtp` and the `SMTP_` lines in `.env`. If the service needs a password, keep it in a file
+and hand it over in a file named `compose.override.yaml`, which Compose reads by itself and git ignores:
+
+```yaml
+services:
+  control:
+    environment: { SMTP_PASSWORD_FILE: /run/secrets/smtp_password }
+    secrets: [smtp_password]
+secrets:
+  smtp_password: { file: ./smtp_password.txt }
+```
 
 ## Checks
 
@@ -30,7 +73,7 @@ Both are open only to your own computer. To change a setting, copy `.env.example
 uv sync --locked --all-groups               # install the Python tools
 uv run ruff format --check . && uv run ruff check . && uv run mypy
 
-eval "$(sh infrastructure/ci/start-test-services.sh)"   # a throwaway database and Valkey
+eval "$(sh infrastructure/ci/start-test-services.sh)"   # a throwaway database, Valkey and mailbox
 REQUIRE_SERVICES=1 uv run pytest            # all Python tests
 uv run pytest services/gateway/tests/test_gateway.py::test_the_gateway_has_no_database_settings   # one test
 sh infrastructure/ci/design-checks.sh       # database rules, API files and providers

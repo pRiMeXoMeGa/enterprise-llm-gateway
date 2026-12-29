@@ -1,5 +1,6 @@
 """The Gateway frame: settings, health and the rule that it has no database login."""
 
+import base64
 import socket
 from pathlib import Path
 
@@ -9,7 +10,15 @@ from fastapi.testclient import TestClient
 from conftest import Services, write_secret
 from llm_gateway.app import create_app
 from llm_gateway.settings import GatewaySettings
+from llm_shared.secret_store import new_key
 from llm_shared.settings import SettingsError, load
+
+
+def store(tmp_path: Path) -> dict[str, str]:
+    return {
+        "SECRET_STORE_KEY_FILE": write_secret(tmp_path, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
+        "SECRET_STORE_PATH": str(tmp_path / "secrets.json"),
+    }
 
 
 def free_port() -> int:
@@ -23,10 +32,13 @@ def test_the_gateway_has_no_database_settings() -> None:
     assert not [name for name in GatewaySettings.model_fields if name.startswith("database")]
 
 
-def test_the_gateway_refuses_to_start_without_the_valkey_password() -> None:
+def test_the_gateway_refuses_to_start_without_its_secrets() -> None:
     with pytest.raises(SettingsError) as caught:
         load(GatewaySettings, {})
-    assert caught.value.problems == ["VALKEY_PASSWORD_FILE is not set. It must name a file that holds the secret."]
+    assert caught.value.problems == [
+        "SECRET_STORE_KEY_FILE is not set. It must name a file that holds the secret.",
+        "VALKEY_PASSWORD_FILE is not set. It must name a file that holds the secret.",
+    ]
 
 
 def test_alive_but_not_ready_while_valkey_cannot_be_reached(tmp_path: Path) -> None:
@@ -36,12 +48,13 @@ def test_alive_but_not_ready_while_valkey_cannot_be_reached(tmp_path: Path) -> N
             "VALKEY_HOST": "127.0.0.1",
             "VALKEY_PORT": str(free_port()),
             "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", "made-up"),
+            **store(tmp_path),
         },
     )
     with TestClient(create_app(settings)) as client:
         assert client.get("/health/live").status_code == 200
         ready = client.get("/health/ready")
-    assert ready.status_code == 503 and ready.json()["checks"] == {"valkey": "failed"}
+    assert ready.status_code == 503 and ready.json()["checks"] == {"valkey": "failed", "secret_store": "ok"}
 
 
 @pytest.mark.services
@@ -52,7 +65,11 @@ def test_ready_with_valkey(services: Services, tmp_path: Path) -> None:
             "VALKEY_HOST": services.valkey_host,
             "VALKEY_PORT": str(services.valkey_port),
             "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", services.valkey_password),
+            **store(tmp_path),
         },
     )
     with TestClient(create_app(settings)) as client:
-        assert client.get("/health/ready").json() == {"status": "ready", "checks": {"valkey": "ok"}}
+        assert client.get("/health/ready").json() == {
+            "status": "ready",
+            "checks": {"valkey": "ok", "secret_store": "ok"},
+        }
