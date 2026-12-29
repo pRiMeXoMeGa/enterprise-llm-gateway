@@ -1,0 +1,31 @@
+# The UAE region. One file describes each region; the code is the same everywhere.
+# Checked on 2026-12-28 against docs/architecture/regions.md. Providers change these often: check before each release.
+# web_address is an example. A real deployment sets its own, through its own file named by REGION_FILE.
+
+name = "uae"
+web_address = "https://uae.example.com"
+time_zone = "Asia/Dubai"
+currency = "AED"
+language = "en"
+
+# The copy's own database, fast store, mail server and secret store. Names inside its private network,
+# such as "postgres", are always allowed. Cloud names do not show their region, so list each one exactly.
+service_hosts = []
+
+# AI providers that process requests inside the UAE.
+provider_hosts = [
+  "ae.api.openai.com",                  # OpenAI's UAE address, for selected models, after approval by its sales team
+  "*.uaenorth.inference.ml.azure.com",  # open models on our own Azure servers in UAE North
+]
+
+[[approved_locations]]
+code = "openai-uae"
+description = "OpenAI, processing in the UAE, for selected models"
+checked_at = 2026-12-28
+source_url = "https://developers.openai.com/api/docs/guides/data-residency"
+
+[[approved_locations]]
+code = "azure-uaenorth"
+description = "Our own servers on Azure in UAE North, for open models"
+checked_at = 2026-12-28
+source_url = "https://learn.microsoft.com/en-us/azure/reliability/regions-list"

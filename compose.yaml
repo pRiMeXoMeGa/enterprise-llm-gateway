@@ -13,6 +13,7 @@ x-service: &service
 x-settings: &settings
   ENVIRONMENT: ${ENVIRONMENT:-development}
   REGION: ${REGION:-uae}
+  REGION_FILE: ${REGION_FILE:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}
 
 x-ready: &ready
@@ -103,6 +104,7 @@ services:
       <<: *settings
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       DATABASE_PASSWORD_FILE: /run/secrets/llm/app_control
+      PLATFORM_DATABASE_PASSWORD_FILE: /run/secrets/llm/app_platform
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
       SECRET_STORE_KEY_FILE: /run/secrets/llm/vault_key
       TEST_MODEL_URL: ${TEST_MODEL_URL-http://test-model:8010}
@@ -177,7 +179,7 @@ services:
       DATABASE_OWNER_PASSWORD_FILE: /run/secrets/llm/owner_password
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: migrate } }
-    depends_on: { migrate: { condition: service_completed_successfully } }
+    depends_on: { control: { condition: service_healthy } }  # Control sets up the region on its first start
 
   # The admin website. It passes /api to Control, so the browser sees one address.
   website:

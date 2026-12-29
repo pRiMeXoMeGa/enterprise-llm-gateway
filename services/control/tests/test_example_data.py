@@ -5,11 +5,16 @@ from typing import Any
 
 import psycopg
 import pytest
+from pydantic import AnyHttpUrl, SecretStr
 
 from conftest import ROOT, Services
+from llm_control.database import Database
 from llm_control.example_data import ExampleDataRefused, load_example_data
 from llm_control.init_secrets import LOGINS
 from llm_control.migrate import migrate
+from llm_control.region_check import check_region
+from llm_control.settings import LoginSettings
+from llm_shared.region import load_region
 
 pytestmark = pytest.mark.services
 
@@ -32,6 +37,20 @@ def prepared(services: Services, tmp_path: Path, database: str) -> Path:
         migrations=ROOT / "database" / "migrations",
         logins=tmp_path,
     )
+    # Control writes the region row on its first start; the example data comes after.
+    db = Database(
+        LoginSettings(
+            database_host=services.postgres_host,
+            database_port=services.postgres_port,
+            database_name=database,
+            database_user="app_platform",
+            database_password=SecretStr((tmp_path / "app_platform").read_text(encoding="utf-8")),
+        )
+    )
+    try:
+        check_region(db, load_region("uae"), AnyHttpUrl("http://localhost:8080"), trial=False)
+    finally:
+        db.close()
     return tmp_path
 
 
@@ -107,4 +126,22 @@ def test_a_second_run_is_refused(services: Services, tmp_path: Path, fresh_datab
     prepared(services, tmp_path, fresh_database)
     run(services, fresh_database)
     with pytest.raises(ExampleDataRefused, match="already holds data"):
+        run(services, fresh_database)
+
+
+def test_the_example_data_waits_for_control_to_set_up_the_region(
+    services: Services, tmp_path: Path, fresh_database: str
+) -> None:
+    for i, login in enumerate(LOGINS):
+        (tmp_path / login).write_text(f"made-up-test-password-{i}", encoding="utf-8")
+    migrate(
+        host=services.postgres_host,
+        port=services.postgres_port,
+        database=fresh_database,
+        owner=services.owner,
+        owner_password=services.owner_password,
+        migrations=ROOT / "database" / "migrations",
+        logins=tmp_path,
+    )
+    with pytest.raises(ExampleDataRefused, match="Start the product once first"):
         run(services, fresh_database)

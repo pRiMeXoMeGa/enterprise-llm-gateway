@@ -9,7 +9,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 - [x] [1.01](release-1.md#101-bring-the-designs-into-agreement) Bring the designs into agreement · December 29, 2026 · [PR 1](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/1)
 - [x] [1.02](release-1.md#102-project-layout-settings-and-one-start-command) Project layout, settings and one start command · December 29, 2026 · [PR 2](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/2)
 - [x] [1.03](release-1.md#103-built-in-stand-ins-for-outside-services) Built-in stand-ins for outside services · December 29, 2026 · [PR 3](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/3)
-- [ ] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer
+- [x] [1.04](release-1.md#104-database-access-region-lock-and-audit-writer) Database access, region lock and audit writer · December 29, 2026
 
 **Part B. People and customers**
 
@@ -194,3 +194,14 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-29 | 1.03 | The example data sets the region to trial mode. Step 1.07 (first setup) must set the region row itself for a copy without example data |
 | 2026-12-29 | 1.03 | The secret store's interface is put, get and versions. Step 1.14 adds switching off a version for the change of a secret in three moves |
 | 2026-12-29 | 1.03 | Control's first API address is checked against the API file by a test. Every later address is covered by the same test |
+| 2026-12-29 | 1.04 | Database calls use normal psycopg connections from threads, with SQLAlchemy's pool. Endpoints that use the database are plain `def` functions. No new library was needed |
+| 2026-12-29 | 1.04 | Control writes the region row on its first start, from the region file and PUBLIC_URL, with trial mode on while the test model is on. The note above for 1.07 is settled: first setup no longer needs to write it |
+| 2026-12-29 | 1.04 | The example data now needs Control to have started once, and no longer writes the region row. A copy that loaded the example data before 1.04 has the web address `localhost` and is refused; start it fresh with `docker compose down --volumes` |
+| 2026-12-29 | 1.04 | The region file is the outer limit for approved locations. Step 1.09's `createLocation` must accept only codes listed in the file, or the next start refuses |
+| 2026-12-29 | 1.04 | Control holds the platform login, for the start check. Step 1.09 must use that login only inside named region-wide work, never for one organization's pages |
+| 2026-12-29 | 1.04 | A change transaction counts any written or locked row. One that locks a row and then changes nothing needs an audit entry too, or must raise an error. A 412 from If-Match raises, so it is fine |
+| 2026-12-29 | 1.04 | The tables keep their random (version 4) ID defaults. The application makes version 7 IDs with `llm_shared.ids.new_id` when it creates records itself |
+| 2026-12-29 | 1.04 | The common error shape is in `llm_shared.errors` and is used by Control. The Gateway's own shape, with `should_retry`, comes in step 1.19 |
+| 2026-12-29 | 1.04 | Commas in unquoted YAML text had split two descriptions in `api/gateway.openapi.yaml`. They are quoted now, and an API check catches stray keys |
+| 2026-12-29 | 1.04 | Web addresses in the region files are examples (`uae.example.com`). Production refuses to start until PUBLIC_URL matches the file's address, so a real deployment must bring its own file |
+| 2026-12-29 | 1.04 | The example data fills 24 of the 53 customer tables. The test that every table is empty without an organization is strongest for those; database/tests/checks.sql covers the policy of every table |

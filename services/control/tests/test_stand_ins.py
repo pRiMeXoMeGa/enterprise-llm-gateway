@@ -1,28 +1,18 @@
 """Control reports which stand-ins are in use, and production refuses the test model and the local mailbox."""
 
-import base64
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import write_secret
+from conftest import control_env
 from llm_control.app import create_app
 from llm_control.settings import ControlSettings
-from llm_shared.secret_store import new_key
 from llm_shared.settings import SettingsError, load
 
 
 def env(tmp_path: Path, **extra: str) -> dict[str, str]:
-    key = tmp_path / "vault_key"
-    key.write_text(base64.urlsafe_b64encode(new_key()).decode(), encoding="utf-8")
-    return {
-        "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "v", "x"),
-        "DATABASE_PASSWORD_FILE": write_secret(tmp_path, "d", "y"),
-        "SECRET_STORE_KEY_FILE": str(key),
-        "SECRET_STORE_PATH": str(tmp_path / "secrets.json"),
-        **extra,
-    }
+    return control_env(tmp_path / "control", **extra)
 
 
 def test_the_start_values_use_every_stand_in(tmp_path: Path) -> None:

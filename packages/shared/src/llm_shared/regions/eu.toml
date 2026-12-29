@@ -1,0 +1,36 @@
+# The EU region. One file describes each region; the code is the same everywhere.
+# Checked on 2026-12-28 against docs/architecture/regions.md. Step 1.35 checks it again before the region opens.
+# web_address is an example. A real deployment sets its own, through its own file named by REGION_FILE.
+
+name = "eu"
+web_address = "https://eu.example.com"
+time_zone = "Europe/Brussels"
+currency = "EUR"
+language = "en"
+
+service_hosts = []
+
+# Not the Bedrock "eu." profile: it can send requests to Zurich and London.
+provider_hosts = [
+  "eu.api.openai.com",                        # OpenAI's address for the EEA and Switzerland
+  "bedrock-runtime.eu-west-1.amazonaws.com",  # Amazon Bedrock in Ireland
+  "bedrock-runtime.eu-north-1.amazonaws.com", # Amazon Bedrock in Stockholm
+]
+
+[[approved_locations]]
+code = "openai-eu"
+description = "OpenAI, processing in the EEA and Switzerland"
+checked_at = 2026-12-28
+source_url = "https://developers.openai.com/api/docs/guides/data-residency"
+
+[[approved_locations]]
+code = "aws-eu-west-1"
+description = "Amazon Bedrock in Ireland"
+checked_at = 2026-12-28
+source_url = "https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html"
+
+[[approved_locations]]
+code = "aws-eu-north-1"
+description = "Amazon Bedrock in Stockholm"
+checked_at = 2026-12-28
+source_url = "https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html"

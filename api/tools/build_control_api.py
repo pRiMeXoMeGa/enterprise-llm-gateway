@@ -442,7 +442,7 @@ spec = {
     "security": [{"session": []}], "tags": tags, "paths": paths,
     "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "__Host-session", "description": "Short-lived, HttpOnly, Secure, SameSite=Lax. Every change must also come from this website's own address."}},
                    "parameters": parameters, "schemas": schemas,
-                   "responses": {"Error": {"description": "The same shape as the Gateway API.", "content": {"application/json": {"schema": ref("Error")}}}}},
+                   "responses": {"Error": {"description": "Like the Gateway's errors: message, type, param and code, with the request ID and a message for each field that needs fixing.", "content": {"application/json": {"schema": ref("Error")}}}}},
 }
 for old, new in (("domain_id", "domain"), ("location_id", "code")):   # these records are named, not numbered
     for path in [p for p in paths if "{%s}" % old in p]:

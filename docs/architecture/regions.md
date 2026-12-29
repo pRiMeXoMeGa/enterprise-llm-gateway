@@ -19,7 +19,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 - An organization belongs to one region, chosen when it is created. A company working in two regions has a separate organization in each.
 - There is no shared database, no shared sign-in and no fallback between regions.
 - Only a model that **processes** requests inside the region can be switched on. Storing data in the region is not enough.
-- The Gateway refuses to start if a provider address or data store does not match its region.
+- Every part refuses to start if a provider address or data store does not match its region. Control also refuses if the database belongs to another region, or holds an approved location or provider address that the region file does not list.
 - The database accepts a model only if its processing location is on the approved list. See [Database](database.md).
 - Network rules block calls to any address outside the approved list.
 - Email, alerts and error tracking follow the same rule, or carry no customer data.
@@ -27,7 +27,9 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 
 ## Adding a region
 
-One settings file describes each region. The code is identical everywhere.
+One settings file describes each region. The code is identical everywhere. The files are in [`packages/shared/src/llm_shared/regions`](../../packages/shared/src/llm_shared/regions), one each for `uae`, `eu`, `india` and `us`. A deployment uses its own copy, named by `REGION_FILE`, with its own web address and the exact addresses of its data stores.
+
+The file is the outer limit. The platform owner can switch on only the approved locations it lists, and an address counts as inside the region only if the file names it, or if it is a name inside the copy's own private network.
 
 | Setting | Example for the UAE |
 | --- | --- |

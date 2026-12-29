@@ -144,6 +144,7 @@ class RequestIdMiddleware:
             return
         given = dict(scope["headers"]).get(b"x-request-id", b"").decode("latin-1")
         rid = given.lower() if _valid_request_id(given) else str(uuid.uuid7())
+        scope.setdefault("state", {})["request_id"] = rid  # for errors answered outside this middleware
 
         async def send_with_id(message: MutableMapping[str, Any]) -> None:
             if message["type"] == "http.response.start":
