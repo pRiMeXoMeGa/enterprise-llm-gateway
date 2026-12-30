@@ -61,7 +61,8 @@ Tips:
 6. Start the product and use the new part the way a person would. For pages, compare with the picture in `diagrams/screens/`, on computer and phone size.
 7. Update the documents if something turned out different. Update the API file and release notes.
 8. Tick the step in [Progress](progress.md) and add notes for later steps.
-9. Open a pull request that says what was built, how it was tested, and what is still open. Stop and wait for the owner.
+9. Write a file named after the step, such as `docs/detail-step-description/step-01.06.md`, in plain, everyday words: what was built and why, how it was checked, the owner's choices, and what is left for later. Add it to that folder's README.
+10. Open a pull request that says what was built, how it was tested, and what is still open. Stop and wait for the owner.
 
 ## How to read a step
 
@@ -84,6 +85,7 @@ Tips:
 - [ ] No secret, prompt or private address appears in code, logs, tests or pictures
 - [ ] The product still starts from a fresh fork with one command and no outside account
 - [ ] The documents describe what was really built
+- [ ] Its plain-words description is in `docs/detail-step-description/`
 
 ## When documents disagree
 

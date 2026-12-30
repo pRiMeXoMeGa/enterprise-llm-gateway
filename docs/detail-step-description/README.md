@@ -1,0 +1,26 @@
+# What each step built
+
+This folder tells the story of the product, one step at a time, in plain words. You do not need to be a programmer to read it.
+
+The [build plan](../build-plan/README.md) says what a step **should** build. The files here say what it **really** built, why, how we checked it, and what was left for later.
+
+| Step | What it is about | File |
+| --- | --- | --- |
+| 1.01 | Making the drawings, the database plan and the API plan agree | [step-01.01.md](step-01.01.md) |
+| 1.02 | The basic frame: folders, settings and one start command | [step-01.02.md](step-01.02.md) |
+| 1.03 | Built-in stand-ins, so nobody needs an outside account | [step-01.03.md](step-01.03.md) |
+| 1.04 | One safe door into the database, the region lock and the change log | [step-01.04.md](step-01.04.md) |
+| 1.05 | Accounts with an email address and a password | [step-01.05.md](step-01.05.md) |
+
+A new file is added at the end of every step, named after the step: `step-01.06.md`, `step-01.07.md` and so on.
+
+## A few words used in these files
+
+| Word | What it means here |
+| --- | --- |
+| Gateway | The part that passes a company's questions to AI models and brings back the answers |
+| Control | The part where people sign in, change settings and see reports |
+| Customer, or organization | One company that uses the product. Companies must never see each other's data |
+| Region | The area of the world where a copy of the product runs, such as the UAE or the EU. Data must stay inside it |
+| Test | A small program that checks that something works, and fails loudly when it does not |
+| Pull request | A packet of changes that the owner looks at and accepts before it becomes part of the product |
