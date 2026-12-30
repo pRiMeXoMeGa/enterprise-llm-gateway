@@ -31,6 +31,19 @@ def test_control_and_worker_use_their_own_logins(tmp_path: Path) -> None:
     assert load(WorkerSettings, env).database_user == "app_worker"
 
 
+def test_a_missing_leaked_password_file_stops_the_start(tmp_path: Path) -> None:
+    env = control_env(tmp_path, LEAKED_PASSWORDS_FILE=str(tmp_path / "no-such-list.txt"))
+    with pytest.raises(SettingsError) as caught:
+        load(ControlSettings, env)
+    assert [p.split(" ")[0] for p in caught.value.problems] == ["LEAKED_PASSWORDS_FILE"]
+
+
+def test_a_leaked_password_file_that_exists_is_accepted(tmp_path: Path) -> None:
+    own = tmp_path / "own-list.txt"
+    own.write_text("made-up-leaked-password\n", encoding="utf-8")
+    assert load(ControlSettings, control_env(tmp_path, LEAKED_PASSWORDS_FILE=str(own))).leaked_passwords_file == own
+
+
 def test_the_public_address_must_be_a_web_address(tmp_path: Path) -> None:
     with pytest.raises(SettingsError) as caught:
         load(ControlSettings, control_env(tmp_path, PUBLIC_URL="localhost"))

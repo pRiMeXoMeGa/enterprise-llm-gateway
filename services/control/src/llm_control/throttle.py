@@ -54,29 +54,45 @@ class Throttle:
         left = [int(await self._store.ttl(k)) for k in keys]
         return max([0, *left])
 
-    async def check_sign_in(self, email: str, ip: str) -> None:
-        """Raises Locked while the account or the address is locked."""
-        if left := await self._lock_left(f"auth:lock:account:{_fingerprint(email)}", f"auth:lock:address:{ip}"):
+    async def _lock(self, kind: str, key: str) -> None:
+        """Locks, and starts the count again for the time after the lock."""
+        await self._store.set(f"auth:lock:{kind}:{key}", 1, ex=self._l.sign_in_lock_minutes * 60, nx=True)
+        await self._store.delete(f"auth:tries:{kind}:{key}")
+
+    async def _check_locks(self, account: str, ip: str) -> None:
+        if left := await self._lock_left(f"auth:lock:account:{account}", f"auth:lock:address:{ip}"):
             raise Locked(left)
 
-    async def wrong_password(self, email: str, ip: str) -> float:
-        """Counts a wrong try. Returns how many extra seconds the answer waits."""
-        account, address = _fingerprint(email), ip
+    async def start_sign_in(self, email: str, ip: str) -> int:
+        """Counts a try before its password is checked, and returns which try it is for the account.
+
+        Counting first means that tries sent at the same moment cannot all pass a check made before any of them
+        was counted. Raises Locked while the account or the IP address is locked, or when this try is one too many.
+        """
+        account = _fingerprint(email)
+        await self._check_locks(account, ip)  # tries made while locked are not counted
         tries = await self._count(f"auth:tries:account:{account}")
-        from_address = await self._count(f"auth:tries:address:{address}")
-        lock = self._l.sign_in_lock_minutes * 60
+        from_address = await self._count(f"auth:tries:address:{ip}")
+        if tries > self._l.sign_in_lock_after or from_address > self._l.sign_in_address_limit:
+            # The last allowed try is still being checked, and locks when it turns out wrong.
+            raise Locked(self._l.sign_in_lock_minutes * 60)
+        return tries
+
+    async def wrong_password(self, email: str, ip: str, tries: int) -> float:
+        """The try was wrong. Locks once the last allowed try is used, and returns how long the answer waits."""
         if tries >= self._l.sign_in_lock_after:
-            await self._store.set(f"auth:lock:account:{account}", 1, ex=lock)
-            await self._store.delete(f"auth:tries:account:{account}")
-        if from_address >= self._l.sign_in_address_limit:
-            await self._store.set(f"auth:lock:address:{address}", 1, ex=lock)
-            await self._store.delete(f"auth:tries:address:{address}")
+            await self._lock("account", _fingerprint(email))
+        if int(await self._store.get(f"auth:tries:address:{ip}") or 0) >= self._l.sign_in_address_limit:
+            await self._lock("address", ip)
         if tries < self._l.sign_in_slow_after:
             return 0.0
         return float(min(tries - self._l.sign_in_slow_after + 1, self._l.sign_in_slowest_seconds))
 
-    async def signed_in(self, email: str) -> None:
+    async def signed_in(self, email: str, ip: str) -> None:
+        """A right password: the account starts again from zero, and the try does not count for the IP address."""
         await self._store.delete(f"auth:tries:account:{_fingerprint(email)}")
+        if int(await self._store.get(f"auth:tries:address:{ip}") or 0) > 0:
+            await self._store.decr(f"auth:tries:address:{ip}")
 
     async def password_reset(self, email: str) -> None:
         """A new password ends the lock: the person proved they can read the mail."""

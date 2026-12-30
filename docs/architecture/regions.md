@@ -29,7 +29,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 
 One settings file describes each region. The code is identical everywhere. The files are in [`packages/shared/src/llm_shared/regions`](../../packages/shared/src/llm_shared/regions), one each for `uae`, `eu`, `india` and `us`. A deployment uses its own copy, named by `REGION_FILE`, with its own web address and the exact addresses of its data stores.
 
-The file is the outer limit. The platform owner can switch on only the approved locations it lists, and an address counts as inside the region only if the file names it, or if it is a name inside the copy's own private network.
+The file is the outer limit. The platform owner can switch on only the approved locations it lists, and an address counts as inside the region only if the file names it, or if it is a name inside the copy's own private network. A name made only of a number, such as `134744072` or `0x8080808`, is an IP address in disguise and is checked as one.
 
 | Setting | Example for the UAE |
 | --- | --- |

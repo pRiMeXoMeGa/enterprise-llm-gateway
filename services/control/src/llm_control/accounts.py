@@ -4,6 +4,9 @@ The answers to the outside world never show whether an address has an account. T
 here, each operation returns what happened so it can decide what to send, and which mail.
 
 Links work once. Only a SHA-256 fingerprint is stored, and a new link switches off older ones of the same kind.
+Links to confirm an address are the exception: each one carries the password of its own sign-up, and confirming
+the address with one of them switches off the others. So whoever signs up first with someone else's address
+cannot choose the password that the owner of the address later confirms.
 """
 
 import hashlib
@@ -48,20 +51,35 @@ class SignedIn:
     user_id: UUID
 
 
+@dataclass(frozen=True)
+class WrongTry:
+    """The email or the password is wrong, or there is no account. record_wrong_try records it."""
+
+    user_id: UUID | None = None
+
+
 def fingerprint(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def _new_link(tx: Transaction, user_id: UUID, purpose: Purpose, lasts: timedelta) -> str:
-    token = secrets.token_urlsafe(32)
+def _switch_off_links(tx: Transaction, user_id: UUID, purpose: Purpose) -> None:
     tx.execute(
         "update identity.one_time_tokens set used_at = now() where user_id = %s and purpose = %s and used_at is null",
         [user_id, purpose],
     )
+
+
+def _new_link(
+    tx: Transaction, user_id: UUID, purpose: Purpose, lasts: timedelta, password_hash: str | None = None
+) -> str:
+    """A new link. One to confirm an address carries the password of its sign-up and leaves the others usable."""
+    token = secrets.token_urlsafe(32)
+    if purpose != "verify_email":
+        _switch_off_links(tx, user_id, purpose)
     tx.execute(
-        "insert into identity.one_time_tokens (token_hash, user_id, purpose, expires_at)"
-        " values (%s, %s, %s, now() + %s)",
-        [fingerprint(token), user_id, purpose, lasts],
+        "insert into identity.one_time_tokens (token_hash, user_id, purpose, expires_at, password_hash)"
+        " values (%s, %s, %s, now() + %s, %s)",
+        [fingerprint(token), user_id, purpose, lasts, password_hash],
     )
     return token
 
@@ -71,18 +89,23 @@ LINK_REFUSED = ApiError(
 )
 
 
-def _use_link(tx: Transaction, token: str, purpose: Purpose) -> UUID:
-    """Marks the link used and returns its person, or refuses it the same way for every reason."""
+@dataclass(frozen=True)
+class _Link:
+    user_id: UUID
+    password_hash: str | None  # only links to confirm an address carry one
+
+
+def _use_link(tx: Transaction, token: str, purpose: Purpose) -> _Link:
+    """Marks the link used and returns what it carries, or refuses it the same way for every reason."""
     found = tx.row(
-        "select user_id from identity.one_time_tokens where token_hash = %s and purpose = %s"
+        "select user_id, password_hash from identity.one_time_tokens where token_hash = %s and purpose = %s"
         " and used_at is null and expires_at > now() for update",
         [fingerprint(token), purpose],
     )
     if found is None:
         raise LINK_REFUSED
     tx.execute("update identity.one_time_tokens set used_at = now() where token_hash = %s", [fingerprint(token)])
-    user_id: UUID = found["user_id"]
-    return user_id
+    return _Link(found["user_id"], found["password_hash"])
 
 
 def _weak(problem: str) -> ApiError:
@@ -118,8 +141,8 @@ class Accounts:
             if known is not None and known["verified_at"] is not None:
                 return Outgoing("already_registered", email, language=known["language"])
             if known is not None:
-                # Not confirmed yet: a new link, but the password stays, so nobody can take over the address.
-                token = _new_link(tx, known["user_id"], "verify_email", VERIFY_EMAIL_LINK)
+                # Not confirmed yet: a link of its own, which confirms this sign-up's password and no other.
+                token = _new_link(tx, known["user_id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
                 tx.audit("account.verify_link_sent", "user", known["user_id"], reason="Signed up again")
                 return Outgoing("verify_email", email, token, known["language"])
             user = tx.row(
@@ -131,45 +154,64 @@ class Accounts:
                 "insert into identity.password_logins (user_id, login_email, password_hash) values (%s, %s, %s)",
                 [user["id"], email, new_hash],
             )
-            token = _new_link(tx, user["id"], "verify_email", VERIFY_EMAIL_LINK)
+            token = _new_link(tx, user["id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
             tx.audit("account.sign_up", "user", user["id"], after={"status": "pending"})
             return Outgoing("verify_email", email, token)
 
     def verify_email(self, token: str, ip: str) -> None:
         with self._db.region_wide("account.verify_email", Actor("system", ip_address=ip), writable=True) as tx:
-            user_id = _use_link(tx, token, "verify_email")
+            link = _use_link(tx, token, "verify_email")
+            user_id = link.user_id
+            # The password of the sign-up that sent this link, and only while the address is not confirmed yet.
+            tx.execute(
+                "update identity.password_logins set password_hash = coalesce(%s, password_hash), changed_at = now()"
+                " where user_id = %s and verified_at is null",
+                [link.password_hash, user_id],
+            )
             tx.execute(
                 "update identity.password_logins set verified_at = coalesce(verified_at, now()) where user_id = %s",
                 [user_id],
             )
+            _switch_off_links(tx, user_id, "verify_email")
             tx.execute("update identity.users set status = 'active' where id = %s and status = 'pending'", [user_id])
             tx.audit("account.verify_email", "user", user_id, after={"status": "active"})
 
-    def sign_in(self, email: str, password: str, ip: str, device: str | None) -> SignedIn | None:
-        """None means the email or password is wrong, and for an unknown address too."""
-        with self._db.region_wide("account.sign_in", Actor("system", ip_address=ip), writable=True) as tx:
+    def sign_in(self, email: str, password: str, ip: str, device: str | None) -> SignedIn | WrongTry:
+        """A wrong try for a real account, an unknown and an erased address all do the same work here.
+
+        The slow password check holds no lock and writes nothing, so tries for a real account run side by side like
+        any others. record_wrong_try then writes one audit entry for every wrong try, with or without an account.
+        """
+        actor = Actor("system", ip_address=ip)
+        with self._db.region_wide("account.sign_in", actor, writable=False) as tx:
             found = tx.row(
-                "select p.user_id, p.password_hash, p.verified_at, u.status from identity.password_logins p"
-                " join identity.users u on u.id = p.user_id where p.login_email = %s for update of p",
+                "select p.user_id, p.password_hash, u.status from identity.password_logins p"
+                " join identity.users u on u.id = p.user_id where p.login_email = %s",
                 [email],
             )
-            right = verify_password(password, found["password_hash"] if found else stand_in_hash())
-            if found is None or found["status"] == "erased":
-                return None
-            user_id: UUID = found["user_id"]
-            if not right:
-                tx.execute(
-                    "update identity.password_logins set failed_count = failed_count + 1 where user_id = %s",
-                    [user_id],
-                )
-                tx.audit("account.sign_in", "user", user_id, succeeded=False, reason="Wrong password")
-                return None
-            # Only someone who knows the password learns this.
-            if found["verified_at"] is None:
+        right = verify_password(password, found["password_hash"] if found else stand_in_hash())
+        if found is None or found["status"] == "erased":
+            return WrongTry()
+        user_id: UUID = found["user_id"]
+        if not right:
+            return WrongTry(user_id)
+        with self._db.region_wide("account.sign_in", actor, writable=True) as tx:
+            now = tx.row(
+                "select p.password_hash, p.verified_at, u.status from identity.password_logins p"
+                " join identity.users u on u.id = p.user_id where p.user_id = %s for update of p",
+                [user_id],
+            )
+            assert now is not None
+            if now["password_hash"] != found["password_hash"] or now["status"] == "erased":
+                # Right for a password that was changed, or an account erased, in the meantime.
+                tx.audit("account.sign_in", "user", user_id, succeeded=False, reason="Changed during sign-in")
+                return WrongTry(user_id)
+            # Only someone who knows the password learns this. Raising undoes the transaction.
+            if now["verified_at"] is None:
                 raise ApiError(403, "email_not_confirmed", "Confirm your email address first. Look for our mail.")
-            if found["status"] == "suspended":
+            if now["status"] == "suspended":
                 raise ApiError(403, "account_suspended", "This account is suspended. Ask your administrator.")
-            new_hash = hash_password(password) if needs_new_hash(found["password_hash"]) else found["password_hash"]
+            new_hash = hash_password(password) if needs_new_hash(now["password_hash"]) else now["password_hash"]
             tx.execute(
                 "update identity.password_logins set failed_count = 0, locked_until = null, password_hash = %s"
                 " where user_id = %s",
@@ -184,6 +226,16 @@ class Accounts:
             assert session is not None
             tx.audit("account.sign_in", "user", user_id, after={"session_id": session["id"]})
             return SignedIn(session["id"], user_id)
+
+    def record_wrong_try(self, wrong: WrongTry, ip: str) -> None:
+        """The same audit entry, and so the same wait for the audit chain, whether or not the account exists.
+
+        For an address without an account the entry names no one: the address itself may be personal.
+        """
+        # The account's row is not touched: tries are counted in Valkey, so this waits for nothing that only a real
+        # account has. password_logins.failed_count therefore stays 0.
+        with self._db.region_wide("account.sign_in", Actor("system", ip_address=ip), writable=True) as tx:
+            tx.audit("account.sign_in", "user", wrong.user_id, succeeded=False, reason="Wrong email or password")
 
     def sign_out(self, session_id: UUID, user_id: UUID, ip: str) -> None:
         actor = Actor("user", user_id, ip, session_id)
@@ -213,7 +265,7 @@ class Accounts:
     def reset_password(self, token: str, password: str, ip: str) -> str:
         """Sets the new password, ends every session of the person and returns their address."""
         with self._db.region_wide("account.reset_password", Actor("system", ip_address=ip), writable=True) as tx:
-            user_id = _use_link(tx, token, "reset_password")
+            user_id = _use_link(tx, token, "reset_password").user_id
             person = tx.row(
                 "select p.login_email, u.display_name from identity.password_logins p"
                 " join identity.users u on u.id = p.user_id where p.user_id = %s",
@@ -228,7 +280,8 @@ class Accounts:
                 " locked_until = null, verified_at = coalesce(verified_at, now()) where user_id = %s",
                 [hash_password(password), user_id],
             )
-            # Opening the mail proves the address.
+            # Opening the mail proves the address. Links of earlier sign-ups must not bring back their password.
+            _switch_off_links(tx, user_id, "verify_email")
             tx.execute("update identity.users set status = 'active' where id = %s and status = 'pending'", [user_id])
             ended = tx.execute(
                 "update identity.sessions set ended_at = now(), end_reason = 'password_change'"

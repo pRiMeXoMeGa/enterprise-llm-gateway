@@ -148,6 +148,13 @@ reset role;
 select pg_temp.must_fail('A password must be stored as an Argon2id hash', 'password_hash', $$
  insert into identity.password_logins(user_id,login_email,password_hash) values ('a0000000-0000-0000-0000-000000000001','ann@a.example','secret')$$);
 
+select pg_temp.must_fail('Only a link to confirm an address carries a password', 'one_time_tokens_check', $$
+ insert into identity.one_time_tokens(token_hash,user_id,purpose,expires_at,password_hash) values
+ (sha256('r1'),'a0000000-0000-0000-0000-000000000001','reset_password',now()+interval '1 hour','$argon2id$v=19$m=47104,t=1,p=1$c2FsdA$aGFzaA')$$);
+select pg_temp.must_fail('A link carries a password only as an Argon2id hash', 'one_time_tokens_check', $$
+ insert into identity.one_time_tokens(token_hash,user_id,purpose,expires_at,password_hash) values
+ (sha256('v1'),'a0000000-0000-0000-0000-000000000001','verify_email',now()+interval '1 hour','secret')$$);
+
 -- Sign-in -----------------------------------------------------------------------
 insert into identity.sessions(id,user_id,sign_in_method,expires_at) values
  ('f0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','password',now()+interval '1 day');

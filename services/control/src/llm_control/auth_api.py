@@ -14,7 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, StringConstraints
 
-from llm_control.accounts import RESET_PASSWORD_LINK, Accounts, Outgoing
+from llm_control.accounts import RESET_PASSWORD_LINK, Accounts, Outgoing, WrongTry
 from llm_control.mail import Mailer
 from llm_control.mail_texts import mail
 from llm_control.session_cookie import ACCESS_SECONDS, COOKIE, SessionToken, issue, read
@@ -141,15 +141,16 @@ def auth_router(settings: ControlSettings, accounts: Accounts, throttle: Throttl
         device = (request.headers.get("user-agent") or "")[:120] or None
         try:
             try:
-                await throttle.check_sign_in(body.email, ip)
+                tries = await throttle.start_sign_in(body.email, ip)
             except Locked as e:
                 raise too_many(e) from None
             done = await asyncio.to_thread(accounts.sign_in, body.email, body.password, ip, device)
-            if done is None:
-                extra = await throttle.wrong_password(body.email, ip)
+            if isinstance(done, WrongTry):
+                await asyncio.to_thread(accounts.record_wrong_try, done, ip)
+                extra = await throttle.wrong_password(body.email, ip, tries)
                 await wait_until(start, extra)
                 raise WRONG
-            await throttle.signed_in(body.email)
+            await throttle.signed_in(body.email, ip)
             response.set_cookie(
                 COOKIE,
                 issue(settings.session_key, done.session_id, done.user_id),

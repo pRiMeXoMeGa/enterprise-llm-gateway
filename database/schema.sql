@@ -81,7 +81,9 @@ create table identity.one_time_tokens (
   user_id        uuid not null references identity.users,
   purpose        text not null check (purpose in ('verify_email','reset_password','choose_password')),  -- choose_password: a new emergency account
   expires_at     timestamptz not null,
-  used_at        timestamptz
+  used_at        timestamptz,
+  -- A link to confirm an address carries the password of its own sign-up, which confirming it sets.
+  password_hash  text check (password_hash is null or (password_hash like '$argon2id$%' and purpose = 'verify_email'))
 );
 create index on identity.one_time_tokens (user_id);
 

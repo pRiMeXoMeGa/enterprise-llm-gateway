@@ -50,7 +50,7 @@ An attacker often tries to learn whether an email address has an account, for ex
 - Sign-up and "forgot password" **always give the same answer**, whether or not the account exists.
 - A wrong password and an unknown address get **exactly the same error**.
 - **Even the timing is the same.** For an unknown address, the product still does a full password check, sends any mail after the answer, and never answers in under half a second. A stopwatch tells an attacker nothing.
-- Signing up again with an address that is not yet confirmed sends a new link, but keeps the first password. Nobody can take over someone else's address this way.
+- Signing up again with an address that is not yet confirmed sends a new link. Each link carries the password of its own sign-up, and the link that confirms the address decides the password. (Before the review below, the first password stayed, which was a mistake.)
 
 ### Slowing down guessers
 
@@ -117,6 +117,19 @@ The website server passes on the caller's real IP address, and replaces anything
 - **1.09:** joining the company that invited you
 - **1.12:** the pages that the mail links open
 - **Bot protection and new-device alerts:** no step has them yet
+
+## Corrected after an independent review
+
+On December 30, 2026, a separate check of steps 1.01 to 1.05 tried to break this step, and found three real gaps. All three are fixed, each with a test that failed before the fix:
+
+1. **Someone could choose your password before you signed up.** An attacker signs up first with your email address and their own password. They can't confirm it, because the mail goes to you. But when you later signed up and clicked the link, the account opened with **their** password. Now each confirmation link carries the password of the sign-up that sent it. The link you click decides the password, and all the other links stop working.
+2. **Guesses sent at the very same moment got past the lock.** The lock was checked first, and the guesses were counted only afterwards. Ten guesses sent together all got through, even with a lock after three. Now each guess is counted **before** its password is checked, so the fourth one is refused, however fast they come.
+3. **Many guesses at once showed whether an account exists.** For a real account, the guesses queued up one behind the other, because each one held the account's row while the slow password check ran. For an unknown address they ran side by side, so a real account answered more slowly. Now the password check holds nothing, and every wrong guess writes exactly the same note in the change log, with or without an account.
+
+Two smaller ones:
+
+- **Erased accounts:** signing in to an erased account crashed with a server error, which differs from the answer for an unknown address. It now gets the same answer. Nothing can erase an account yet, so nobody could have hit this.
+- **Your own leaked-password list:** a setting pointing at a missing file used to crash Control at start. Now the start stops with a plain message, and `CONTRIBUTING.md` shows how to hand the file over.
 
 ## Where to find it
 

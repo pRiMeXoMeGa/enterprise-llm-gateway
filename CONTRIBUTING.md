@@ -100,6 +100,18 @@ secrets:
   smtp_password: { file: ./smtp_password.txt }
 ```
 
+### A bigger list of leaked passwords
+
+The product already refuses 46,483 of the most used passwords. To refuse more, put your own list in a file, one
+password per line, and hand it over in `compose.override.yaml`. Control refuses to start if the file is missing.
+
+```yaml
+services:
+  control:
+    environment: { LEAKED_PASSWORDS_FILE: /run/leaked/passwords.txt }
+    volumes: ["./leaked-passwords.txt:/run/leaked/passwords.txt:ro"]
+```
+
 ## Checks
 
 ```bash
