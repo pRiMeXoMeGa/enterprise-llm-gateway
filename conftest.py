@@ -191,17 +191,26 @@ def control(services: Services, database: tuple[str, Path], tmp_path: Path) -> I
 
     Every client sends the website's own address as its Origin, as a browser on the website does.
     """
+    import base64
+
     from llm_control.app import create_app
     from llm_control.settings import ControlSettings
+    from llm_shared.secret_store import new_key
     from llm_shared.settings import load
 
     name, logins = database
     opened: list[TestClient] = []
+    # One secret store for every client of a test, as a region has one: an app added on one device works on another.
+    vault = {
+        "SECRET_STORE_KEY_FILE": write_secret(tmp_path, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
+        "SECRET_STORE_PATH": str(tmp_path / "secrets.json"),
+    }
 
     def start(**settings: str) -> TestClient:
         env = control_env(
             tmp_path / f"control-{len(opened)}",
             **login_env(services, name),
+            **vault,
             DATABASE_PASSWORD_FILE=str(logins / "app_control"),
             PLATFORM_DATABASE_PASSWORD_FILE=str(logins / "app_platform"),
             SIGN_IN_DATABASE_PASSWORD_FILE=str(logins / "app_sign_in"),
@@ -214,7 +223,7 @@ def control(services: Services, database: tuple[str, Path], tmp_path: Path) -> I
         )
         client = TestClient(create_app(load(ControlSettings, env)), base_url="https://testserver")
         # A made-up address of its own, from the range kept for examples, so no two clients ever share one.
-        # A made-up address from the documentation range, written the short way, as the database gives it back
+        # It is written the short way, as the database gives it back.
         made_up = "2001:db8::" + ":".join(secrets.token_hex(2) for _ in range(3))
         client.headers["x-real-ip"] = str(ipaddress.IPv6Address(made_up))
         client.headers["origin"] = env["PUBLIC_URL"]
@@ -286,3 +295,54 @@ def at_once(count: int, call: Callable[[], Any]) -> list[Any]:
 
     with ThreadPoolExecutor(count) as pool:
         return list(pool.map(lambda _: one(), range(count)))
+
+
+# The second step ----------------------------------------------------------------------------------------------------
+
+
+def app_secret(setup_address: str) -> bytes:
+    """The secret an authenticator app reads from the setup address."""
+    import base64
+
+    query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(setup_address).query))
+    return base64.b32decode(query["secret"] + "=" * (-len(query["secret"]) % 8))
+
+
+def app_code(secret: bytes, offset: int = 0) -> str:
+    """The code the app shows now, or offset steps of 30 seconds later. One step later is still accepted."""
+    from llm_control.app_codes import code, step_at
+
+    return code(secret, step_at(time.time()) + offset)
+
+
+def with_app(client: TestClient) -> tuple[bytes, list[str]]:
+    """Adds an authenticator app for the signed-in person and switches it on. Returns its secret and recovery codes.
+
+    It uses the code for now, so app_code(secret, 1) still works once more. Tests that need more codes than that
+    use a recovery code.
+    """
+    r = client.post("/api/v1/me/second-factors", json={"kind": "authenticator", "label": "Phone"})
+    assert r.status_code == 201, r.text
+    secret = app_secret(r.json()["setup_address"])
+    r2 = client.post(f"/api/v1/me/second-factors/{r.json()['id']}/confirm", json={"code": app_code(secret)})
+    assert r2.status_code == 204, r2.text
+    return secret, r.json()["recovery_codes"]
+
+
+def api_routes(app: Any) -> list[Any]:
+    """Every APIRoute of an app, also those inside included routers, which FastAPI keeps one level down."""
+    from fastapi.routing import APIRoute
+
+    found: list[Any] = []
+
+    def walk(routes: Any) -> None:
+        for route in routes:
+            if isinstance(route, APIRoute):
+                found.append(route)
+            elif (inner := getattr(route, "original_router", None)) is not None:
+                walk(inner.routes)
+            elif (inner_routes := getattr(route, "routes", None)) is not None:
+                walk(inner_routes)
+
+    walk(app.routes)
+    return found

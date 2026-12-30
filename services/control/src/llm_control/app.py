@@ -8,15 +8,19 @@ from datetime import timedelta
 from fastapi import FastAPI
 
 from llm_control.accounts import Accounts
-from llm_control.auth_api import auth_router
+from llm_control.auth_api import MailSender, auth_router
 from llm_control.database import Database, readiness
+from llm_control.first_setup import FirstSetup
 from llm_control.mail import Mailer
 from llm_control.me_api import me_router
 from llm_control.my_account import MyAccount
 from llm_control.origin import SameOriginOnly
 from llm_control.passwords import leaked, stand_in_hash
+from llm_control.pending_sign_in import PendingSignIns
+from llm_control.second_steps import SecondSteps
 from llm_control.sessions import SessionLimits, Sessions
 from llm_control.settings import ControlSettings
+from llm_control.setup_api import setup_router
 from llm_control.throttle import Throttle
 from llm_shared import valkey
 from llm_shared.errors import install_error_handlers
@@ -36,8 +40,12 @@ def create_app(settings: ControlSettings) -> FastAPI:
             idle=timedelta(hours=settings.session_idle_hours), at_most=timedelta(days=settings.session_max_days)
         ),
     )
-    accounts = Accounts(sign_in_db, sessions.limits, settings.leaked_passwords_file)
+    region = settings.region_settings().name
+    second_steps = SecondSteps(sign_in_db, secrets, region)
+    accounts = Accounts(sign_in_db, sessions.limits, second_steps, settings.leaked_passwords_file)
+    setup = FirstSetup(sign_in_db, accounts, sessions.limits, region)
     throttle = Throttle(store, settings)
+    mails = MailSender(settings, Mailer(settings))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -52,8 +60,9 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app = FastAPI(title="Control API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.include_router(health_router({**readiness(db, store), "secret_store": readiness_check(secrets)}))
 
-    app.include_router(auth_router(settings, accounts, sessions, throttle, Mailer(settings)))
-    app.include_router(me_router(settings, accounts, sessions, MyAccount(sign_in_db), throttle))
+    app.include_router(auth_router(settings, accounts, sessions, throttle, mails, PendingSignIns(store)))
+    app.include_router(me_router(settings, accounts, sessions, MyAccount(sign_in_db), throttle, second_steps))
+    app.include_router(setup_router(settings, sessions, setup, throttle, mails))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins() -> dict[str, list[str]]:

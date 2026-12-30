@@ -153,6 +153,8 @@ paths:
       - Sign-in
       summary: Sign in with email and password
       x-permission: public
+      description: 'With an authenticator app, the answer is second_factor_needed and no session starts yet: finishSecondFactor
+        follows within 5 minutes.'
       security: []
       requestBody:
         required: true
@@ -195,7 +197,8 @@ paths:
       - Sign-in
       summary: Enter the second factor
       x-permission: public
-      description: Works only with the short-lived cookie set by the first step.
+      description: Works only with the cookie __Host-second-step that signIn sets, for 5 minutes. A code from the app or a
+        recovery code; each works once. Wrong codes are slowed down and locked like wrong passwords.
       security: []
       requestBody:
         required: true
@@ -247,7 +250,8 @@ paths:
       - Sign-in
       summary: Set a new password
       x-permission: public
-      description: Ends every session of this person.
+      description: Ends every session of this person. Also takes the link a new emergency account gets to choose its first
+        password. 8 characters are enough with a second step, 15 without.
       security: []
       requestBody:
         required: true
@@ -385,9 +389,9 @@ paths:
       - First setup
       summary: Add an emergency account
       x-permission: region.manage
-      description: The other person gets a link to choose a password and a second step. Setup is finished only after this
-        step. Every use of the account alerts all administrators. Asks for the second factor again if the last check is more
-        than 10 minutes old.
+      description: Platform owners only. The other person gets a link, for 7 days, to choose a password, and then must add
+        a second step. Setup is finished only after this step. Every sign-in of the account alerts all platform owners by
+        email. Asks for the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       requestBody:
         required: true
@@ -482,6 +486,8 @@ paths:
       - My account
       summary: Repeat the second factor before a sensitive action
       x-permission: signed_in
+      description: A code from the app or a recovery code. Operations marked x-second-factor then work for 10 minutes; before
+        that they answer 403 confirm_it_is_you.
       requestBody:
         required: true
         content:
@@ -631,8 +637,9 @@ paths:
       - My account
       summary: Add an authenticator app
       x-permission: signed_in
-      description: The setup address and recovery codes are shown once. Asks for the second factor again if the last check
-        is more than 10 minutes old.
+      description: Authenticator apps only; passkeys come later. The setup address and recovery codes are shown once. Ten
+        recovery codes come with the first app only. The app works after confirmNewSecondFactor. Allowed while the account
+        still needs its second step. Asks for the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       requestBody:
         required: true
@@ -671,6 +678,7 @@ paths:
       - My account
       summary: Switch on a new authenticator app
       x-permission: signed_in
+      description: The first code from the app. It also counts as confirming it is you.
       parameters:
       - name: factor_id
         in: path
@@ -702,7 +710,9 @@ paths:
       - My account
       summary: Remove a second factor
       x-permission: signed_in
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: The last one cannot be removed by someone who must have a second step (409 second_step_required), or while
+        the password is shorter than 15 characters (409 password_too_short). Asks for the second factor again if the last
+        check is more than 10 minutes old.
       x-second-factor: true
       parameters:
       - name: factor_id
@@ -7026,7 +7036,8 @@ components:
       in: cookie
       name: __Host-session
       description: Short-lived, HttpOnly, Secure, SameSite=Lax. Every change (POST, PUT, PATCH, DELETE) must also send this
-        website's own address as its Origin, or it is refused with 403 wrong_origin.
+        website's own address as its Origin, or it is refused with 403 wrong_origin. Someone who must have a second step but
+        has none yet gets 403 second_step_setup_needed everywhere except getMe, their devices, their second steps and signOut.
   parameters:
     from:
       name: from

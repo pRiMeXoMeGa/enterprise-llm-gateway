@@ -94,6 +94,17 @@ class Throttle:
         if int(await self._store.get(f"auth:tries:address:{ip}") or 0) > 0:
             await self._store.decr(f"auth:tries:address:{ip}")
 
+    # Codes of the second step are counted like passwords, by person and by IP address, with the same limits.
+
+    async def start_code(self, user_id: object, ip: str) -> int:
+        return await self.start_sign_in(f"second-step:{user_id}", ip)
+
+    async def wrong_code(self, user_id: object, ip: str, tries: int) -> float:
+        return await self.wrong_password(f"second-step:{user_id}", ip, tries)
+
+    async def right_code(self, user_id: object, ip: str) -> None:
+        await self.signed_in(f"second-step:{user_id}", ip)
+
     async def password_reset(self, email: str) -> None:
         """A new password ends the lock: the person proved they can read the mail."""
         account = _fingerprint(email)

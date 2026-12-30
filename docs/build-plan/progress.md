@@ -15,7 +15,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 - [x] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password · December 30, 2026 · [PR 5](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/5)
 - [x] [1.06](release-1.md#106-sessions-renewal-and-devices) Sessions, renewal and devices · December 30, 2026 · [PR 7](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/7)
-- [ ] [1.07](release-1.md#107-second-step-recovery-codes-and-first-setup) Second step, recovery codes and first setup
+- [x] [1.07](release-1.md#107-second-step-recovery-codes-and-first-setup) Second step, recovery codes and first setup · December 30, 2026 · [PR 8](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/8)
 - [ ] [1.08](release-1.md#108-microsoft-company-sign-in) Microsoft company sign-in
 - [ ] [1.09](release-1.md#109-organizations-roles-people-and-invitations) Organizations, roles, people and invitations
 - [ ] [1.10](release-1.md#110-projects-teams-and-service-accounts) Projects, teams and service accounts
@@ -232,3 +232,13 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-30 | 1.06 | getMe already lists organizations and permissions from memberships and roles. With no organization yet, the list is empty until 1.09 |
 | 2026-12-30 | 1.06 | The test helpers for sign-in moved to the root conftest.py, so Control's test files can share them |
 | 2026-12-30 | Review | The code-reviewer agent reviewed 1.06 before merge. Fixed: renewal locks the token row too (two overlapping renewals gave 500), a weak new password no longer counts as a wrong try, wrong current passwords are slowed down, and they are audited as `me.change_password` with the person and session |
+| 2026-12-30 | 1.07 | Authenticator codes are made with Python's own tools (RFC 6238, tested against the standard's examples), so no new library. The secret is encrypted with `second-step-key` from the secret store. Step 1.14 (cloud vaults) must carry that key over |
+| 2026-12-30 | 1.07 | Everyone who must have a second step (platform owners, the four admin roles, members of an organization that asks for it) but has none gets 403 `second_step_setup_needed`, except for getMe, their devices, their second steps and signOut |
+| 2026-12-30 | 1.07 | Step 1.08 must decide how a Microsoft sign-in counts as a second step, for example from the token's `amr` claim, or Microsoft users who must have one are held at "set up your second step" |
+| 2026-12-30 | 1.07 | `FirstSetup.finished()` says whether setup is done: an owner with a working second step and an emergency account. Step 1.09 must refuse platform-owner work such as createOrganization with 409 until it is true |
+| 2026-12-30 | 1.07 | Step 1.12 needs pages for `/setup#token=`, `/choose-password#token=` (it calls resetPassword), the code after sign-in, a QR code of `setup_address`, the "confirm it is you" box on 403 `confirm_it_is_you`, and a warning until there are two emergency accounts |
+| 2026-12-30 | 1.07 | Recovery codes come with the first app only, and there is no operation yet to make new ones. Someone who used them all can add another app. A "new recovery codes" operation is worth adding with the website |
+| 2026-12-30 | 1.07 | The database keeps one unused setup link at most, so a new link deletes the older unused one. The first owner's email address counts as confirmed, because whoever runs the server made the link for them |
+| 2026-12-30 | 1.07 | A new emergency account's link to choose a password works for 7 days, like an invitation. Alerts for its sign-ins are never held back by the mail limit |
+| 2026-12-30 | 1.07 | Sign-ins waiting for their code are kept in Valkey for 5 minutes. With Valkey down they fail, as the sign-in limits already do |
+| 2026-12-30 | 1.07 | The test comparing the API file with the code only saw the app's own routes: this FastAPI version keeps those of included routers one level down. It now looks inside them (`api_routes` in conftest.py), and every route from 1.05 to 1.07 matches |

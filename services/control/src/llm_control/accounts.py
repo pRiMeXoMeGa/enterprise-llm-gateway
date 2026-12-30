@@ -11,7 +11,7 @@ cannot choose the password that the owner of the address later confirms.
 
 import hashlib
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import Literal
@@ -19,30 +19,35 @@ from uuid import UUID
 
 from llm_control.database import Actor, Database, Transaction
 from llm_control.passwords import (
+    MIN_LENGTH,
     hash_password,
     needs_new_hash,
+    normalized,
     password_problem,
     personal_words,
     stand_in_hash,
     verify_password,
 )
+from llm_control.second_steps import SecondSteps, has_second_step
 from llm_control.sessions import Opened, SessionLimits, end_sessions, open_session
 from llm_shared.errors import ApiError
 
 VERIFY_EMAIL_LINK = timedelta(hours=24)
 RESET_PASSWORD_LINK = timedelta(minutes=30)
+CHOOSE_PASSWORD_LINK = timedelta(days=7)  # a new emergency account: as long as an invitation
 
-type Purpose = Literal["verify_email", "reset_password"]
+type Purpose = Literal["verify_email", "reset_password", "choose_password"]
 
 
 @dataclass(frozen=True)
 class Outgoing:
     """A mail to send once the answer has gone out."""
 
-    kind: Literal["verify_email", "already_registered", "reset_password"]
+    kind: Literal["verify_email", "already_registered", "reset_password", "choose_password", "emergency_sign_in"]
     to: str
     token: str | None = None  # None for already_registered, which links to the reset page without one
     language: str | None = None
+    details: dict[str, str] = field(default_factory=dict)  # more words for the mail, such as the device
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,18 @@ class WrongTry:
     """The email or the password is wrong, or there is no account. record_wrong_try records it."""
 
     user_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class SecondStepNeeded:
+    """The password was right, and the person has a second step: no session until a code is entered."""
+
+    user_id: UUID
+
+
+def is_short(password: str) -> bool:
+    """Shorter than 15 characters, which is allowed only with a second step."""
+    return len(normalized(password)) < MIN_LENGTH
 
 
 def fingerprint(token: str) -> bytes:
@@ -63,7 +80,7 @@ def _switch_off_links(tx: Transaction, user_id: UUID, purpose: Purpose) -> None:
     )
 
 
-def _new_link(
+def new_link(
     tx: Transaction, user_id: UUID, purpose: Purpose, lasts: timedelta, password_hash: str | None = None
 ) -> str:
     """A new link. One to confirm an address carries the password of its sign-up and leaves the others usable."""
@@ -89,12 +106,12 @@ class _Link:
     password_hash: str | None  # only links to confirm an address carry one
 
 
-def _use_link(tx: Transaction, token: str, purpose: Purpose) -> _Link:
+def _use_link(tx: Transaction, token: str, *purposes: Purpose) -> _Link:
     """Marks the link used and returns what it carries, or refuses it the same way for every reason."""
     found = tx.row(
-        "select user_id, password_hash from identity.one_time_tokens where token_hash = %s and purpose = %s"
+        "select user_id, password_hash from identity.one_time_tokens where token_hash = %s and purpose = any(%s)"
         " and used_at is null and expires_at > now() for update",
-        [fingerprint(token), purpose],
+        [fingerprint(token), list(purposes)],
     )
     if found is None:
         raise LINK_REFUSED
@@ -112,15 +129,20 @@ def _lock_address(tx: Transaction, email: str) -> None:
 
 
 class Accounts:
-    def __init__(self, db: Database, limits: SessionLimits, extra_leaked_list: Path | None = None) -> None:
+    def __init__(
+        self, db: Database, limits: SessionLimits, second_steps: SecondSteps, extra_leaked_list: Path | None = None
+    ) -> None:
         self._db = db
         self._limits = limits
+        self._second_steps = second_steps
         self._extra = extra_leaked_list
 
-    def password_problem(self, password: str, email: str, display_name: str) -> str | None:
-        # Nobody has a second step at sign-up or reset yet; step 1.07 adds it.
+    def password_problem(
+        self, password: str, email: str, display_name: str, *, has_second_step: bool = False
+    ) -> str | None:
+        """Why the password is refused, or None. 8 characters are enough with a second step, 15 without."""
         personal = personal_words(email, display_name)
-        return password_problem(password, has_second_step=False, personal=personal, extra_list=self._extra)
+        return password_problem(password, has_second_step=has_second_step, personal=personal, extra_list=self._extra)
 
     def sign_up(self, email: str, password: str, display_name: str, ip: str) -> Outgoing:
         if problem := self.password_problem(password, email, display_name):
@@ -137,7 +159,7 @@ class Accounts:
                 return Outgoing("already_registered", email, language=known["language"])
             if known is not None:
                 # Not confirmed yet: a link of its own, which confirms this sign-up's password and no other.
-                token = _new_link(tx, known["user_id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
+                token = new_link(tx, known["user_id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
                 tx.audit("account.verify_link_sent", "user", known["user_id"], reason="Signed up again")
                 return Outgoing("verify_email", email, token, known["language"])
             user = tx.row(
@@ -149,7 +171,7 @@ class Accounts:
                 "insert into identity.password_logins (user_id, login_email, password_hash) values (%s, %s, %s)",
                 [user["id"], email, new_hash],
             )
-            token = _new_link(tx, user["id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
+            token = new_link(tx, user["id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
             tx.audit("account.sign_up", "user", user["id"], after={"status": "pending"})
             return Outgoing("verify_email", email, token)
 
@@ -171,7 +193,7 @@ class Accounts:
             tx.execute("update identity.users set status = 'active' where id = %s and status = 'pending'", [user_id])
             tx.audit("account.verify_email", "user", user_id, after={"status": "active"})
 
-    def sign_in(self, email: str, password: str, ip: str, device: str | None) -> Opened | WrongTry:
+    def sign_in(self, email: str, password: str, ip: str, device: str | None) -> Opened | SecondStepNeeded | WrongTry:
         """A wrong try for a real account, an unknown and an erased address all do the same work here.
 
         The slow password check holds no lock and writes nothing, so tries for a real account run side by side like
@@ -208,14 +230,52 @@ class Accounts:
                 raise ApiError(403, "account_suspended", "This account is suspended. Ask your administrator.")
             new_hash = hash_password(password) if needs_new_hash(now["password_hash"]) else now["password_hash"]
             tx.execute(
-                "update identity.password_logins set failed_count = 0, locked_until = null, password_hash = %s"
-                " where user_id = %s",
-                [new_hash, user_id],
+                "update identity.password_logins set failed_count = 0, locked_until = null, password_hash = %s,"
+                " short_password = %s where user_id = %s",
+                [new_hash, is_short(password), user_id],
             )
+            if has_second_step(tx, user_id):
+                tx.audit("account.sign_in", "user", user_id, after={"second_step": "needed"})
+                return SecondStepNeeded(user_id)
             tx.execute("update identity.users set last_seen_at = now() where id = %s", [user_id])
             opened = open_session(tx, self._limits, user_id, "password", device, ip)
             tx.audit("account.sign_in", "user", user_id, after={"session_id": opened.session_id})
             return opened
+
+    def finish_sign_in(self, user_id: UUID, given: str, ip: str, device: str | None) -> Opened | None:
+        """The second step of a sign-in. None means the code was wrong."""
+        actor = Actor("user", user_id, ip or None)
+        with self._db.region_wide("account.second_step", actor, writable=True) as tx:
+            person = tx.row("select status from identity.users where id = %s for update", [user_id])
+            if person is None or person["status"] != "active":
+                raise ApiError(403, "account_suspended", "This account is suspended. Ask your administrator.")
+            kind = self._second_steps.check_code(tx, user_id, given)
+            if kind is None:
+                tx.audit("account.second_step", "user", user_id, succeeded=False, reason="Wrong code")
+                return None
+            tx.execute("update identity.users set last_seen_at = now() where id = %s", [user_id])
+            opened = open_session(tx, self._limits, user_id, "password", device, ip, second_step=True)
+            tx.audit("account.second_step", "user", user_id, after={"session_id": opened.session_id, "with": kind})
+            return opened
+
+    def emergency_alerts(self, user_id: UUID, device: str | None, ip: str) -> list[Outgoing]:
+        """When an emergency account signs in: an alert for every platform owner, that account included."""
+        with self._db.region_wide("account.sign_in", Actor("user", user_id, ip or None)) as tx:
+            owners = tx.rows(
+                "select u.contact_email, u.language from identity.platform_owners o"
+                " join identity.users u on u.id = o.user_id where u.status = 'active'"
+                " and exists (select from identity.platform_owners e where e.user_id = %s and e.is_emergency_account)"
+                " order by u.id",
+                [user_id],
+            )
+            who = tx.row("select display_name from identity.users where id = %s", [user_id])
+        if not owners or who is None:
+            return []
+        details = {"name": who["display_name"], "device": device or "an unknown device", "address": ip or "unknown"}
+        return [
+            Outgoing("emergency_sign_in", str(o["contact_email"]), language=o["language"], details=details)
+            for o in owners
+        ]
 
     def record_wrong_try(self, wrong: WrongTry, ip: str) -> None:
         """The same audit entry, and so the same wait for the audit chain, whether or not the account exists.
@@ -254,14 +314,14 @@ class Accounts:
             )
             if found is None:
                 return None
-            token = _new_link(tx, found["user_id"], "reset_password", RESET_PASSWORD_LINK)
+            token = new_link(tx, found["user_id"], "reset_password", RESET_PASSWORD_LINK)
             tx.audit("account.reset_link_sent", "user", found["user_id"])
             return Outgoing("reset_password", email, token, found["language"])
 
     def reset_password(self, token: str, password: str, ip: str) -> str:
         """Sets the new password, ends every session of the person and returns their address."""
         with self._db.region_wide("account.reset_password", Actor("system", ip_address=ip), writable=True) as tx:
-            user_id = _use_link(tx, token, "reset_password").user_id
+            user_id = _use_link(tx, token, "reset_password", "choose_password").user_id
             person = tx.row(
                 "select p.login_email, u.display_name from identity.password_logins p"
                 " join identity.users u on u.id = p.user_id where p.user_id = %s",
@@ -269,12 +329,14 @@ class Accounts:
             )
             assert person is not None
             email = str(person["login_email"])
-            if problem := self.password_problem(password, email, person["display_name"]):
+            second = has_second_step(tx, user_id)
+            if problem := self.password_problem(password, email, person["display_name"], has_second_step=second):
                 raise _weak(problem)  # the link stays usable: this transaction is undone
             tx.execute(
                 "update identity.password_logins set password_hash = %s, changed_at = now(), failed_count = 0,"
-                " locked_until = null, verified_at = coalesce(verified_at, now()) where user_id = %s",
-                [hash_password(password), user_id],
+                " locked_until = null, verified_at = coalesce(verified_at, now()), short_password = %s"
+                " where user_id = %s",
+                [hash_password(password), is_short(password), user_id],
             )
             # Opening the mail proves the address. Links of earlier sign-ups must not bring back their password.
             _switch_off_links(tx, user_id, "verify_email")
@@ -296,18 +358,20 @@ class Accounts:
                 " join identity.users u on u.id = p.user_id where p.user_id = %s",
                 [user_id],
             )
+            second = has_second_step(tx, user_id)
         if found is None:
             raise ApiError(409, "no_password", "This account signs in with Microsoft, so it has no password here.")
         if not verify_password(current, found["password_hash"]):
             return WrongTry(user_id)
-        if problem := self.password_problem(new, str(found["login_email"]), found["display_name"]):
+        problem = self.password_problem(new, str(found["login_email"]), found["display_name"], has_second_step=second)
+        if problem:
             raise _weak(problem, "new_password")
         new_hash = hash_password(new)
         with self._db.region_wide("me.change_password", actor, writable=True) as tx:
             changed = tx.execute(
-                "update identity.password_logins set password_hash = %s, changed_at = now()"
+                "update identity.password_logins set password_hash = %s, changed_at = now(), short_password = %s"
                 " where user_id = %s and password_hash = %s",
-                [new_hash, user_id, found["password_hash"]],
+                [new_hash, is_short(new), user_id, found["password_hash"]],
             )
             if not changed:  # changed by a reset in the meantime
                 raise ApiError(409, "changed_by_someone_else", "The password was just changed. Sign in again.")

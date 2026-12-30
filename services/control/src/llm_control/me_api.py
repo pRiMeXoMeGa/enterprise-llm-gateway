@@ -4,19 +4,21 @@ import asyncio
 import re
 import time
 import zoneinfo
+from collections.abc import Callable
 from functools import cache
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, StringConstraints, field_validator, model_validator
 
-from llm_control.access import signed_in
+from llm_control.access import SignedIn, signed_in
 from llm_control.accounts import Accounts, WrongTry
-from llm_control.auth_api import Name, Password, client_ip, too_many
+from llm_control.auth_api import CodeBody, Name, Password, client_ip, too_many
 from llm_control.mail_texts import languages
 from llm_control.my_account import MyAccount
-from llm_control.session_cookie import SessionToken, clear_cookies
+from llm_control.second_steps import CODE_WRONG, NO_SUCH_APP, PASSKEYS_LATER, SecondSteps
+from llm_control.session_cookie import clear_cookies
 from llm_control.sessions import NO_SUCH_SESSION, Sessions
 from llm_control.settings import ControlSettings
 from llm_control.throttle import Locked, Throttle
@@ -69,14 +71,50 @@ class PasswordChange(BaseModel, extra="forbid"):
     new_password: Password
 
 
+class NewSecondStep(BaseModel, extra="forbid"):
+    kind: Literal["authenticator", "passkey"]
+    label: Name
+
+
+def _app_id(text: str) -> UUID:
+    try:
+        return UUID(text)
+    except ValueError:
+        raise NO_SUCH_APP from None
+
+
 def me_router(
-    settings: ControlSettings, accounts: Accounts, sessions: Sessions, my: MyAccount, throttle: Throttle
+    settings: ControlSettings,
+    accounts: Accounts,
+    sessions: Sessions,
+    my: MyAccount,
+    throttle: Throttle,
+    second_steps: SecondSteps,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/me")
-    me = Annotated[SessionToken, Depends(signed_in(settings.session_key, sessions))]
+    key = settings.session_key
+    me = Annotated[SignedIn, Depends(signed_in(key, sessions))]
+    # Allowed to someone who must still add their second step, so they can add it, and see and end their sessions.
+    setting_up = Annotated[SignedIn, Depends(signed_in(key, sessions, while_setting_up=True))]
+    # Marked x-second-factor in the API file: a code within the last 10 minutes.
+    confirmed = Annotated[SignedIn, Depends(signed_in(key, sessions, confirm=True))]
+    setting_up_confirmed = Annotated[SignedIn, Depends(signed_in(key, sessions, while_setting_up=True, confirm=True))]
+
+    async def counted(session: SignedIn, ip: str, check: Callable[[], bool]) -> None:
+        """A code, counted and slowed down like a password. Raises CODE_WRONG when it is wrong."""
+        start = time.monotonic()
+        try:
+            tries = await throttle.start_code(session.user_id, ip)
+        except Locked as e:
+            raise too_many(e) from None
+        if not await asyncio.to_thread(check):
+            wait = await throttle.wrong_code(session.user_id, ip, tries)
+            await asyncio.sleep(max(0.0, start + wait - time.monotonic()))
+            raise CODE_WRONG
+        await throttle.right_code(session.user_id, ip)
 
     @router.get("", name="getMe")
-    async def get_me(session: me) -> dict[str, Any]:
+    async def get_me(session: setting_up) -> dict[str, Any]:
         return await asyncio.to_thread(my.show, session.user_id, session.session_id)
 
     @router.patch("", name="changeMe")
@@ -86,8 +124,7 @@ def me_router(
         return await asyncio.to_thread(my.change, session.user_id, session.session_id, ip, changes)
 
     @router.post("/password", status_code=204, name="changePassword")
-    async def change_password(body: PasswordChange, request: Request, session: me) -> Response:
-        # Step 1.07 asks for the second step again here, when the last check is more than 10 minutes old.
+    async def change_password(body: PasswordChange, request: Request, session: confirmed) -> Response:
         ip = client_ip(settings, request)
         email = await asyncio.to_thread(my.login_email, session.user_id, session.session_id)
         if email is None:
@@ -118,12 +155,14 @@ def me_router(
         return Response(status_code=204)
 
     @router.get("/sessions", name="listMySessions")
-    async def list_my_sessions(session: me, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:
+    async def list_my_sessions(
+        session: setting_up, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
+    ) -> dict[str, Any]:
         found = await asyncio.to_thread(sessions.list_mine, session.user_id, session.session_id, limit, cursor)
         return found.body()
 
     @router.delete("/sessions/{session_id}", status_code=204, name="endMySession")
-    async def end_my_session(session_id: str, request: Request, session: me) -> Response:
+    async def end_my_session(session_id: str, request: Request, session: setting_up) -> Response:
         try:
             target = UUID(session_id)
         except ValueError:
@@ -136,11 +175,48 @@ def me_router(
         return response
 
     @router.delete("/sessions", status_code=204, name="endAllMySessions")
-    async def end_all_my_sessions(request: Request, session: me) -> Response:
+    async def end_all_my_sessions(request: Request, session: setting_up) -> Response:
         ip = client_ip(settings, request)
         await asyncio.to_thread(sessions.end_all_mine, session.user_id, session.session_id, ip)
         response = Response(status_code=204)
         clear_cookies(response)
         return response
+
+    @router.post("/confirm", status_code=204, name="confirmSecondFactor")
+    async def confirm_second_factor(body: CodeBody, request: Request, session: me) -> Response:
+        ip = client_ip(settings, request)
+        await counted(session, ip, lambda: second_steps.confirm(session.user_id, session.session_id, body.code, ip))
+        return Response(status_code=204)
+
+    @router.get("/second-factors", name="listMySecondFactors")
+    async def list_my_second_factors(
+        session: setting_up, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
+    ) -> dict[str, Any]:
+        found = await asyncio.to_thread(second_steps.list_mine, session.user_id, limit, cursor)
+        return found.body()
+
+    @router.post("/second-factors", status_code=201, name="addSecondFactor")
+    async def add_second_factor(body: NewSecondStep, request: Request, session: setting_up_confirmed) -> dict[str, Any]:
+        if body.kind == "passkey":
+            raise PASSKEYS_LATER
+        ip = client_ip(settings, request)
+        new = await asyncio.to_thread(second_steps.add, session.user_id, session.session_id, body.label, ip)
+        return {"id": new.id, "setup_address": new.setup_address, "recovery_codes": new.recovery_codes}
+
+    @router.post("/second-factors/{factor_id}/confirm", status_code=204, name="confirmNewSecondFactor")
+    async def confirm_new_second_factor(
+        factor_id: str, body: CodeBody, request: Request, session: setting_up
+    ) -> Response:
+        app_id, ip = _app_id(factor_id), client_ip(settings, request)
+        await counted(
+            session, ip, lambda: second_steps.confirm_new(session.user_id, session.session_id, app_id, body.code, ip)
+        )
+        return Response(status_code=204)
+
+    @router.delete("/second-factors/{factor_id}", status_code=204, name="removeSecondFactor")
+    async def remove_second_factor(factor_id: str, request: Request, session: confirmed) -> Response:
+        app_id, ip = _app_id(factor_id), client_ip(settings, request)
+        await asyncio.to_thread(second_steps.remove, session.user_id, session.session_id, app_id, ip)
+        return Response(status_code=204)
 
     return router

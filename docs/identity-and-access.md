@@ -19,7 +19,7 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Sign-up, email verification, forgot password, reset password. A password link works once, for 30 minutes. A link to confirm an email address works for 24 hours
 - At least 15 characters if the password is the only factor, or 8 with a second factor; no forced symbols or regular expiry (NIST SP 800-63B-4)
 - Reject breached passwords, using a list kept inside the product (the 100,000 most used passwords from the UK NCSC, through SecLists), and passwords made of the person's own email or name; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
-- Authenticator app, mandatory for administrators; passkeys follow in release 2
+- Authenticator app, mandatory for administrators; passkeys follow in release 2. See [The second step](#the-second-step)
 - Rate limits, temporary lockout, bot protection that runs inside the region, new-device alerts. Start values: from the 3rd wrong password within 15 minutes each answer waits a second longer, the 10th locks the account for 15 minutes, and 50 from one IP address lock that address. Unknown addresses are counted the same way, and a password reset still works while locked. Each try is counted before its password is checked, so tries sent at the same moment cannot get past the lock
 - The same answer and the same delay whether or not an account exists, also for many tries at once: the password check holds no lock, and every wrong try writes the same audit entry. Sign-up and "forgot password" always say "check your email"
 - Each sign-up for an address that is not confirmed yet gets its own link, and the link that confirms the address decides the password. So whoever signs up first with someone else's address cannot choose the owner's password
@@ -38,7 +38,16 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Sessions end after 12 hours without use, and after 30 days in any case (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). Every renewal leaves an audit entry
 - Changes (POST, PUT, PATCH, DELETE) are accepted only when their `Origin` is the website's own address. One without an `Origin` is refused too
 - Users see their devices, named from the browser's description such as "Firefox · Windows", and can sign out of any of them, or of all of them including this one. A password change ends every other session
-- Ask for the second factor again before saving credentials, creating keys or restoring backups
+- Ask for the second factor again before saving credentials, creating keys or restoring backups: every operation marked `x-second-factor` in the API file, when the last code in this session is more than 10 minutes old
+
+### The second step
+
+- An authenticator app (TOTP, RFC 6238: 6 digits every 30 seconds). Its secret is encrypted with a key from the region's secret store; the database holds only the encrypted secret and the key's version
+- A new app works only after its first code. The first app comes with ten recovery codes, each usable once, stored as fingerprints
+- A code is accepted for its own 30 seconds and one step either side, but never for a step already used, so the same code never works twice, also when sent twice at the same moment
+- With an app, sign-in stops after the password: a cookie of its own (`__Host-second-step`, 5 minutes) waits for the code. Wrong codes are slowed down and locked like wrong passwords
+- Who must have one: platform owners, administrators (organization, security, finance and project admins), and members of an organization that asks for it, which every organization does at the start. Until they add one, they may only add it, see their profile and devices, and sign out
+- The last second step cannot be removed by someone who must have one, or while the password is shorter than 15 characters. That length is noted each time the password is set or used
 
 ### Applications calling the API
 
@@ -60,9 +69,12 @@ Only the platform owner creates organizations. This is the safer start and can b
 
 A new region starts with no accounts, so the first one is created on the server.
 
-1. A command on the server creates a link that works once, for one hour. It refuses to run if a platform owner already exists.
-2. The person opens the link, sets a password and adds a second factor.
-3. The product then asks for an emergency account, held by another trusted person, before anything else can be set up. That person gets a link to choose a password and a second factor.
+1. A command on the server creates a link that works once, for one hour: `docker compose exec control python -m llm_control.setup_link`. It refuses to run if a platform owner already exists, and a new link replaces an older one that was not used.
+2. The person opens the link, sets a password and adds a second factor. Until then their account can do nothing else.
+3. The product then asks for an emergency account, held by another trusted person, before anything else can be set up. That person gets a link, for 7 days, to choose a password, and then must add a second factor.
+4. Every sign-in of an emergency account alerts every platform owner by email.
+
+Setup finishes with one emergency account. The settings page (step 1.12) warns until there are two.
 
 There is never a default password.
 

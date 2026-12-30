@@ -139,6 +139,9 @@ select pg_temp.must_be('An organization can choose Arabic as its default languag
 -- Secrets and prompts ----------------------------------------------------------
 select pg_temp.must_fail('The admin website cannot read passwords', 'permission denied', 'select * from identity.password_logins');
 select pg_temp.must_fail('The admin website cannot read sessions', 'permission denied', 'select * from identity.refresh_tokens');
+select pg_temp.must_fail('The admin website cannot read authenticator apps', 'permission denied', 'select * from identity.second_factors');
+select pg_temp.must_fail('The admin website cannot read recovery codes', 'permission denied', 'select * from identity.recovery_codes');
+select pg_temp.must_fail('The admin website cannot read setup links', 'permission denied', 'select * from identity.setup_links');
 select pg_temp.must_fail('The admin website cannot read prompts', 'permission denied', 'select * from usage.request_contents');
 reset role; set local role app_reporting;
 select pg_temp.must_fail('Dashboards cannot read prompts', 'permission denied', 'select * from usage.request_contents');

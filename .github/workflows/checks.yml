@@ -162,6 +162,18 @@ jobs:
           curl -fsS -b jar -X DELETE $site/api/v1/me/sessions -H "Origin: $site"
           code="$(curl -s -o /dev/null -w '%{http_code}' -b jar $site/api/v1/me)"
           [ "$code" = 401 ] || { echo "After signing out everywhere, the session must be refused, got $code"; exit 1; }
+      - name: A new region gets its first platform owner from a setup link, without a default password
+        run: |
+          site=http://localhost:8080; email="made-up-owner@northwind.example"; password="quiet-mountain-lakes-at-dawn"
+          token="$(docker compose exec -T control python -m llm_control.setup_link | grep -o 'token=[A-Za-z0-9_-]*' | cut -d= -f2)"
+          echo "::add-mask::$token"
+          curl -fsS $site/api/v1/setup/open -H "Origin: $site" -H "Content-Type: application/json" -d "{\"token\":\"$token\"}" | jq -e '.region == "uae"'
+          curl -fsS -c owner $site/api/v1/setup/owner -H "Origin: $site" -H "Content-Type: application/json" -d "{\"token\":\"$token\",\"display_name\":\"CI\",\"email\":\"$email\",\"password\":\"$password\"}"
+          curl -fsS -b owner $site/api/v1/me | jq -e '.user.status == "active"'
+          code="$(curl -s -o /dev/null -w '%{http_code}' -b owner -X PATCH $site/api/v1/me -H "Origin: $site" -H "Content-Type: application/json" -d '{"display_name":"CI"}')"
+          [ "$code" = 403 ] || { echo "Before its second step, the owner must be held at setting it up, got $code"; exit 1; }
+          curl -fsS -b owner $site/api/v1/me/second-factors -H "Origin: $site" -H "Content-Type: application/json" -d '{"kind":"authenticator","label":"CI"}' | jq -e '.recovery_codes | length == 10' > /dev/null
+          if docker compose exec -T control python -m llm_control.setup_link; then echo "A second setup link must be refused"; exit 1; fi
       - name: The optional example data loads once, and only once
         run: |
           docker compose run --rm example-data

@@ -57,6 +57,13 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     "me.read": frozenset({"app_sign_in"}),
     "me.change": frozenset({"app_sign_in"}),
     "me.change_password": frozenset({"app_sign_in"}),
+    # The second step and the first setup of a region.
+    "account.second_step": frozenset({"app_sign_in"}),
+    "me.confirm": frozenset({"app_sign_in"}),
+    "me.second_steps": frozenset({"app_sign_in"}),
+    "setup.link": frozenset({"app_sign_in"}),
+    "setup.first_owner": frozenset({"app_sign_in"}),
+    "setup.emergency_account": frozenset({"app_sign_in"}),
 }
 
 
