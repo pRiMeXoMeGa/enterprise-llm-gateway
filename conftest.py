@@ -561,3 +561,13 @@ def user_id_of(services: Services, database: tuple[str, Path], email: str) -> st
         services, database, "select user_id from identity.password_logins where login_email = %s", [email]
     )
     return str(found)
+
+
+def fill(value: Any, names: dict[str, str]) -> Any:
+    if isinstance(value, str):
+        return re.sub(r"\{(\w+)\}", lambda m: names[m.group(1)], value)
+    if isinstance(value, dict):
+        return {k: fill(v, names) for k, v in value.items()}
+    if isinstance(value, list):
+        return [fill(v, names) for v in value]
+    return value

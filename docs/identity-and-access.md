@@ -59,10 +59,12 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Support short-lived tokens from Entra and other workload identities, plus our own API keys for simpler clients
 - API keys are shown once, stored hashed, and limited by project, model, rate, budget, IP address and expiry
 - Service accounts belong to a project, so they survive staff changes, and they can never sign in to the admin pages
-- A workload identity names the token issuer, subject and audience that act as one service account. One such
-  workload acts as one service account in the whole region. The issuer is an https address at a host in the region
-  file's `token_issuer_hosts`, which starts empty: only the issuer's signing keys are fetched from there, never a
-  prompt or usage. A name inside the copy's own network never counts as an issuer. Tokens are checked from step 1.18
+- A workload identity names the token issuer and subject that act as one service account. The token's audience is
+  always the organization's own, `<PUBLIC_URL>/organizations/<organization_id>`, so a token for one organization never
+  works for another, and nobody can claim another organization's workload or learn that it is used
+- The issuer is written as `https://`, without a port, at a public name in the region file's `token_issuer_hosts`,
+  which starts empty: only the issuer's signing keys are fetched from there, never a prompt or usage. A name inside
+  the copy's own network, or a bare IP address, is refused, also in the region file. Tokens are checked from step 1.18
 - Removing a service account ends its workload identities at once
 
 ## Joining an organization

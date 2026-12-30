@@ -156,6 +156,9 @@ for k in ("RouteInput", "RouteChange"):
 schemas["RouteInput"]["required"].append("targets")
 schemas["RouteChange"]["properties"].pop("name")   # applications call routes by name, so it never changes
 route_ids = {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Routes the project may call. A call must also use a model the project may use."}
+schemas["ServiceAccountInput"]["properties"]["status"]["enum"] = ["active", "suspended"]  # removed only exists after
+schemas["WorkloadIdentityInput"]["required"] = ["issuer", "subject"]
+schemas["WorkloadIdentityInput"]["properties"]["audience"] = {"type": "string", "description": "Leave it out: it is always the organization's own, <PUBLIC_URL>/organizations/<organization_id>."}
 for k in ("Project", "ProjectInput"):
     schemas[k]["properties"]["route_ids"] = route_ids
 schemas["AlertRule"]["properties"]["channel_ids"] = {"type": "array", "items": {"type": "string", "format": "uuid"}}
@@ -345,7 +348,7 @@ op("patch", O + "/service-accounts/{service_account_id}", "changeServiceAccount"
 op("delete", O + "/service-accounts/{service_account_id}", "removeServiceAccount", "Remove a service account", "service_accounts.manage",
    notes="Ends its workload identities at once. Afterwards it answers 404, and its name stays used in the project.")
 op("post", O + "/service-accounts/{service_account_id}/workload-identities", "createWorkloadIdentity", "Add a workload identity", "service_accounts.manage", body="WorkloadIdentityInput", reply="WorkloadIdentity", step_up=True,
-   notes="Lets an application sign in with a short-lived token from its own cloud, from step 1.18. issuer is an https address, on the standard port, at a host in the region file's token_issuer_hosts: 422 otherwise. One workload (issuer, subject and audience) acts as one service account in the region: 409 workload_registered.")
+   notes="Lets an application sign in with a short-lived token from its own cloud, from step 1.18. issuer is written as https://, without a port, at a public name in the region file's token_issuer_hosts: 422 otherwise. The audience is always the organization's own, <PUBLIC_URL>/organizations/<organization_id>, so a token for one organization never works for another: the application asks its cloud for a token with it. 409 workload_registered when this organization has the same issuer and subject already.")
 op("delete", O + "/service-accounts/{service_account_id}/workload-identities/{workload_identity_id}", "removeWorkloadIdentity", "Remove a workload identity", "service_accounts.manage", step_up=True,
    notes="Ends it at once. It stays in the list with revoked_at.")
 crud(O + "/access-requests", "access_request", "access_requests", "AccessRequest", "access_requests.read", "access_requests.create", "lcg", filters=["status", "project_id"])

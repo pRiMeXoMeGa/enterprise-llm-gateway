@@ -116,7 +116,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             settings, sessions, guard, organizations, people, Invitations(sign_in_db), setup, mails, throttle
         )
     )
-    app.include_router(projects_router(guard, Projects(db, settings.region_settings())))
+    app.include_router(projects_router(guard, Projects(db, settings.region_settings(), str(settings.public_url))))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins() -> dict[str, list[str]]:

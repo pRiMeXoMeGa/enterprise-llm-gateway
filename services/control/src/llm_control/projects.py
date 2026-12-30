@@ -10,7 +10,8 @@ exist. So a project admin learns nothing of the other projects.
 - A team moves to another project only while nothing names it there: no usage, key, budget, limit or invitation.
 - Removing a team archives it and takes its people out. Its old usage stays with it.
 - A service account is no person, so it can never sign in to the website. Removing it ends its workload identities.
-- A workload identity names a token issuer that the region file lists. Tokens are checked from step 1.18.
+- A workload identity names a token issuer that the region file lists, and the organization's own audience, so a
+  token for one organization never works for another. Tokens are checked from step 1.18.
 """
 
 from typing import Any
@@ -20,7 +21,7 @@ from llm_control.database import Actor, Database, InUse, Taken, Transaction
 from llm_control.permissions import NOT_FOUND
 from llm_shared.errors import ApiError
 from llm_shared.etag import require_match
-from llm_shared.pages import Page, decode_cursor, page
+from llm_shared.pages import Page, cursor_id, cursor_text, decode_cursor, page
 from llm_shared.region import Region, token_issuer_allowed
 
 type Scope = frozenset[UUID] | None
@@ -36,7 +37,7 @@ TEAM_HAS_USAGE = ApiError(
     param="project_id",
 )
 WORKLOAD_REGISTERED = ApiError(
-    409, "workload_registered", "This workload already acts as a service account in this region.", param="subject"
+    409, "workload_registered", "This workload already acts as a service account here.", param="subject"
 )
 ISSUER_NOT_ALLOWED = ApiError(
     422,
@@ -97,13 +98,19 @@ def _workload_record(row: dict[str, Any]) -> dict[str, Any]:
 
 def _after_id(cursor: str | None) -> str | None:
     last = decode_cursor(cursor, 1)
-    return str(last[0]) if last else None
+    return cursor_id(last[0]) if last else None
 
 
 class Projects:
-    def __init__(self, db: Database, region: Region) -> None:
+    def __init__(self, db: Database, region: Region, public_url: str) -> None:
         self._db = db
         self._issuers = region.token_issuer_hosts
+        self._public_url = public_url.rstrip("/")
+
+    def audience(self, org: UUID) -> str:
+        """The audience every token for this organization must name: no other organization's token can be used here,
+        and nobody can register another organization's workload."""
+        return f"{self._public_url}/organizations/{org}"
 
     # Shared checks -------------------------------------------------------------------------------------------
 
@@ -164,8 +171,8 @@ class Projects:
                 " order by lower(name), id limit %(limit)s",
                 {
                     "scope": _scope(scope),
-                    "name": last[0] if last else None,
-                    "id": last[1] if last else None,
+                    "name": cursor_text(last[0]) if last else None,
+                    "id": cursor_id(last[1]) if last else None,
                     "limit": limit + 1,
                 },
             )
@@ -299,6 +306,8 @@ class Projects:
                 )
                 assert row is not None
                 after = _team_record(row)
+                if after["status"] == "archived" and before["status"] != "archived":
+                    self._withdraw_invitations(tx, team_id)
                 tx.audit(
                     "team.change",
                     "team",
@@ -312,12 +321,29 @@ class Projects:
             raise TEAM_HAS_USAGE from None  # a key, budget, limit or invitation names the team in its project
         return after
 
+    @staticmethod
+    def _withdraw_invitations(tx: Transaction, team_id: UUID) -> None:
+        """An archived team takes nobody, also not through an invitation sent before."""
+        for row in tx.rows(
+            "update tenancy.invitations set cancelled_at = now() where team_id = %s"
+            " and accepted_at is null and cancelled_at is null returning id, cancelled_at",
+            [team_id],
+        ):
+            tx.audit(
+                "invitation.remove",
+                "invitation",
+                row["id"],
+                after={"cancelled_at": row["cancelled_at"]},
+                reason="Its team was archived",
+            )
+
     def remove_team(self, org: UUID, actor: Actor, scope: Scope, team_id: UUID) -> None:
         with self._db.change(org, actor) as tx:
             before = self._team(tx, team_id, scope, lock=True)
             people = tx.rows("select user_id from tenancy.team_members where team_id = %s order by user_id", [team_id])
             tx.execute("delete from tenancy.team_members where team_id = %s", [team_id])
             tx.execute("update tenancy.teams set status = 'archived' where id = %s", [team_id])
+            self._withdraw_invitations(tx, team_id)
             tx.audit(
                 "team.remove",
                 "team",
@@ -351,8 +377,9 @@ class Projects:
             if team["status"] == "archived":
                 raise TEAM_ARCHIVED
             known = tx.rows(
+                # Locked: a removal saved meanwhile is waited for and then seen, so nobody removed stays in a team.
                 "select user_id from tenancy.organization_members where user_id = any(%s)"
-                " and status in ('active', 'waiting')",
+                " and status in ('active', 'waiting') for share",
                 [list(wanted)],
             )
             if len(known) != len(wanted):
@@ -498,8 +525,11 @@ class Projects:
         return Page([_workload_record(r) for r in found.items], found.next_cursor)
 
     def create_workload_identity(
-        self, org: UUID, actor: Actor, scope: Scope, account_id: UUID, issuer: str, subject: str, audience: str
+        self, org: UUID, actor: Actor, scope: Scope, account_id: UUID, issuer: str, subject: str, audience: str | None
     ) -> dict[str, Any]:
+        ours = self.audience(org)
+        if audience is not None and audience != ours:
+            raise _invalid("audience", f"Leave the audience out, or use this organization's own: {ours}")
         try:
             with self._db.change(org, actor) as tx:
                 self._account(tx, account_id, scope, lock=True)
@@ -509,7 +539,7 @@ class Projects:
                     "insert into tenancy.workload_identities"
                     " (organization_id, service_account_id, issuer, subject, audience, created_by)"
                     " values (%s, %s, %s, %s, %s, %s) returning *",
-                    [org, account_id, issuer, subject, audience, actor.id],
+                    [org, account_id, issuer, subject, ours, actor.id],
                 )
                 assert row is not None
                 record = _workload_record(row)

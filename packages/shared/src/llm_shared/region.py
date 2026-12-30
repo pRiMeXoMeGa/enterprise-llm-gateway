@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
-from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError
+from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError, field_validator
 
 REGIONS_DIR = Path(__file__).parent / "regions"
 # The place of the built-in test model. It exists only in trial mode, in every region.
@@ -49,6 +49,14 @@ class Region(BaseModel, frozen=True, extra="forbid"):
     # Services whose short-lived tokens applications sign in with (workload identities). The Gateway fetches only
     # their signing keys: no prompt or usage ever goes there. A name inside the private network does not count.
     token_issuer_hosts: list[Host] = []
+
+    @field_validator("token_issuer_hosts")
+    @classmethod
+    def public_issuers(cls, hosts: list[str]) -> list[str]:
+        for host in hosts:
+            if not may_issue_tokens(host.removeprefix("*.")):
+                raise ValueError(f"{host} is inside the private network or an address, not a token issuer")
+        return hosts
 
     def location_codes(self) -> set[str]:
         return {loc.code for loc in self.approved_locations}
@@ -132,15 +140,34 @@ def listed_exactly(host: str, listed: list[str]) -> bool:
     return False
 
 
+def is_address(host: str) -> bool:
+    """An IP address, also in a short or unusual form, rather than a name."""
+    host = host.strip("[]")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return _as_ipv4(host) is not None
+    return True
+
+
+def may_issue_tokens(host: str) -> bool:
+    """Only a public name can be a token issuer: never a name inside the copy's network, nor a bare address."""
+    return not is_private_name(host) and not is_address(host)
+
+
 def token_issuer_allowed(issuer: str, listed: list[str]) -> bool:
-    """A token issuer: https, on the standard port, with no user, query or fragment, at a host on the list."""
+    """A token issuer: written as https://, on the standard port, with no user, query or fragment, at a public
+    name on the list. It is compared exactly with what a token says, so it is checked exactly as written."""
+    if not issuer.startswith("https://"):
+        return False
     try:
         parts = urlsplit(issuer)
         port = parts.port
     except ValueError:
         return False
-    plain = parts.scheme == "https" and parts.username is None and port in (None, 443)
-    return plain and not parts.query and not parts.fragment and listed_exactly(parts.hostname or "", listed)
+    host = parts.hostname or ""
+    plain = parts.username is None and port is None and not parts.query and not parts.fragment
+    return plain and may_issue_tokens(host) and listed_exactly(host, listed)
 
 
 def host_allowed(host: str, listed: list[str]) -> bool:
@@ -148,15 +175,7 @@ def host_allowed(host: str, listed: list[str]) -> bool:
     host = without_port(host.strip().lower()).rstrip(".")
     if not host:
         return False
-    if is_private_name(host):
-        return True
-    for entry in listed:
-        if entry.startswith("*."):
-            if host.endswith(entry[1:]) and len(host) > len(entry) - 1:
-                return True
-        elif host == entry:
-            return True
-    return False
+    return is_private_name(host) or listed_exactly(host, listed)
 
 
 def host_of(address: str) -> str:

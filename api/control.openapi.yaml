@@ -2368,10 +2368,12 @@ paths:
       - Projects
       summary: Add a workload identity
       x-permission: service_accounts.manage
-      description: 'Lets an application sign in with a short-lived token from its own cloud, from step 1.18. issuer is an
-        https address, on the standard port, at a host in the region file''s token_issuer_hosts: 422 otherwise. One workload
-        (issuer, subject and audience) acts as one service account in the region: 409 workload_registered. Asks for the second
-        factor again if the last check is more than 10 minutes old.'
+      description: 'Lets an application sign in with a short-lived token from its own cloud, from step 1.18. issuer is written
+        as https://, without a port, at a public name in the region file''s token_issuer_hosts: 422 otherwise. The audience
+        is always the organization''s own, <PUBLIC_URL>/organizations/<organization_id>, so a token for one organization never
+        works for another: the application asks its cloud for a token with it. 409 workload_registered when this organization
+        has the same issuer and subject already. Asks for the second factor again if the last check is more than 10 minutes
+        old.'
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -8230,7 +8232,6 @@ components:
           type: string
           enum:
           - active
-          - removed
           - suspended
     ServiceAccountChange:
       type: object
@@ -8295,7 +8296,6 @@ components:
       required:
       - issuer
       - subject
-      - audience
       properties:
         issuer:
           type: string
@@ -8303,6 +8303,7 @@ components:
           type: string
         audience:
           type: string
+          description: 'Leave it out: it is always the organization''s own, <PUBLIC_URL>/organizations/<organization_id>.'
     AccessReview:
       type: object
       required:

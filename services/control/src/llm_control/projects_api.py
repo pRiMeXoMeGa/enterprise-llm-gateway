@@ -87,7 +87,7 @@ class ServiceAccountInput(BaseModel, extra="forbid"):
     project_id: UUID
     name: Name
     owner_id: UUID
-    status: Literal["active", "suspended"] = "active"
+    status: Literal["active", "suspended"] = "active"  # removed is only for one that exists
 
 
 class ServiceAccountChange(SomeChange):
@@ -100,7 +100,7 @@ class ServiceAccountChange(SomeChange):
 class WorkloadIdentityInput(BaseModel, extra="forbid"):
     issuer: TokenText
     subject: TokenText
-    audience: TokenText
+    audience: TokenText | None = None  # only this organization's own: see Projects.audience
 
 
 def projects_router(guard: Guard, projects: Projects) -> APIRouter:

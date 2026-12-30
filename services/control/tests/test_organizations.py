@@ -1,6 +1,5 @@
 """Step 1.09: organizations, roles, people and invitations, and the one permission check behind them."""
 
-import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,6 +18,7 @@ from conftest import (
     address,
     api_routes,
     confirmed,
+    fill,
     mails,
     new_org,
     owner_row,
@@ -719,7 +719,7 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "createWorkloadIdentity": (
         "POST",
         "/service-accounts/{account}/workload-identities",
-        {"json": {"issuer": "https://sts.example.com", "subject": "x", "audience": "y"}},
+        {"json": {"issuer": "https://sts.example.com", "subject": "x"}},
     ),
     "removeWorkloadIdentity": ("DELETE", "/service-accounts/{account}/workload-identities/{workload}", {}),
 }
@@ -728,16 +728,6 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
 def test_every_operation_of_an_organization_is_tried_by_another_customer(control: Client) -> None:
     built = {r.name for r in api_routes(control().app) if r.path.startswith("/api/v1/organizations/")}
     assert built == set(TRIES), "add every new operation of an organization to TRIES, with what A tries on B"
-
-
-def fill(value: Any, names: dict[str, str]) -> Any:
-    if isinstance(value, str):
-        return re.sub(r"\{(\w+)\}", lambda m: names[m.group(1)], value)
-    if isinstance(value, dict):
-        return {k: fill(v, names) for k, v in value.items()}
-    if isinstance(value, list):
-        return [fill(v, names) for v in value]
-    return value
 
 
 def test_customer_a_cannot_reach_anything_of_customer_b(

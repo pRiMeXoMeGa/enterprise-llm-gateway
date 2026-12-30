@@ -1,6 +1,8 @@
 """Step 1.10: projects, teams, service accounts and workload identities, and project roles that count only there."""
 
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,7 @@ from conftest import (
     Services,
     address,
     confirmed,
+    fill,
     member,
     new_org,
     owner_row,
@@ -213,7 +216,7 @@ def test_a_project_admin_manages_their_own_projects_and_sees_nothing_of_others(
     assert pa.get(o + f"/service-accounts/{their_account['id']}/workload-identities").status_code == 404
     r = pa.post(
         o + f"/service-accounts/{their_account['id']}/workload-identities",
-        json={"issuer": ISSUER, "subject": "x", "audience": "y"},
+        json={"issuer": ISSUER, "subject": "x"},
     )
     assert r.status_code == 404
     # The other project's things are untouched.
@@ -395,7 +398,7 @@ def test_removing_a_service_account_ends_its_workload_identities(
         o + "/service-accounts", json={"project_id": project["id"], "name": "batch", "owner_id": me}
     ).json()
     ids = o + f"/service-accounts/{account['id']}/workload-identities"
-    made = admin.post(ids, json={"issuer": ISSUER, "subject": "app-" + uuid.uuid4().hex, "audience": "llm-gateway"})
+    made = admin.post(ids, json={"issuer": ISSUER, "subject": "app-" + uuid.uuid4().hex})
     assert made.status_code == 201, made.text
     assert admin.delete(o + f"/service-accounts/{account['id']}").status_code == 204
     assert admin.get(o + f"/service-accounts/{account['id']}").status_code == 404
@@ -426,10 +429,10 @@ def test_a_workload_identity_comes_only_from_an_issuer_the_region_allows(
         "https://sts.example.com:8443",
         "https://sts.example.com/?x=1",
     ):
-        r = admin.post(ids, json={"issuer": issuer, "subject": subject, "audience": "llm-gateway"})
+        r = admin.post(ids, json={"issuer": issuer, "subject": subject})
         assert (r.status_code, r.json()["error"]["param"]) == (422, "issuer"), issuer
 
-    made = admin.post(ids, json={"issuer": ISSUER + "/tenant-1", "subject": subject, "audience": "llm-gateway"})
+    made = admin.post(ids, json={"issuer": ISSUER + "/tenant-1", "subject": subject})
     assert made.status_code == 201, made.text
     found = made.json()
     assert (found["issuer"], found["subject"], found["created_by"], found["revoked_at"]) == (
@@ -441,19 +444,14 @@ def test_a_workload_identity_comes_only_from_an_issuer_the_region_allows(
     assert audited(services, database, "workload_identity.create", found["id"]) == 1
 
     # One workload acts as one service account only, in the whole region.
-    again = admin.post(ids, json={"issuer": ISSUER + "/tenant-1", "subject": subject, "audience": "llm-gateway"})
+    again = admin.post(ids, json={"issuer": ISSUER + "/tenant-1", "subject": subject})
     assert (again.status_code, again.json()["error"]["code"]) == (409, "workload_registered")
 
     assert admin.delete(ids + f"/{found['id']}").status_code == 204
     listed = admin.get(ids).json()["items"]
     assert [(w["id"], w["revoked_at"] is not None) for w in listed] == [(found["id"], True)]
     assert admin.delete(ids + f"/{found['id']}").status_code == 404
-    assert (
-        admin.post(
-            ids, json={"issuer": ISSUER + "/tenant-1", "subject": subject, "audience": "llm-gateway"}
-        ).status_code
-        == 201
-    )
+    assert admin.post(ids, json={"issuer": ISSUER + "/tenant-1", "subject": subject}).status_code == 201
 
 
 def test_workload_identities_ask_for_a_recent_code(
@@ -471,7 +469,7 @@ def test_workload_identities_ask_for_a_recent_code(
         )
     r = admin.post(
         o + f"/service-accounts/{account['id']}/workload-identities",
-        json={"issuer": ISSUER, "subject": "s", "audience": "a"},
+        json={"issuer": ISSUER, "subject": "s"},
     )
     assert (r.status_code, r.json()["error"]["code"]) == (403, "confirm_it_is_you")
 
@@ -499,7 +497,7 @@ def test_customer_a_finds_nothing_of_customer_b_even_through_its_own_address(
     ).json()
     wid = b_admin.post(
         ob + f"/service-accounts/{account['id']}/workload-identities",
-        json={"issuer": ISSUER, "subject": "b-" + uuid.uuid4().hex, "audience": "llm-gateway"},
+        json={"issuer": ISSUER, "subject": "b-" + uuid.uuid4().hex},
     ).json()
 
     a_admin, a_email = signed_in_member(control, services, database, a, "organization_admin")
@@ -521,7 +519,7 @@ def test_customer_a_finds_nothing_of_customer_b_even_through_its_own_address(
         (
             "POST",
             f"/service-accounts/{s}/workload-identities",
-            {"json": {"issuer": ISSUER, "subject": "a", "audience": "a"}},
+            {"json": {"issuer": ISSUER, "subject": "a"}},
         ),
         ("DELETE", f"/service-accounts/{s}/workload-identities/{wid['id']}", {}),
     ):
@@ -556,7 +554,7 @@ def test_a_service_account_set_to_removed_is_removed_with_its_workload_identitie
     account = made.json()["id"]
     workload = admin.post(
         o + f"/service-accounts/{account}/workload-identities",
-        json={"issuer": ISSUER, "subject": "app-" + uuid.uuid4().hex, "audience": "llm-gateway"},
+        json={"issuer": ISSUER, "subject": "app-" + uuid.uuid4().hex},
     ).json()["id"]
     r = admin.patch(
         o + f"/service-accounts/{account}", json={"status": "removed"}, headers={"If-Match": made.headers["etag"]}
@@ -579,3 +577,276 @@ def test_an_archived_team_takes_nobody(admin_of: tuple[uuid.UUID, TestClient, st
     ]
     r = admin.put(o + f"/teams/{team}/members", json=[{"user_id": me}])
     assert (r.status_code, r.json()["error"]["code"]) == (409, "team_archived")
+
+
+# Found by the review of step 1.10 -----------------------------------------------------------------------------------
+
+
+def test_an_invitation_never_puts_anyone_into_an_archived_team(
+    admin_of: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path]
+) -> None:
+    org, admin, me = admin_of
+    o = ORG.format(org)
+    project = new_project(admin, org, me)
+    team = admin.post(o + "/teams", json={"project_id": project["id"], "name": "Search"}).json()["id"]
+    body = {"emails": [address()], "role_code": "developer", "project_id": project["id"], "team_id": team}
+    invited = admin.post(o + "/invitations", json=body)
+    assert invited.status_code == 201, invited.text
+    assert admin.delete(o + f"/teams/{team}").status_code == 204
+    (cancelled,) = owner_row(
+        services,
+        database,
+        "select cancelled_at from tenancy.invitations where id = %s",
+        [invited.json()["items"][0]["id"]],
+    )
+    assert cancelled is not None  # so accepting it later puts nobody into the archived team
+
+    r = admin.post(o + "/invitations", json={**body, "emails": [address()]})
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "team_archived")
+    archived = new_project(admin, org, me)
+    with services.connect(database[0]) as c:
+        c.execute("update tenancy.projects set status = 'archived' where id = %s", [archived["id"]])
+    r = admin.post(
+        o + "/invitations", json={"emails": [address()], "role_code": "developer", "project_id": archived["id"]}
+    )
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "project_archived")
+
+
+def test_a_person_removed_while_their_team_changes_is_not_left_in_it(
+    admin_of: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path], control: Client
+) -> None:
+    org, admin, me = admin_of
+    o = ORG.format(org)
+    project = new_project(admin, org, me)
+    team = admin.post(o + "/teams", json={"project_id": project["id"], "name": "Search"}).json()["id"]
+    _, someone = signed_in_member(control, services, database, org, "analyst")
+    person = user_id_of(services, database, someone)
+    with services.connect(database[0]) as c, c.transaction():
+        # Another admin is removing the person right now: their row is locked and not yet saved.
+        c.execute("select from tenancy.organization_members where user_id = %s for update", [person])
+        c.execute("update tenancy.organization_members set status = 'removed' where user_id = %s", [person])
+        pool = ThreadPoolExecutor(1)
+        put = pool.submit(lambda: admin.put(o + f"/teams/{team}/members", json=[{"user_id": person}]))
+        time.sleep(1.0)  # the change of the team waits for the removal; leaving the block saves it
+    r = put.result(timeout=10)
+    pool.shutdown()
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "user_id")
+    (places,) = owner_row(services, database, "select count(*) from tenancy.team_members where user_id = %s", [person])
+    assert places == 0
+
+
+def test_a_project_role_opens_no_page_outside_projects(
+    admin_of: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path], control: Client
+) -> None:
+    org, admin, me = admin_of
+    mine = new_project(admin, org, me)
+    o = ORG.format(org)
+    pa, _ = project_member(control, services, database, org, "project_admin", mine["id"])
+    dev, _ = project_member(control, services, database, org, "developer", mine["id"])
+    # Both roles hold these permissions, but only for their project: they open nothing of the whole organization.
+    assert pa.get(o + "/members").status_code == 403
+    assert dev.get(o).status_code == 403
+    assert pa.get(o + "/role-assignments").status_code == 403
+
+
+PROJECT_TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "listProjects": ("GET", "/projects", {}),
+    "getProject": ("GET", "/projects/{project}", {}),
+    "changeProject": ("PATCH", "/projects/{project}", {"json": {"name": "x"}, "headers": {"If-Match": "x"}}),
+    "listTeams": ("GET", "/teams?project_id={project}", {}),
+    "createTeam": ("POST", "/teams", {"json": {"project_id": "{project}", "name": "x"}}),
+    "getTeam": ("GET", "/teams/{team}", {}),
+    "changeTeam": ("PATCH", "/teams/{team}", {"json": {"name": "x"}, "headers": {"If-Match": "x"}}),
+    "removeTeam": ("DELETE", "/teams/{team}", {}),
+    "replaceTeamMembers": ("PUT", "/teams/{team}/members", {"json": []}),
+    "listTeamMembers": ("GET", "/teams/{team}/members", {}),
+    "listServiceAccounts": ("GET", "/service-accounts?project_id={project}", {}),
+    "createServiceAccount": (
+        "POST",
+        "/service-accounts",
+        {"json": {"project_id": "{project}", "name": "x", "owner_id": "{owner}"}},
+    ),
+    "getServiceAccount": ("GET", "/service-accounts/{account}", {}),
+    "changeServiceAccount": (
+        "PATCH",
+        "/service-accounts/{account}",
+        {"json": {"name": "x"}, "headers": {"If-Match": "x"}},
+    ),
+    "removeServiceAccount": ("DELETE", "/service-accounts/{account}", {}),
+    "listWorkloadIdentities": ("GET", "/service-accounts/{account}/workload-identities", {}),
+    "createWorkloadIdentity": (
+        "POST",
+        "/service-accounts/{account}/workload-identities",
+        {"json": {"issuer": ISSUER, "subject": "x"}},
+    ),
+    "removeWorkloadIdentity": ("DELETE", "/service-accounts/{account}/workload-identities/{workload}", {}),
+}
+
+
+def test_every_operation_that_knows_projects_is_tried_on_another_project() -> None:
+    from llm_control.operations import PROJECT_SCOPED
+
+    assert set(PROJECT_TRIES) == PROJECT_SCOPED, "add each new name in PROJECT_SCOPED to PROJECT_TRIES"
+
+
+def test_a_project_admin_can_do_nothing_to_another_project(
+    admin_of: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path], control: Client
+) -> None:
+    org, admin, me = admin_of
+    o = ORG.format(org)
+    mine, theirs = new_project(admin, org, me), new_project(admin, org, me)
+    team = admin.post(o + "/teams", json={"project_id": theirs["id"], "name": "Theirs"})
+    account = admin.post(o + "/service-accounts", json={"project_id": theirs["id"], "name": "batch", "owner_id": me})
+    workload = admin.post(
+        o + f"/service-accounts/{account.json()['id']}/workload-identities",
+        json={"issuer": ISSUER, "subject": "app-" + uuid.uuid4().hex},
+    )
+    assert workload.status_code == 201, workload.text
+    names = {
+        "project": theirs["id"],
+        "team": team.json()["id"],
+        "account": account.json()["id"],
+        "workload": workload.json()["id"],
+        "owner": me,
+    }
+    pa, _ = project_member(control, services, database, org, "project_admin", mine["id"])
+    for name, (method, path, extra) in PROJECT_TRIES.items():
+        r = pa.request(method, o + fill(path, names), **fill(extra, names))
+        if (method == "GET" and "?" in path) or name == "listProjects":
+            ids = [x["id"] for x in r.json()["items"]]
+            assert names["project"] not in ids and names["team"] not in ids and names["account"] not in ids, name
+        elif name in ("createTeam", "createServiceAccount"):  # the project is named in the body
+            assert (r.status_code, r.json()["error"]["param"]) == (422, "project_id"), name
+        else:
+            assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found"), name
+
+    # Nor through their own things: moving them into or out of the other project, or using its IDs.
+    own_team = pa.post(o + "/teams", json={"project_id": mine["id"], "name": "Mine"})
+    r = pa.patch(
+        o + f"/teams/{own_team.json()['id']}",
+        json={"project_id": theirs["id"]},
+        headers={"If-Match": own_team.headers["etag"]},
+    )
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "project_id")
+    own = pa.post(o + "/service-accounts", json={"project_id": mine["id"], "name": "mine", "owner_id": me})
+    r = pa.patch(
+        o + f"/service-accounts/{own.json()['id']}",
+        json={"project_id": theirs["id"]},
+        headers={"If-Match": own.headers["etag"]},
+    )
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "project_id")
+    r = pa.delete(o + f"/service-accounts/{own.json()['id']}/workload-identities/{names['workload']}")
+    assert r.status_code == 404
+    # Everything of the other project is untouched.
+    assert admin.get(o + f"/teams/{names['team']}").json()["name"] == "Theirs"
+    assert admin.get(o + f"/service-accounts/{names['account']}").json()["name"] == "batch"
+    listed = admin.get(o + f"/service-accounts/{names['account']}/workload-identities").json()["items"]
+    assert listed[0]["revoked_at"] is None
+
+
+def test_a_token_audience_names_the_organization_so_no_one_else_can_use_the_workload(
+    admin_of: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path], control: Client
+) -> None:
+    org, admin, me = admin_of
+    o = ORG.format(org)
+    project = new_project(admin, org, me)
+    account = admin.post(
+        o + "/service-accounts", json={"project_id": project["id"], "name": "batch", "owner_id": me}
+    ).json()
+    ids = o + f"/service-accounts/{account['id']}/workload-identities"
+    subject = "repo:made-up/search:ref:refs/heads/main"
+    ours = f"https://uae.example.com/organizations/{org}"  # the test copy's PUBLIC_URL
+    made = admin.post(ids, json={"issuer": ISSUER, "subject": subject})
+    assert made.status_code == 201, made.text
+    assert made.json()["audience"] == ours
+    r = admin.post(ids, json={"issuer": ISSUER, "subject": "other", "audience": "llm-gateway"})
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "audience")
+    assert admin.post(ids, json={"issuer": ISSUER, "subject": "other", "audience": ours}).status_code == 201
+
+    # Another customer registers the same workload for itself: it learns nothing and takes nothing away.
+    other = new_org(services, database)
+    b_admin, b_email = signed_in_member(control, services, database, other, "organization_admin")
+    b_me = user_id_of(services, database, b_email)
+    ob = ORG.format(other)
+    b_project = new_project(b_admin, other, b_me)
+    b_account = b_admin.post(
+        ob + "/service-accounts", json={"project_id": b_project["id"], "name": "batch", "owner_id": b_me}
+    ).json()
+    theirs = b_admin.post(
+        ob + f"/service-accounts/{b_account['id']}/workload-identities", json={"issuer": ISSUER, "subject": subject}
+    )
+    assert theirs.status_code == 201, theirs.text
+    assert theirs.json()["audience"] == f"https://uae.example.com/organizations/{other}"
+    assert admin.get(ids).json()["items"][0]["revoked_at"] is None
+
+
+def test_an_issuer_is_written_exactly_as_https_and_never_a_private_name_or_address() -> None:
+    from llm_shared.region import Region, RegionFileError, token_issuer_allowed
+
+    assert token_issuer_allowed("https://sts.example.com/x", ["sts.example.com"])
+    for issuer in ("HTTPS://sts.example.com", "Https://sts.example.com"):
+        assert not token_issuer_allowed(issuer, ["sts.example.com"]), issuer
+    for host in ("localhost", "postgres", "127.0.0.1", "10.0.0.5", "169.254.169.254", "[::1]"):
+        assert not token_issuer_allowed(f"https://{host}/x", [host.strip("[]")]), host
+    base = load_region("uae", None).model_dump()
+    for host in ("localhost", "10.0.0.5", "postgres"):
+        with pytest.raises((ValueError, RegionFileError)):
+            Region.model_validate({**base, "token_issuer_hosts": [host]})
+
+
+def test_an_upper_case_issuer_is_refused_plainly(
+    admin_of: tuple[uuid.UUID, TestClient, str],
+) -> None:
+    org, admin, me = admin_of
+    o = ORG.format(org)
+    project = new_project(admin, org, me)
+    account = admin.post(
+        o + "/service-accounts", json={"project_id": project["id"], "name": "batch", "owner_id": me}
+    ).json()
+    r = admin.post(
+        o + f"/service-accounts/{account['id']}/workload-identities",
+        json={"issuer": "HTTPS://sts.example.com", "subject": "x"},
+    )
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "issuer")
+
+
+def test_a_made_up_cursor_is_refused_plainly(
+    admin_of: tuple[uuid.UUID, TestClient, str],
+) -> None:
+    import base64
+    import json
+
+    org, admin, me = admin_of
+    o = ORG.format(org)
+    project = new_project(admin, org, me)
+    team = admin.post(o + "/teams", json={"project_id": project["id"], "name": "Search"}).json()["id"]
+    account = admin.post(
+        o + "/service-accounts", json={"project_id": project["id"], "name": "batch", "owner_id": me}
+    ).json()["id"]
+
+    def cursor(*values: Any) -> str:
+        return base64.urlsafe_b64encode(json.dumps(list(values)).encode()).decode().rstrip("=")
+
+    for path, made_up in (
+        ("/projects", cursor("a", "zz")),
+        ("/teams", cursor("abc")),
+        ("/service-accounts", cursor(None)),
+        (f"/teams/{team}/members", cursor("abc")),
+        (f"/service-accounts/{account}/workload-identities", cursor(5)),
+        ("/role-assignments", cursor("abc")),
+        ("/invitations", cursor("abc")),
+    ):
+        r = admin.get(o + path, params={"cursor": made_up})
+        assert (r.status_code, r.json()["error"]["code"]) == (400, "invalid_cursor"), path
+
+
+def test_a_new_service_account_is_active_or_suspended_as_the_api_file_says() -> None:
+    import yaml
+
+    from conftest import ROOT
+
+    api = yaml.safe_load((ROOT / "api" / "control.openapi.yaml").read_text(encoding="utf-8"))
+    status = api["components"]["schemas"]["ServiceAccountInput"]["properties"]["status"]
+    assert sorted(status["enum"]) == ["active", "suspended"]
+    workload = api["components"]["schemas"]["WorkloadIdentityInput"]
+    assert workload["required"] == ["issuer", "subject"]
