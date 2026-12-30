@@ -37,17 +37,20 @@ Look at docs/build-plan/progress.md, the last commits and any open branch.
 Tell me where we are, then finish the open step.
 ```
 
-**Independent check** (start a new session for this)
+**Independent check**
+
+Claude Code runs it by itself at the end of every step (item 10 below). To run it again at any time:
 
 ```text
-Check step 1.05 against its plan as if someone else had written it.
-Run all tests. Try to break it. List what is missing or wrong, and change nothing.
+Use the code-reviewer agent to review step 1.06.
 ```
+
+The agent is defined in [.claude/agents/code-reviewer.md](../../.claude/agents/code-reviewer.md). It reads the step's branch as if someone else had written it, runs all checks, tries to break it, and changes nothing.
 
 Tips:
 
 - One step for each session keeps the work focused. Large steps may need several sessions.
-- Do the independent check after every step of Part B and Part D, because mistakes there cost the most.
+- The independent check runs after every step. Read its findings in the pull request, most of all in Part B and Part D, because mistakes there cost the most.
 - Look at the pages yourself after 1.12, 1.13, 1.28 and 1.34.
 - Claude Code can build all of release 1 without any provider account. Real accounts are only needed for the live tests.
 
@@ -62,7 +65,8 @@ Tips:
 7. Update the documents if something turned out different. Update the API file and release notes.
 8. Tick the step in [Progress](progress.md) and add notes for later steps.
 9. Write a file named after the step, such as `docs/detail-step-description/step-01.06.md`, in plain, everyday words: what was built and why, how it was checked, the owner's choices, and what is left for later. Add it to that folder's README.
-10. Open a pull request that says what was built, how it was tested, and what is still open. Stop and wait for the owner.
+10. Ask the code-reviewer agent to review the step's branch against `dev`. Check each finding yourself. Fix every real one with a test that fails first, run all checks again, and update the documents. If a finding is wrong or belongs to a later step, say why.
+11. Open a pull request that says what was built, how it was tested, what the review found and how each finding was handled, and what is still open. Stop and wait for the owner.
 
 ## How to read a step
 
@@ -86,6 +90,7 @@ Tips:
 - [ ] The product still starts from a fresh fork with one command and no outside account
 - [ ] The documents describe what was really built
 - [ ] Its plain-words description is in `docs/detail-step-description/`
+- [ ] The code-reviewer agent has reviewed the branch, and every finding is fixed or explained in the pull request
 
 ## When documents disagree
 
