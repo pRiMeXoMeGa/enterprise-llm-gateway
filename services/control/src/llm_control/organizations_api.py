@@ -91,19 +91,19 @@ class LocationInput(BaseModel, extra="forbid"):
     code: LocationCode
 
 
-def _id(text: str) -> UUID:
+def path_id(text: str) -> UUID:
     try:
         return UUID(text)
     except ValueError:
         raise NOT_FOUND from None
 
 
-def _org(acting: Acting) -> UUID:
+def org_of(acting: Acting) -> UUID:
     assert acting.organization_id is not None
     return acting.organization_id
 
 
-def _with_etag(record: dict[str, Any], response: Response) -> dict[str, Any]:
+def with_etag(record: dict[str, Any], response: Response) -> dict[str, Any]:
     response.headers["ETag"] = etag_of(record)
     return record
 
@@ -135,16 +135,16 @@ def organizations_router(
 
     @router.get(ORG, name="getOrganization")
     async def get_organization(acting: acting_as, response: Response) -> dict[str, Any]:
-        found = await asyncio.to_thread(people.organization, _org(acting), acting.actor)
-        return _with_etag(found, response)
+        found = await asyncio.to_thread(people.organization, org_of(acting), acting.actor)
+        return with_etag(found, response)
 
     @router.patch(ORG, name="changeOrganization")
     async def change_organization(
         acting: acting_as, body: OrganizationChange, response: Response, if_match: IfMatch = None
     ) -> dict[str, Any]:
         changes = body.model_dump(exclude_unset=True)
-        found = await asyncio.to_thread(people.change_organization, _org(acting), acting.actor, if_match, changes)
-        return _with_etag(found, response)
+        found = await asyncio.to_thread(people.change_organization, org_of(acting), acting.actor, if_match, changes)
+        return with_etag(found, response)
 
     # People ---------------------------------------------------------------------------------------------------
 
@@ -158,50 +158,50 @@ def organizations_router(
         inactive_days: Annotated[int | None, Query(ge=1, le=3650)] = None,
     ) -> dict[str, Any]:
         found = await asyncio.to_thread(
-            people.list_members, _org(acting), acting.actor, limit, cursor, search, status, inactive_days
+            people.list_members, org_of(acting), acting.actor, limit, cursor, search, status, inactive_days
         )
         return found.body()
 
     @router.get(ORG + "/members/{user_id}", name="getMember")
     async def get_member(user_id: str, acting: acting_as, response: Response) -> dict[str, Any]:
-        found = await asyncio.to_thread(people.member, _org(acting), acting.actor, _id(user_id))
-        return _with_etag(found, response)
+        found = await asyncio.to_thread(people.member, org_of(acting), acting.actor, path_id(user_id))
+        return with_etag(found, response)
 
     @router.patch(ORG + "/members/{user_id}", name="changeMember")
     async def change_member(
         user_id: str, body: MemberChange, acting: acting_as, response: Response, if_match: IfMatch = None
     ) -> dict[str, Any]:
         found = await asyncio.to_thread(
-            people.change_member, _org(acting), acting.actor, _id(user_id), if_match, body.status
+            people.change_member, org_of(acting), acting.actor, path_id(user_id), if_match, body.status
         )
-        return _with_etag(found, response)
+        return with_etag(found, response)
 
     @router.delete(ORG + "/members/{user_id}", status_code=204, name="removeMember")
     async def remove_member(user_id: str, acting: acting_as) -> Response:
-        await asyncio.to_thread(people.remove_member, _org(acting), acting.actor, _id(user_id))
+        await asyncio.to_thread(people.remove_member, org_of(acting), acting.actor, path_id(user_id))
         return Response(status_code=204)
 
     @router.post(ORG + "/members/{user_id}/end-sessions", status_code=204, name="endMemberSessions")
     async def end_member_sessions(user_id: str, acting: acting_as) -> Response:
-        await asyncio.to_thread(people.end_member_sessions, _org(acting), acting.actor, _id(user_id))
+        await asyncio.to_thread(people.end_member_sessions, org_of(acting), acting.actor, path_id(user_id))
         return Response(status_code=204)
 
     # Roles ----------------------------------------------------------------------------------------------------
 
     @router.get(ORG + "/role-assignments", name="listRoleAssignments")
     async def list_roles(acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:
-        found = await asyncio.to_thread(people.list_roles, _org(acting), acting.actor, limit, cursor)
+        found = await asyncio.to_thread(people.list_roles, org_of(acting), acting.actor, limit, cursor)
         return found.body()
 
     @router.post(ORG + "/role-assignments", status_code=201, name="createRoleAssignment")
     async def give_role(body: RoleInput, acting: acting_as) -> dict[str, Any]:
         role = NewRole(body.user_id, body.role_code, body.project_id, body.expires_at, body.reason)
         giver = Giver(acting.actor, acting.permissions)
-        return await asyncio.to_thread(people.give_role, _org(acting), giver, role)
+        return await asyncio.to_thread(people.give_role, org_of(acting), giver, role)
 
     @router.delete(ORG + "/role-assignments/{role_assignment_id}", status_code=204, name="removeRoleAssignment")
     async def take_role(role_assignment_id: str, acting: acting_as) -> Response:
-        await asyncio.to_thread(people.take_role, _org(acting), acting.actor, _id(role_assignment_id))
+        await asyncio.to_thread(people.take_role, org_of(acting), acting.actor, path_id(role_assignment_id))
         return Response(status_code=204)
 
     # Invitations ----------------------------------------------------------------------------------------------
@@ -210,7 +210,7 @@ def organizations_router(
     async def list_invitations(
         acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
     ) -> dict[str, Any]:
-        found = await asyncio.to_thread(people.list_invitations, _org(acting), acting.actor, limit, cursor)
+        found = await asyncio.to_thread(people.list_invitations, org_of(acting), acting.actor, limit, cursor)
         return found.body()
 
     @router.post(ORG + "/invitations", status_code=201, name="createInvitation")
@@ -219,14 +219,14 @@ def organizations_router(
     ) -> dict[str, Any]:
         giver = Giver(acting.actor, acting.permissions)
         name, made = await asyncio.to_thread(
-            people.invite, _org(acting), giver, body.emails, body.role_code, body.project_id, body.team_id
+            people.invite, org_of(acting), giver, body.emails, body.role_code, body.project_id, body.team_id
         )
         await send_invitations(background, name, [(m.record["email"], m.token) for m in made])
         return {"items": [m.record for m in made]}
 
     @router.delete(ORG + "/invitations/{invitation_id}", status_code=204, name="removeInvitation")
     async def remove_invitation(invitation_id: str, acting: acting_as) -> Response:
-        await asyncio.to_thread(people.remove_invitation, _org(acting), acting.actor, _id(invitation_id))
+        await asyncio.to_thread(people.remove_invitation, org_of(acting), acting.actor, path_id(invitation_id))
         return Response(status_code=204)
 
     @router.post("/me/invitations/accept", name="acceptInvitation")
@@ -268,7 +268,7 @@ def organizations_router(
 
     @router.post("/region/organizations/{organization_id}/suspend", name="suspendOrganization")
     async def suspend_organization(body: Reason, acting: acting_as) -> dict[str, Any]:
-        return await asyncio.to_thread(organizations.suspend, acting.actor, _org(acting), body.reason)
+        return await asyncio.to_thread(organizations.suspend, acting.actor, org_of(acting), body.reason)
 
     @router.get("/region/locations", name="listLocations")
     async def list_locations(acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:

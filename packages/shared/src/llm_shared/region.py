@@ -46,6 +46,9 @@ class Region(BaseModel, frozen=True, extra="forbid"):
     provider_hosts: list[Host]
     # Company sign-in services that may be called, only to sign people in: no prompt or usage ever goes there.
     sign_in_hosts: list[Host] = []
+    # Services whose short-lived tokens applications sign in with (workload identities). The Gateway fetches only
+    # their signing keys: no prompt or usage ever goes there. A name inside the private network does not count.
+    token_issuer_hosts: list[Host] = []
 
     def location_codes(self) -> set[str]:
         return {loc.code for loc in self.approved_locations}
@@ -115,6 +118,29 @@ def without_port(host: str) -> str:
     if host.startswith("["):
         return host[1:].split("]", 1)[0]
     return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def listed_exactly(host: str, listed: list[str]) -> bool:
+    """host is named in the list, exactly or by a "*.suffix": never just because it is a private name."""
+    host = host.strip().lower().rstrip(".")
+    for entry in listed:
+        if entry.startswith("*."):
+            if host.endswith(entry[1:]) and len(host) > len(entry) - 1:
+                return True
+        elif host == entry:
+            return True
+    return False
+
+
+def token_issuer_allowed(issuer: str, listed: list[str]) -> bool:
+    """A token issuer: https, on the standard port, with no user, query or fragment, at a host on the list."""
+    try:
+        parts = urlsplit(issuer)
+        port = parts.port
+    except ValueError:
+        return False
+    plain = parts.scheme == "https" and parts.username is None and port in (None, 443)
+    return plain and not parts.query and not parts.fragment and listed_exactly(parts.hostname or "", listed)
 
 
 def host_allowed(host: str, listed: list[str]) -> bool:

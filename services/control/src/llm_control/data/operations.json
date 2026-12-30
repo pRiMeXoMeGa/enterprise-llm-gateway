@@ -387,6 +387,10 @@
   "permission": "projects.read",
   "second_factor": false
  },
+ "getTeam": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
  "liftStop": {
   "permission": "stops.manage",
   "second_factor": true

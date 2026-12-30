@@ -20,11 +20,12 @@ from conftest import (
     api_routes,
     confirmed,
     mails,
-    member,
-    organization,
+    new_org,
     owner_row,
     sign_in,
+    signed_in_member,
     token,
+    user_id_of,
     with_app,
 )
 from llm_control.database import Actor, Database
@@ -36,26 +37,6 @@ pytestmark = pytest.mark.services
 
 ORG = "/api/v1/organizations/{}"
 REGION = "/api/v1/region"
-
-
-def signed_in_member(
-    control: Client, services: Services, database: tuple[str, Path], org: uuid.UUID, *roles: str
-) -> tuple[TestClient, str]:
-    """A signed-in member with these roles, and an app, so changes that ask for a recent code work at once."""
-    client = control()
-    email = address()
-    confirmed(client, services, email)
-    member(services, database, org, email, *roles)
-    assert sign_in(client, email).json() == {"status": "signed_in"}
-    with_app(client)
-    return client, email
-
-
-def user_id_of(services: Services, database: tuple[str, Path], email: str) -> str:
-    (found,) = owner_row(
-        services, database, "select user_id from identity.password_logins where login_email = %s", [email]
-    )
-    return str(found)
 
 
 def platform_owner(control: Client, services: Services, database: tuple[str, Path]) -> TestClient:
@@ -81,10 +62,6 @@ def platform_owner(control: Client, services: Services, database: tuple[str, Pat
     assert sign_in(client, email).json() == {"status": "signed_in"}
     with_app(client)
     return client
-
-
-def new_org(services: Services, database: tuple[str, Path]) -> uuid.UUID:
-    return organization(services, database, require_second_factor=False)
 
 
 def slug() -> str:
@@ -714,6 +691,37 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "removeMicrosoftTenant": ("DELETE", "/microsoft-tenants/{tenant}", {}),
     "listMicrosoftRoles": ("GET", "/microsoft-roles", {}),
     "replaceMicrosoftRoles": ("PUT", "/microsoft-roles", {"json": []}),
+    "listProjects": ("GET", "/projects", {}),
+    "createProject": ("POST", "/projects", {"json": {"name": "x", "owner_id": "{user}"}}),
+    "getProject": ("GET", "/projects/{project}", {}),
+    "changeProject": ("PATCH", "/projects/{project}", {"json": {"name": "x"}, "headers": {"If-Match": "x"}}),
+    "listTeams": ("GET", "/teams", {}),
+    "createTeam": ("POST", "/teams", {"json": {"project_id": "{project}", "name": "x"}}),
+    "getTeam": ("GET", "/teams/{team}", {}),
+    "changeTeam": ("PATCH", "/teams/{team}", {"json": {"name": "x"}, "headers": {"If-Match": "x"}}),
+    "removeTeam": ("DELETE", "/teams/{team}", {}),
+    "replaceTeamMembers": ("PUT", "/teams/{team}/members", {"json": []}),
+    "listTeamMembers": ("GET", "/teams/{team}/members", {}),
+    "listServiceAccounts": ("GET", "/service-accounts", {}),
+    "createServiceAccount": (
+        "POST",
+        "/service-accounts",
+        {"json": {"project_id": "{project}", "name": "x", "owner_id": "{user}"}},
+    ),
+    "getServiceAccount": ("GET", "/service-accounts/{account}", {}),
+    "changeServiceAccount": (
+        "PATCH",
+        "/service-accounts/{account}",
+        {"json": {"name": "x"}, "headers": {"If-Match": "x"}},
+    ),
+    "removeServiceAccount": ("DELETE", "/service-accounts/{account}", {}),
+    "listWorkloadIdentities": ("GET", "/service-accounts/{account}/workload-identities", {}),
+    "createWorkloadIdentity": (
+        "POST",
+        "/service-accounts/{account}/workload-identities",
+        {"json": {"issuer": "https://sts.example.com", "subject": "x", "audience": "y"}},
+    ),
+    "removeWorkloadIdentity": ("DELETE", "/service-accounts/{account}/workload-identities/{workload}", {}),
 }
 
 
@@ -749,7 +757,32 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
             "insert into tenancy.microsoft_tenants (organization_id, tenant_id, approved_at) values (%s, %s, now())",
             [b, tenant],
         )
+    project = str(uuid.uuid4())
+    team, account, workload = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.projects (organization_id, id, name, owner_id) values (%s, %s, 'Search', %s)",
+            [b, project, user],
+        )
+        c.execute(
+            "insert into tenancy.teams (organization_id, id, project_id, name) values (%s, %s, %s, 'A')",
+            [b, team, project],
+        )
+        c.execute(
+            "insert into tenancy.service_accounts (organization_id, id, project_id, name, owner_id)"
+            " values (%s, %s, %s, 'batch', %s)",
+            [b, account, project, user],
+        )
+        c.execute(
+            "insert into tenancy.workload_identities (organization_id, id, service_account_id, issuer, subject,"
+            " audience, created_by) values (%s, %s, %s, 'https://sts.example.com', %s, 'y', %s)",
+            [b, workload, account, uuid.uuid4().hex, user],
+        )
     names = {
+        "project": project,
+        "team": team,
+        "account": account,
+        "workload": workload,
         "user": user,
         "role": role,
         "invitation": invitation.json()["items"][0]["id"],

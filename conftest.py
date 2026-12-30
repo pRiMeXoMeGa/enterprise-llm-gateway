@@ -140,7 +140,7 @@ def login_env(services: Services, database: str) -> dict[str, str]:
 
 
 def control_env(folder: Path, **extra: str) -> dict[str, str]:
-    """Settings for Control in a test: made-up secrets, and the UAE file with the made-up mail server added."""
+    """Settings for Control in a test: made-up secrets, and the UAE file with a made-up mail server and token issuer."""
     import base64
 
     from llm_shared.region import REGIONS_DIR
@@ -149,7 +149,10 @@ def control_env(folder: Path, **extra: str) -> dict[str, str]:
     folder.mkdir(exist_ok=True)
     region = folder / "uae.toml"
     uae = (REGIONS_DIR / "uae.toml").read_text(encoding="utf-8")
-    region.write_text(uae.replace("service_hosts = []", 'service_hosts = ["mail.example.com"]'), encoding="utf-8")
+    uae = uae.replace("service_hosts = []", 'service_hosts = ["mail.example.com"]')
+    region.write_text(
+        uae.replace("token_issuer_hosts = []", 'token_issuer_hosts = ["sts.example.com"]'), encoding="utf-8"
+    )
     return {
         "VALKEY_PASSWORD_FILE": write_secret(folder, "valkey_password", "made-up-x"),
         "DATABASE_PASSWORD_FILE": write_secret(folder, "app_control", "made-up-y"),
@@ -534,3 +537,27 @@ def member(services: Services, database: tuple[str, Path], org: uuid.UUID, email
                 " values (%s, %s, %s, %s)",
                 [org, person[0], role, person[0]],  # given by a person, so Microsoft never takes it away
             )
+
+
+def new_org(services: Services, database: tuple[str, Path]) -> uuid.UUID:
+    return organization(services, database, require_second_factor=False)
+
+
+def signed_in_member(
+    control: Client, services: Services, database: tuple[str, Path], org: uuid.UUID, *roles: str
+) -> tuple[TestClient, str]:
+    """A signed-in member with these roles, and an app, so changes that ask for a recent code work at once."""
+    client = control()
+    email = address()
+    confirmed(client, services, email)
+    member(services, database, org, email, *roles)
+    assert sign_in(client, email).json() == {"status": "signed_in"}
+    with_app(client)
+    return client, email
+
+
+def user_id_of(services: Services, database: tuple[str, Path], email: str) -> str:
+    (found,) = owner_row(
+        services, database, "select user_id from identity.password_logins where login_email = %s", [email]
+    )
+    return str(found)

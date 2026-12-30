@@ -9,6 +9,8 @@ beside this module, and a test checks that both say the same.
 - region.manage: platform owners only. Everyone else gets 404, so nobody learns that region pages exist.
 - Any other permission: in the organization of the address, as permissions.py decides. 404 for someone who
   is not a member, 403 for a member without the permission.
+- A role for one project (project admin, developer) counts only for the operations in PROJECT_SCOPED, and there
+  only for its projects: Acting.projects names them, and the operation treats any other project as missing.
 """
 
 import asyncio
@@ -31,6 +33,29 @@ from llm_control.sessions import Sessions
 from llm_control.settings import ControlSettings
 
 REGION = "region.manage"
+# The operations that know projects: a project role counts for them, in its own projects only.
+PROJECT_SCOPED = frozenset(
+    {
+        "listProjects",
+        "getProject",
+        "changeProject",
+        "listTeams",
+        "createTeam",
+        "getTeam",
+        "changeTeam",
+        "removeTeam",
+        "replaceTeamMembers",
+        "listTeamMembers",
+        "listServiceAccounts",
+        "createServiceAccount",
+        "getServiceAccount",
+        "changeServiceAccount",
+        "removeServiceAccount",
+        "listWorkloadIdentities",
+        "createWorkloadIdentity",
+        "removeWorkloadIdentity",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -56,8 +81,10 @@ class Acting:
     me: SignedIn
     actor: Actor
     organization_id: UUID | None  # None for work on the whole region
-    permissions: frozenset[str]
+    permissions: frozenset[str]  # for the whole organization
     is_platform_owner: bool
+    # None: the whole organization. Otherwise only these projects, where a project role gives the permission.
+    projects: frozenset[UUID] | None = None
 
 
 def organization_in(request: Request) -> UUID | None:
@@ -104,9 +131,14 @@ class Guard:
         found = await asyncio.to_thread(self._permissions.of, me.user_id, organization_id)
         if found is None:
             raise NOT_FOUND
-        if not need.met_by(found):
-            raise NOT_ALLOWED
-        return Acting(me, actor, organization_id, found, owner)
+        if need.met_by(found):
+            return Acting(me, actor, organization_id, found, owner)
+        if request.scope["route"].name in PROJECT_SCOPED:
+            grants = await asyncio.to_thread(self._permissions.in_projects, me.user_id, organization_id)
+            projects = frozenset().union(*(grants.get(p, frozenset()) for p in need.permission.split(" or ")))
+            if projects:
+                return Acting(me, actor, organization_id, found, owner, projects)
+        raise NOT_ALLOWED
 
 
 def api_routes(app: FastAPI) -> list[APIRoute]:

@@ -2,7 +2,8 @@
 
 - A platform owner may do everything a platform owner's role gives, in every organization of the region.
 - Anyone else must be an active member of an active organization. Their permissions are those of the roles they
-  hold for the whole organization, without the ones that ran out. A role for one project counts only there.
+  hold for the whole organization, without the ones that ran out. A role for one project counts only there:
+  in_projects gives those, and only the operations of projects, teams and service accounts use them.
 
 Someone who is not a member gets 404, the same as for an organization that does not exist, so nobody learns
 which organizations are there. A member without the permission gets 403.
@@ -72,6 +73,25 @@ class Permissions:
                 [organization_id, user_id],
             )
             return frozenset(r["permission"] for r in rows)
+
+    def in_projects(self, user_id: UUID, organization_id: UUID) -> dict[str, frozenset[UUID]]:
+        """For each permission, the projects where a project role gives it: only for an active member of an active
+        organization, and without the roles that ran out."""
+        with self._db.region_wide("access.permissions", Actor("user", user_id)) as tx:
+            rows = tx.rows(
+                "select p.permission, r.project_id from tenancy.role_assignments r"
+                " join tenancy.role_permissions p on p.role_code = r.role_code"
+                " join tenancy.organization_members m"
+                " on m.organization_id = r.organization_id and m.user_id = r.user_id"
+                " join tenancy.organizations g on g.id = r.organization_id"
+                " where r.organization_id = %s and r.user_id = %s and r.project_id is not null"
+                " and (r.expires_at is null or r.expires_at > now()) and m.status = 'active' and g.status = 'active'",
+                [organization_id, user_id],
+            )
+        found: dict[str, set[UUID]] = {}
+        for r in rows:
+            found.setdefault(r["permission"], set()).add(r["project_id"])
+        return {k: frozenset(v) for k, v in found.items()}
 
     async def check(self, me: SignedIn, organization_id: UUID, permission: str) -> Allowed:
         found = await asyncio.to_thread(self.of, me.user_id, organization_id)

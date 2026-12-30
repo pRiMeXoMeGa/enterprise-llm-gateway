@@ -320,11 +320,34 @@ op("delete", O + "/projects/{project_id}/models/{model_id}", "removeProjectModel
 op("get", O + "/projects/{project_id}/routes", "listProjectRoutes", "List routes a project may call", "projects.read", reply="ProjectRoute", paged=True)
 op("post", O + "/projects/{project_id}/routes", "allowProjectRoute", "Allow a route in a project", "projects.manage", body="ProjectRouteInput", reply="ProjectRoute")
 op("delete", O + "/projects/{project_id}/routes/{route_id}", "removeProjectRoute", "Remove a route from a project", "projects.manage")
-crud(O + "/teams", "team", "teams", "Team", "projects.read", "projects.manage", "lcud", filters=["project_id"])
+crud(O + "/teams", "team", "teams", "Team", "projects.read", "projects.manage", "lcgud", filters=["project_id"])
 op("put", O + "/teams/{team_id}/members", "replaceTeamMembers", "Set the people in a team", "projects.manage", body={"type": "array", "items": ref("TeamMemberInput")})
 op("get", O + "/teams/{team_id}/members", "listTeamMembers", "List the people in a team", "projects.read", reply="TeamMember", paged=True)
 crud(O + "/service-accounts", "service_account", "service_accounts", "ServiceAccount", "projects.read", "service_accounts.manage", "lcgud", filters=["project_id"])
 crud(O + "/service-accounts/{service_account_id}/workload-identities", "workload_identity", "workload_identities", "WorkloadIdentity", "projects.read", "service_accounts.manage", "lcd", step_up=True)
+# What the operations of projects, teams and service accounts promise. Project roles count only in their project.
+PROJECT_SCOPE = "Project admins and developers see only the projects their role is for. Anything of another project answers 404, and a project_id of another project 422, as for one that does not exist."
+op("get", O + "/projects", "listProjects", "List projects", "projects.read", reply="Project", paged=True, notes=PROJECT_SCOPE)
+op("post", O + "/projects", "createProject", "Add a project", "projects.manage", body="ProjectInput", reply="Project",
+   notes="For the whole organization: a project role is not enough. owner_id is an active person of this organization, and gets no role from it. Saving prompts starts off. route_ids are routes of this organization. 409 name_taken.")
+op("patch", O + "/projects/{project_id}", "changeProject", "Change a project", "projects.manage", body="ProjectChange", reply="Project", etag=True,
+   notes="status archived keeps everything and lets no new team or service account in. Routes change with allowProjectRoute and removeProjectRoute. " + PROJECT_SCOPE)
+op("patch", O + "/teams/{team_id}", "changeTeam", "Change a team", "projects.manage", body="TeamChange", reply="Team", etag=True,
+   notes="project_id moves the team, only while no usage, key, budget, limit or invitation names it: 409 team_has_usage. " + PROJECT_SCOPE)
+op("delete", O + "/teams/{team_id}", "removeTeam", "Remove a team", "projects.manage", notes="Archives the team and takes its people out. Its old usage stays with it.")
+op("put", O + "/teams/{team_id}/members", "replaceTeamMembers", "Set the people in a team", "projects.manage",
+   body={"type": "array", "maxItems": 1000, "items": ref("TeamMemberInput")},
+   notes="Each person once, an active or waiting person of this organization: 422 otherwise. A lead also sees each member's usage. An archived team takes nobody: 409 team_archived.")
+op("post", O + "/service-accounts", "createServiceAccount", "Add a service account", "service_accounts.manage", body="ServiceAccountInput", reply="ServiceAccount",
+   notes="A service account is no person: it never signs in to the website. owner_id is an active person of this organization. 409 name_taken, or project_archived. " + PROJECT_SCOPE)
+op("patch", O + "/service-accounts/{service_account_id}", "changeServiceAccount", "Change a service account", "service_accounts.manage", body="ServiceAccountChange", reply="ServiceAccount", etag=True,
+   notes="status removed is the same as removeServiceAccount. Its old usage stays with the project that used it.")
+op("delete", O + "/service-accounts/{service_account_id}", "removeServiceAccount", "Remove a service account", "service_accounts.manage",
+   notes="Ends its workload identities at once. Afterwards it answers 404, and its name stays used in the project.")
+op("post", O + "/service-accounts/{service_account_id}/workload-identities", "createWorkloadIdentity", "Add a workload identity", "service_accounts.manage", body="WorkloadIdentityInput", reply="WorkloadIdentity", step_up=True,
+   notes="Lets an application sign in with a short-lived token from its own cloud, from step 1.18. issuer is an https address, on the standard port, at a host in the region file's token_issuer_hosts: 422 otherwise. One workload (issuer, subject and audience) acts as one service account in the region: 409 workload_registered.")
+op("delete", O + "/service-accounts/{service_account_id}/workload-identities/{workload_identity_id}", "removeWorkloadIdentity", "Remove a workload identity", "service_accounts.manage", step_up=True,
+   notes="Ends it at once. It stays in the list with revoked_at.")
 crud(O + "/access-requests", "access_request", "access_requests", "AccessRequest", "access_requests.read", "access_requests.create", "lcg", filters=["status", "project_id"])
 op("post", O + "/access-requests/{access_request_id}/decisions", "decideAccessRequest", "Approve or reject a request", "access_requests.decide", body="AccessDecisionInput", reply="AccessRequest", notes="An approval takes effect at once. Nobody can decide their own request.")
 op("post", O + "/access-requests/{access_request_id}/withdraw", "withdrawAccessRequest", "Withdraw my request", "access_requests.create")

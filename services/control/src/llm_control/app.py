@@ -27,6 +27,8 @@ from llm_control.passwords import leaked, stand_in_hash
 from llm_control.pending_sign_in import PendingSignIns
 from llm_control.people import People
 from llm_control.permissions import Permissions
+from llm_control.projects import Projects
+from llm_control.projects_api import projects_router
 from llm_control.second_steps import SecondSteps
 from llm_control.sessions import SessionLimits, Sessions
 from llm_control.settings import ControlSettings
@@ -114,6 +116,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             settings, sessions, guard, organizations, people, Invitations(sign_in_db), setup, mails, throttle
         )
     )
+    app.include_router(projects_router(guard, Projects(db, settings.region_settings())))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins() -> dict[str, list[str]]:
