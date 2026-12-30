@@ -11,8 +11,9 @@ The [build plan](../build-plan/README.md) says what a step **should** build. The
 | 1.03 | Built-in stand-ins, so nobody needs an outside account | [step-01.03.md](step-01.03.md) |
 | 1.04 | One safe door into the database, the region lock and the change log | [step-01.04.md](step-01.04.md) |
 | 1.05 | Accounts with an email address and a password | [step-01.05.md](step-01.05.md) |
+| 1.06 | Staying signed in safely, and seeing your devices | [step-01.06.md](step-01.06.md) |
 
-A new file is added at the end of every step, named after the step: `step-01.06.md`, `step-01.07.md` and so on.
+A new file is added at the end of every step, named after the step: `step-01.07.md`, `step-01.08.md` and so on.
 
 ## A few words used in these files
 

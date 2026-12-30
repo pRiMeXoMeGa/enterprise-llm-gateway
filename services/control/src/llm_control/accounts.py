@@ -26,11 +26,11 @@ from llm_control.passwords import (
     stand_in_hash,
     verify_password,
 )
+from llm_control.sessions import Opened, SessionLimits, end_sessions, open_session
 from llm_shared.errors import ApiError
 
 VERIFY_EMAIL_LINK = timedelta(hours=24)
 RESET_PASSWORD_LINK = timedelta(minutes=30)
-SESSION_AT_MOST = timedelta(days=30)  # step 1.06 makes this a setting, with the 12 hours without use
 
 type Purpose = Literal["verify_email", "reset_password"]
 
@@ -43,12 +43,6 @@ class Outgoing:
     to: str
     token: str | None = None  # None for already_registered, which links to the reset page without one
     language: str | None = None
-
-
-@dataclass(frozen=True)
-class SignedIn:
-    session_id: UUID
-    user_id: UUID
 
 
 @dataclass(frozen=True)
@@ -108,8 +102,8 @@ def _use_link(tx: Transaction, token: str, purpose: Purpose) -> _Link:
     return _Link(found["user_id"], found["password_hash"])
 
 
-def _weak(problem: str) -> ApiError:
-    return ApiError(422, "password_not_accepted", problem, param="password", fields={"password": problem})
+def _weak(problem: str, field: str = "password") -> ApiError:
+    return ApiError(422, "password_not_accepted", problem, param=field, fields={field: problem})
 
 
 def _lock_address(tx: Transaction, email: str) -> None:
@@ -118,8 +112,9 @@ def _lock_address(tx: Transaction, email: str) -> None:
 
 
 class Accounts:
-    def __init__(self, db: Database, extra_leaked_list: Path | None = None) -> None:
+    def __init__(self, db: Database, limits: SessionLimits, extra_leaked_list: Path | None = None) -> None:
         self._db = db
+        self._limits = limits
         self._extra = extra_leaked_list
 
     def password_problem(self, password: str, email: str, display_name: str) -> str | None:
@@ -176,7 +171,7 @@ class Accounts:
             tx.execute("update identity.users set status = 'active' where id = %s and status = 'pending'", [user_id])
             tx.audit("account.verify_email", "user", user_id, after={"status": "active"})
 
-    def sign_in(self, email: str, password: str, ip: str, device: str | None) -> SignedIn | WrongTry:
+    def sign_in(self, email: str, password: str, ip: str, device: str | None) -> Opened | WrongTry:
         """A wrong try for a real account, an unknown and an erased address all do the same work here.
 
         The slow password check holds no lock and writes nothing, so tries for a real account run side by side like
@@ -218,14 +213,9 @@ class Accounts:
                 [new_hash, user_id],
             )
             tx.execute("update identity.users set last_seen_at = now() where id = %s", [user_id])
-            session = tx.row(
-                "insert into identity.sessions (user_id, sign_in_method, device_name, ip_address, expires_at)"
-                " values (%s, 'password', %s, %s, now() + %s) returning id",
-                [user_id, device, ip, SESSION_AT_MOST],
-            )
-            assert session is not None
-            tx.audit("account.sign_in", "user", user_id, after={"session_id": session["id"]})
-            return SignedIn(session["id"], user_id)
+            opened = open_session(tx, self._limits, user_id, "password", device, ip)
+            tx.audit("account.sign_in", "user", user_id, after={"session_id": opened.session_id})
+            return opened
 
     def record_wrong_try(self, wrong: WrongTry, ip: str) -> None:
         """The same audit entry, and so the same wait for the audit chain, whether or not the account exists.
@@ -236,6 +226,12 @@ class Accounts:
         # account has. password_logins.failed_count therefore stays 0.
         with self._db.region_wide("account.sign_in", Actor("system", ip_address=ip), writable=True) as tx:
             tx.audit("account.sign_in", "user", wrong.user_id, succeeded=False, reason="Wrong email or password")
+
+    def record_wrong_current_password(self, user_id: UUID, session_id: UUID, ip: str) -> None:
+        """A wrong current password names the person and the session that tried it, unlike a wrong sign-in."""
+        actor = Actor("user", user_id, ip or None, session_id)
+        with self._db.region_wide("me.change_password", actor, writable=True) as tx:
+            tx.audit("me.change_password", "user", user_id, succeeded=False, reason="Wrong current password")
 
     def sign_out(self, session_id: UUID, user_id: UUID, ip: str) -> None:
         actor = Actor("user", user_id, ip, session_id)
@@ -283,10 +279,38 @@ class Accounts:
             # Opening the mail proves the address. Links of earlier sign-ups must not bring back their password.
             _switch_off_links(tx, user_id, "verify_email")
             tx.execute("update identity.users set status = 'active' where id = %s and status = 'pending'", [user_id])
-            ended = tx.execute(
-                "update identity.sessions set ended_at = now(), end_reason = 'password_change'"
-                " where user_id = %s and ended_at is null",
-                [user_id],
-            )
+            ended = end_sessions(tx, user_id, "password_change")
             tx.audit("account.reset_password", "user", user_id, after={"sessions_ended": ended})
             return email
+
+    def change_password(self, user_id: UUID, session_id: UUID, current: str, new: str, ip: str) -> WrongTry | None:
+        """Changes the password of a signed-in person and ends every other session; this one stays.
+
+        A wrong current password returns WrongTry, so the caller counts it like a wrong sign-in. The slow check
+        holds no lock, as in sign_in.
+        """
+        actor = Actor("user", user_id, ip or None, session_id)
+        with self._db.region_wide("me.change_password", actor) as tx:
+            found = tx.row(
+                "select p.password_hash, p.login_email, u.display_name from identity.password_logins p"
+                " join identity.users u on u.id = p.user_id where p.user_id = %s",
+                [user_id],
+            )
+        if found is None:
+            raise ApiError(409, "no_password", "This account signs in with Microsoft, so it has no password here.")
+        if not verify_password(current, found["password_hash"]):
+            return WrongTry(user_id)
+        if problem := self.password_problem(new, str(found["login_email"]), found["display_name"]):
+            raise _weak(problem, "new_password")
+        new_hash = hash_password(new)
+        with self._db.region_wide("me.change_password", actor, writable=True) as tx:
+            changed = tx.execute(
+                "update identity.password_logins set password_hash = %s, changed_at = now()"
+                " where user_id = %s and password_hash = %s",
+                [new_hash, user_id, found["password_hash"]],
+            )
+            if not changed:  # changed by a reset in the meantime
+                raise ApiError(409, "changed_by_someone_else", "The password was just changed. Sign in again.")
+            ended = end_sessions(tx, user_id, "password_change", keep=session_id)
+            tx.audit("me.change_password", "user", user_id, after={"other_sessions_ended": ended})
+        return None

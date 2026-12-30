@@ -49,6 +49,14 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     "account.sign_out": frozenset({"app_sign_in"}),
     "account.forgot_password": frozenset({"app_sign_in"}),
     "account.reset_password": frozenset({"app_sign_in"}),
+    # Sessions and the person's own account. A session belongs to a person, not to an organization.
+    "session.check": frozenset({"app_sign_in"}),
+    "session.refresh": frozenset({"app_sign_in"}),
+    "session.list": frozenset({"app_sign_in"}),
+    "session.end": frozenset({"app_sign_in"}),
+    "me.read": frozenset({"app_sign_in"}),
+    "me.change": frozenset({"app_sign_in"}),
+    "me.change_password": frozenset({"app_sign_in"}),
 }
 
 
@@ -111,12 +119,14 @@ class Transaction:
         reason: str | None = None,
         is_write: bool = True,
         succeeded: bool = True,
+        actor: Actor | None = None,
     ) -> None:
         """Writes the audit entry in this transaction, so it is saved together with the change or not at all.
 
         Values whose name says they hold a secret or a prompt are removed, the same way the logs do it.
+        actor is for work that learns who acts only inside the transaction, such as a renewal found by its token.
         """
-        a = self.actor
+        a = actor or self.actor
         self.execute(
             "insert into ops.audit_events (organization_id, actor_kind, actor_id, action, is_write, succeeded,"
             " resource_kind, resource_id, before_value, after_value, reason, ip_address, session_id)"

@@ -27,6 +27,10 @@ What has been decided, and what is still open. All decisions below are from Dece
 | A caller sets no output limit | The project's standard limit of 8,000 tokens applies | [Gateway inner workings](architecture/gateway-internals.md) |
 | Invitations and password links | Invitations work for 7 days, password links for 30 minutes | [Screens](screens.md) |
 | Email confirmation and sessions | A confirmation link works for 24 hours. Access lasts 10 minutes before it is renewed. A session ends after 12 hours without use, and after 30 days in any case | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
+| Ending a session | Refused at once: every signed-in request checks that its session is still open | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
+| Renewals in the audit log | Every renewal leaves an audit entry, like every other change | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
+| "Sign out all devices" | Signs out this device too. A password change keeps this device signed in | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
+| Changes from another website | Every change must send the website's own address as its Origin. A change without one is refused too | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
 | Lists | 50 rows on a page, at most 200 | [API](architecture/api.md) |
 | Second step | Needed from everyone in a new organization; administrators always need it | [Database](architecture/database.md) |
 | Models of an organization | The platform owner chooses which models each organization may use. Its own models, projects and keys stay inside that list | [Database](architecture/database.md) |

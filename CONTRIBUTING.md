@@ -70,17 +70,28 @@ It runs only once. Nobody in the example data has a password.
 
 ### Creating an account
 
-The sign-in pages come in step 1.12. Until then, an account can be made through the API:
+The sign-in pages come in step 1.12. Until then, an account can be made through the API. Every change must
+name the website's own address as its `Origin`, the way a browser does, or it is refused:
 
 ```bash
-curl http://localhost:8080/api/v1/auth/sign-up -H "Content-Type: application/json"   -d '{"email": "sara@northwind.example", "password": "quiet-mountain-lakes-at-dawn", "display_name": "Sara"}'
+site=http://localhost:8080
+curl $site/api/v1/auth/sign-up -H "Origin: $site" -H "Content-Type: application/json"   -d '{"email": "sara@northwind.example", "password": "quiet-mountain-lakes-at-dawn", "display_name": "Sara"}'
 ```
 
 The confirmation mail is in the local mailbox at <http://localhost:8025>. Its link holds a `token` after `#`:
 
 ```bash
-curl http://localhost:8080/api/v1/auth/verify-email -H "Content-Type: application/json" -d '{"token": "..."}'
-curl -c cookies.txt http://localhost:8080/api/v1/auth/sign-in -H "Content-Type: application/json"   -d '{"email": "sara@northwind.example", "password": "quiet-mountain-lakes-at-dawn"}'
+curl $site/api/v1/auth/verify-email -H "Origin: $site" -H "Content-Type: application/json" -d '{"token": "..."}'
+curl -c cookies.txt $site/api/v1/auth/sign-in -H "Origin: $site" -H "Content-Type: application/json"   -d '{"email": "sara@northwind.example", "password": "quiet-mountain-lakes-at-dawn"}'
+```
+
+Signed in, the cookies give access for 10 minutes, and renewal gives 10 more:
+
+```bash
+curl -b cookies.txt $site/api/v1/me                    # my profile and organizations
+curl -b cookies.txt $site/api/v1/me/sessions           # my devices
+curl -b cookies.txt -c cookies.txt -X POST $site/api/v1/auth/refresh -H "Origin: $site"
+curl -b cookies.txt -X DELETE $site/api/v1/me/sessions -H "Origin: $site"   # sign out on every device
 ```
 
 A password needs at least 15 characters, and a few unusual words in a row are easy to remember. Leaked passwords

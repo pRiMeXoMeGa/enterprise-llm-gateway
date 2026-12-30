@@ -278,8 +278,10 @@ paths:
       - Sign-in
       summary: Renew the session
       x-permission: refresh_cookie
-      description: Each refresh token works once. A second use within 10 seconds, for example from another tab, is refused
-        without harm. A later second use ends the session.
+      description: Sends the renewal cookie, __Secure-refresh, which the browser sends to this address only, and gives a new
+        access cookie and a new renewal cookie. Each renewal token works once. A second use within 10 seconds, for example
+        from another tab, is refused with 409 and changes nothing. A later second use ends the session, as does a session
+        unused for 12 hours or older than 30 days.
       security: []
       responses:
         '204':
@@ -455,8 +457,9 @@ paths:
       operationId: changeMe
       tags:
       - My account
-      summary: Change my name or time zone
+      summary: Change my name, language, time zone or release notes choice
       x-permission: signed_in
+      description: An empty language or time zone means the organization's.
       requestBody:
         required: true
         content:
@@ -504,7 +507,8 @@ paths:
       - My account
       summary: Change my password
       x-permission: signed_in
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: Ends every other session; this one stays. Wrong current passwords count like wrong sign-ins. Asks for the
+        second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       requestBody:
         required: true
@@ -535,6 +539,7 @@ paths:
       - My account
       summary: List my devices
       x-permission: signed_in
+      description: Open sessions only, newest first. current marks the device that asks.
       parameters:
       - $ref: '#/components/parameters/limit'
       - $ref: '#/components/parameters/cursor'
@@ -565,6 +570,7 @@ paths:
       - My account
       summary: Sign out all devices
       x-permission: signed_in
+      description: This device too.
       responses:
         '204':
           description: Done.
@@ -7019,7 +7025,8 @@ components:
       type: apiKey
       in: cookie
       name: __Host-session
-      description: Short-lived, HttpOnly, Secure, SameSite=Lax. Every change must also come from this website's own address.
+      description: Short-lived, HttpOnly, Secure, SameSite=Lax. Every change (POST, PUT, PATCH, DELETE) must also send this
+        website's own address as its Origin, or it is refused with 403 wrong_origin.
   parameters:
     from:
       name: from
@@ -7260,6 +7267,9 @@ components:
           - suspended
           - token_reuse
           - null
+        current:
+          type: boolean
+          description: The device that asks.
     SecondFactor:
       type: object
       required:
