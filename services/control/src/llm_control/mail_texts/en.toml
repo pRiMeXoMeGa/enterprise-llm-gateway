@@ -1,0 +1,42 @@
+# The mails Control sends, in English. Another language is a copy of this file with the same names.
+# {link} and {minutes} are filled in when the mail is sent. Keep every one of them.
+# Mails hold no name: anyone can sign up with an address that is not theirs, and choose any name.
+
+[verify_email]
+subject = "Confirm your email address"
+text = """
+Hello,
+
+Please confirm your email address to finish creating your account:
+
+{link}
+
+The link works once, for 24 hours. If you did not create an account, you can ignore this mail.
+"""
+
+[already_registered]
+subject = "You already have an account"
+text = """
+Hello,
+
+Someone tried to create an account with this email address, but you already have one.
+
+If it was you, sign in, or choose a new password here:
+
+{link}
+
+If it was not you, you can ignore this mail. Nothing has changed.
+"""
+
+[reset_password]
+subject = "Choose a new password"
+text = """
+Hello,
+
+Someone asked to choose a new password for your account. If it was you, open this link:
+
+{link}
+
+The link works once, for {minutes} minutes. Choosing a new password signs you out on every device.
+If it was not you, you can ignore this mail. Your password has not changed.
+"""

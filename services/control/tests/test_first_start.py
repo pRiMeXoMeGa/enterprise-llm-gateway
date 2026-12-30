@@ -28,6 +28,7 @@ def test_each_part_gets_only_the_secrets_it_needs(tmp_path: Path) -> None:
         "worker/app_worker",
         "migrate/owner_password",
         "control/vault_key",
+        "control/session_key",
         "gateway/vault_key",
     } <= files
     assert {f"migrate/{login}" for login in LOGINS} <= files
@@ -39,7 +40,7 @@ def test_secrets_are_long_random_and_different(tmp_path: Path) -> None:
     values = [
         v
         for k, v in read_all(tmp_path).items()
-        if k in {"postgres/password", "control/valkey_password"} or k.startswith("migrate/app_")
+        if k in {"postgres/password", "control/valkey_password", "control/session_key"} or k.startswith("migrate/app_")
     ]
     assert all(len(v) >= 40 for v in values)
     assert len(set(values)) == len(values)
@@ -88,3 +89,16 @@ def test_secret_files_cannot_be_changed_by_the_services(tmp_path: Path) -> None:
     create_secrets(tmp_path)
     mode = (tmp_path / "postgres" / "password").stat().st_mode
     assert not mode & (stat.S_IWGRP | stat.S_IWOTH)
+
+
+def test_a_copy_from_before_gets_its_new_secrets_and_keeps_the_old(tmp_path: Path) -> None:
+    create_secrets(tmp_path)
+    before = read_all(tmp_path)
+    (tmp_path / "control" / "session_key").chmod(0o644)
+    (tmp_path / "control" / "session_key").unlink()
+    create_secrets(tmp_path)
+    after = read_all(tmp_path)
+    assert after.keys() == before.keys()
+    assert {k: v for k, v in after.items() if k != "control/session_key"} == {
+        k: v for k, v in before.items() if k != "control/session_key"
+    }

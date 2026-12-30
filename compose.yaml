@@ -105,6 +105,14 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       DATABASE_PASSWORD_FILE: /run/secrets/llm/app_control
       PLATFORM_DATABASE_PASSWORD_FILE: /run/secrets/llm/app_platform
+      SIGN_IN_DATABASE_PASSWORD_FILE: /run/secrets/llm/app_sign_in
+      SESSION_KEY_FILE: /run/secrets/llm/session_key
+      TRUST_PROXY: "true"  # Control is reached only through the website, which passes the caller's address
+      SIGN_IN_SLOW_AFTER: ${SIGN_IN_SLOW_AFTER:-3}
+      SIGN_IN_LOCK_AFTER: ${SIGN_IN_LOCK_AFTER:-10}
+      SIGN_IN_LOCK_MINUTES: ${SIGN_IN_LOCK_MINUTES:-15}
+      SIGN_IN_ADDRESS_LIMIT: ${SIGN_IN_ADDRESS_LIMIT:-50}
+      LEAKED_PASSWORDS_FILE: ${LEAKED_PASSWORDS_FILE:-}
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
       SECRET_STORE_KEY_FILE: /run/secrets/llm/vault_key
       TEST_MODEL_URL: ${TEST_MODEL_URL-http://test-model:8010}

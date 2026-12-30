@@ -13,7 +13,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 **Part B. People and customers**
 
-- [ ] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password
+- [x] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password · December 30, 2026
 - [ ] [1.06](release-1.md#106-sessions-renewal-and-devices) Sessions, renewal and devices
 - [ ] [1.07](release-1.md#107-second-step-recovery-codes-and-first-setup) Second step, recovery codes and first setup
 - [ ] [1.08](release-1.md#108-microsoft-company-sign-in) Microsoft company sign-in
@@ -205,3 +205,15 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-29 | 1.04 | Commas in unquoted YAML text had split two descriptions in `api/gateway.openapi.yaml`. They are quoted now, and an API check catches stray keys |
 | 2026-12-29 | 1.04 | Web addresses in the region files are examples (`uae.example.com`). Production refuses to start until PUBLIC_URL matches the file's address, so a real deployment must bring its own file |
 | 2026-12-29 | 1.04 | The example data fills 24 of the 53 customer tables. The test that every table is empty without an organization is strongest for those; database/tests/checks.sql covers the policy of every table |
+| 2026-12-30 | 1.05 | Argon2id comes from the cryptography library already in use (version 51 writes and checks the standard `$argon2id$` text). No new library |
+| 2026-12-30 | 1.05 | The leaked-password list is the NCSC's 100,000 most used passwords from SecLists (MIT), cut to 46,483 of 8 characters or more, in `services/control/src/llm_control/data`. `LEAKED_PASSWORDS_FILE` adds a bigger list of one's own |
+| 2026-12-30 | 1.05 | Sign-in already creates a row in `identity.sessions` and a signed `__Host-session` cookie that lasts 10 minutes. Step 1.06 adds the refresh token, the 12-hour and 30-day limits as settings, the website-address check and devices |
+| 2026-12-30 | 1.05 | The session cookie is signed with a key that `init_secrets` creates in Control's secrets. Copies from before get it on their next start, and keep every other secret |
+| 2026-12-30 | 1.05 | Mails hold no name and go out after the answer, from the request itself. If Control stops in between, the mail is lost and the person asks again. A later step may move mail to the Worker with a queue |
+| 2026-12-30 | 1.05 | Mail links point to `/verify-email#token=` and `/reset-password#token=` on PUBLIC_URL. Step 1.12 builds those pages; they read the token after `#` and send it to the API |
+| 2026-12-30 | 1.05 | Limits on tries are counted in Valkey under `auth:` keys. They are lost if Valkey loses its data, which only makes them start again from zero |
+| 2026-12-30 | 1.05 | `TRUST_PROXY=true` is set in Compose only: Control believes the X-Real-IP header from nginx. A deployment that exposes Control directly must leave it off |
+| 2026-12-30 | 1.05 | `invitation_token` in sign-up is accepted but not used yet. Step 1.09 must use it to join the invited organization once the address is confirmed |
+| 2026-12-30 | 1.05 | signIn always answers `signed_in` for now. Step 1.07 must answer `second_factor_needed` when the person has a second step, and allow 8-character passwords then |
+| 2026-12-30 | 1.05 | Bot protection inside the region and new-device alerts, from the identity document, are not built yet. No step names them; they could join 1.06 or 1.27 |
+| 2026-12-30 | 1.05 | A test now also checks that every served address is named after its operationId and answers with the documented code |
