@@ -74,6 +74,13 @@ def _reply(status: int, body: dict[str, Any], headers: Mapping[str, str] | None 
     return JSONResponse(body, status_code=status, headers=dict(headers) if headers else None)
 
 
+def api_error_response(exc: ApiError) -> JSONResponse:
+    """The answer for an ApiError outside a route, such as in a middleware inside the request ID middleware."""
+    return _reply(
+        exc.status, error_body(exc.status, exc.code, exc.message, request_id.get(), exc.param, exc.fields), exc.headers
+    )
+
+
 def _field_name(location: tuple[Any, ...]) -> str:
     parts = [str(p) for p in location if p not in ("body", "query", "path", "header", "cookie")]
     return ".".join(parts) or "body"

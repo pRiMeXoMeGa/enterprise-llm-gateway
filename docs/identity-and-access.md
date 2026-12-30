@@ -32,11 +32,12 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 
 ### Sessions and refresh tokens
 
-- The browser holds only a secure, HttpOnly cookie, with no tokens in browser storage
-- Access tokens last 10 minutes
-- Each refresh token works once; reuse of an old one more than 10 seconds later cancels the whole session family ([RFC 9700](https://www.rfc-editor.org/info/rfc9700/))
-- Sessions end after 12 hours without use, and after 30 days in any case
-- Users see their devices and can sign out of any or all of them
+- The browser holds only two secure, HttpOnly cookies, with no tokens in browser storage. `__Host-session` gives access for 10 minutes. `__Secure-refresh` holds the renewal token; the browser sends it only to `/api/v1/auth/refresh`, and never from another website (SameSite=Strict)
+- Access tokens last 10 minutes, and every signed-in request also checks that its session is still open, so a session ended elsewhere is refused at once
+- Each refresh token works once; reuse of an old one more than 10 seconds later cancels the whole session family ([RFC 9700](https://www.rfc-editor.org/info/rfc9700/)). Within 10 seconds, for example from a second tab, it is refused with 409 and changes nothing, because that tab already has the new cookies
+- Sessions end after 12 hours without use, and after 30 days in any case (`SESSION_IDLE_HOURS`, `SESSION_MAX_DAYS`). Every renewal leaves an audit entry
+- Changes (POST, PUT, PATCH, DELETE) are accepted only when their `Origin` is the website's own address. One without an `Origin` is refused too
+- Users see their devices, named from the browser's description such as "Firefox · Windows", and can sign out of any of them, or of all of them including this one. A password change ends every other session
 - Ask for the second factor again before saving credentials, creating keys or restoring backups
 
 ### Applications calling the API

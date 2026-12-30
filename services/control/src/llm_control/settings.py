@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel, FilePath, SecretStr, field_validator
+from pydantic import AnyHttpUrl, BaseModel, Field, FilePath, SecretStr, field_validator
 
 from llm_control.mail import MailSettings
 from llm_control.throttle import LimitSettings
@@ -53,6 +53,9 @@ class ControlSettings(
     sign_in_database_password: SecretFile
     # Signs the session cookie. Created at random on the first start.
     session_key: SecretFile
+    # A session ends after this many hours without use, and this many days after sign-in in any case.
+    session_idle_hours: int = Field(12, ge=1, le=720)
+    session_max_days: int = Field(30, ge=1, le=365)
     # true only when Control is reached solely through the website, which passes the caller's IP address.
     trust_proxy: bool = False
     # A bigger list of leaked passwords, one per line, on top of the one inside the product.

@@ -14,7 +14,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 **Part B. People and customers**
 
 - [x] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password · December 30, 2026 · [PR 5](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/5)
-- [ ] [1.06](release-1.md#106-sessions-renewal-and-devices) Sessions, renewal and devices
+- [x] [1.06](release-1.md#106-sessions-renewal-and-devices) Sessions, renewal and devices · December 30, 2026 · [PR 7](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/7)
 - [ ] [1.07](release-1.md#107-second-step-recovery-codes-and-first-setup) Second step, recovery codes and first setup
 - [ ] [1.08](release-1.md#108-microsoft-company-sign-in) Microsoft company sign-in
 - [ ] [1.09](release-1.md#109-organizations-roles-people-and-invitations) Organizations, roles, people and invitations
@@ -222,3 +222,12 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-30 | Review | Every audit entry of the whole region waits for one lock, which keeps the chain of fingerprints in order. Each wrong sign-in writes one, and step 1.06's renewals will too. Load tests in 1.36 should measure it; a chain per day or per kind of work would remove the wait |
 | 2026-12-30 | Review | `password_logins.failed_count` and `locked_until` are no longer written: tries are counted in Valkey, and every wrong try is in the audit log. A later migration may remove both columns |
 | 2026-12-30 | Review | Sign-in tests give each client its own made-up IPv6 address from `2001:db8::/32`, so the limits of two tests never meet. The test of many tries at once waits for a floor of one second, because ten password checks keep a small computer busy longer than half a second |
+| 2026-12-30 | 1.06 | Every signed-in request checks its session in the database with the sign-in login (`session.check`), so ending a session works at once. It is one small read; Control's sign-in pool has 5 connections plus 5 extra |
+| 2026-12-30 | 1.06 | Renewal tokens go in the `__Secure-refresh` cookie, sent only to `/api/v1/auth/refresh`. A `__Host-` name is not possible, because that needs the path `/` |
+| 2026-12-30 | 1.06 | Every change must carry the website's address as its `Origin`. The curl examples in CONTRIBUTING.md and the CI journey send it. A future API for scripts, with keys instead of cookies, may skip this check |
+| 2026-12-30 | 1.06 | The website (1.12) renews when a request answers 401 `not_signed_in` or shortly before 10 minutes, and only while the person is active, or the 12-hour limit never ends a session left open in a tab |
+| 2026-12-30 | 1.06 | A 409 `already_renewed` from renewal means another tab just renewed: the website retries the request with the cookies it now has |
+| 2026-12-30 | 1.06 | changePassword does not ask for the second step yet. Step 1.07 adds it when the last check is more than 10 minutes old |
+| 2026-12-30 | 1.06 | The device name is the browser and system only, such as "Firefox · Windows", from a small built-in list. Product names are not translated, so the name needs no language file |
+| 2026-12-30 | 1.06 | getMe already lists organizations and permissions from memberships and roles. With no organization yet, the list is empty until 1.09 |
+| 2026-12-30 | 1.06 | The test helpers for sign-in moved to the root conftest.py, so Control's test files can share them |

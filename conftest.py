@@ -6,14 +6,24 @@ Without the TEST_* settings these tests are skipped, unless REQUIRE_SERVICES=1, 
 there a missing service is a failure, so a skip can never hide a problem.
 """
 
+import json
 import os
+import re
 import secrets
-from collections.abc import Iterator
+import threading
+import time
+import urllib.parse
+import urllib.request
+import uuid
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg import sql
 
 ROOT = Path(__file__).resolve().parent
@@ -151,3 +161,125 @@ def control_env(folder: Path, **extra: str) -> dict[str, str]:
         "PUBLIC_URL": "https://uae.example.com",
         **extra,
     }
+
+
+# People who sign in to Control ---------------------------------------------------------------------------------------
+# Each test gets its own made-up addresses and its own IP address, so the limits of one test never touch another.
+
+GOOD = "quiet-mountain-lakes-at-dawn"
+NEW = "seven-green-kites-over-the-bay"
+
+type Client = Callable[..., TestClient]
+
+
+@pytest.fixture(scope="module")
+def database(services: Services, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
+    name = "test_" + secrets.token_hex(6)
+    with services.connect() as c:
+        c.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
+    try:
+        yield name, migrated(services, name, tmp_path_factory.mktemp("logins"))
+    finally:
+        with services.connect() as c:
+            c.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
+
+
+@pytest.fixture
+def control(services: Services, database: tuple[str, Path], tmp_path: Path) -> Iterator[Client]:
+    """Starts Control with the given settings. Answers come at once unless a test asks for the delay.
+
+    Every client sends the website's own address as its Origin, as a browser on the website does.
+    """
+    from llm_control.app import create_app
+    from llm_control.settings import ControlSettings
+    from llm_shared.settings import load
+
+    name, logins = database
+    opened: list[TestClient] = []
+
+    def start(**settings: str) -> TestClient:
+        env = control_env(
+            tmp_path / f"control-{len(opened)}",
+            **login_env(services, name),
+            DATABASE_PASSWORD_FILE=str(logins / "app_control"),
+            PLATFORM_DATABASE_PASSWORD_FILE=str(logins / "app_platform"),
+            SIGN_IN_DATABASE_PASSWORD_FILE=str(logins / "app_sign_in"),
+            VALKEY_HOST=services.valkey_host,
+            VALKEY_PORT=str(services.valkey_port),
+            VALKEY_PASSWORD_FILE=write_secret(tmp_path, "valkey", services.valkey_password),
+            LOCAL_MAILBOX_HOST=services.mailpit_host,
+            LOCAL_MAILBOX_PORT=str(services.mailpit_smtp_port),
+            **{"TRUST_PROXY": "true", "PUBLIC_ANSWER_SECONDS": "0", **settings},
+        )
+        client = TestClient(create_app(load(ControlSettings, env)), base_url="https://testserver")
+        # A made-up address of its own, from the range kept for examples, so no two clients ever share one.
+        client.headers["x-real-ip"] = f"2001:db8::{secrets.token_hex(2)}:{secrets.token_hex(2)}:{secrets.token_hex(2)}"
+        client.headers["origin"] = env["PUBLIC_URL"]
+        opened.append(client.__enter__())
+        return client
+
+    yield start
+    for client in opened:
+        client.__exit__(None, None, None)
+
+
+def address() -> str:
+    return f"made-up-{uuid.uuid4().hex[:12]}@northwind.example"
+
+
+def mails(services: Services, to: str, wait: float = 5.0) -> list[str]:
+    """The texts of every mail sent to one address, oldest first."""
+    base = f"http://{services.mailpit_host}:{services.mailpit_http_port}/api/v1"  # the local test mailbox
+    deadline = time.monotonic() + wait
+    while True:
+        query = urllib.parse.quote(f'to:"{to}"')
+        with urllib.request.urlopen(f"{base}/search?query={query}", timeout=5) as r:  # noqa: S310  (http only)
+            found = json.load(r)["messages"]
+        if found or time.monotonic() > deadline:
+            break
+        time.sleep(0.1)
+    texts = []
+    for m in reversed(found):
+        with urllib.request.urlopen(f"{base}/message/{m['ID']}", timeout=5) as r:  # noqa: S310  (http only)
+            texts.append(json.load(r)["Text"])
+    return texts
+
+
+def token(text: str) -> str:
+    found = re.search(r"#token=([A-Za-z0-9_-]+)", text)
+    assert found is not None, text
+    return found.group(1)
+
+
+def sign_up(client: TestClient, email: str, password: str = GOOD) -> None:
+    r = client.post("/api/v1/auth/sign-up", json={"email": email, "password": password, "display_name": "Made-up"})
+    assert r.status_code == 202, r.text
+
+
+def confirmed(client: TestClient, services: Services, email: str, password: str = GOOD) -> None:
+    sign_up(client, email, password)
+    r = client.post("/api/v1/auth/verify-email", json={"token": token(mails(services, email)[-1])})
+    assert r.status_code == 204, r.text
+
+
+def sign_in(client: TestClient, email: str, password: str = GOOD) -> Any:
+    return client.post("/api/v1/auth/sign-in", json={"email": email, "password": password})
+
+
+def owner_row(services: Services, database: tuple[str, Path], query: str, params: list[Any]) -> tuple[Any, ...]:
+    with services.connect(database[0]) as c:
+        found = c.execute(query.encode(), params).fetchone()
+    assert found is not None
+    return tuple(found)
+
+
+def at_once(count: int, call: Callable[[], Any]) -> list[Any]:
+    """Sends count requests at the same moment, the way an attacker's script would."""
+    start = threading.Barrier(count)
+
+    def one() -> Any:
+        start.wait()
+        return call()
+
+    with ThreadPoolExecutor(count) as pool:
+        return list(pool.map(lambda _: one(), range(count)))

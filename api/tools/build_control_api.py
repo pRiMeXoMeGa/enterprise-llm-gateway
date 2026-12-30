@@ -124,6 +124,7 @@ for n, t in (("display_name", {"type": "string"}), ("contact_email", {"type": "s
 line = {"type": "object", "additionalProperties": False, "required": ["unit", "usd_per_million"],
         "properties": {c["name"]: field(c) for c in COLUMNS["catalog.price_lines"] if c["name"] != "price_version_id"}}
 schemas["PriceLine"] = line
+schemas["Session"]["properties"]["current"] = {"type": "boolean", "description": "The device that asks."}
 schemas["Price"]["properties"]["lines"] = {"type": "array", "items": ref("PriceLine")}
 schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, "items": ref("PriceLine")}
 schemas["PriceInput"]["required"].append("lines")
@@ -242,7 +243,7 @@ op("post", "/auth/sign-in", "signIn", "Sign in with email and password", "public
 op("post", "/auth/second-factor", "finishSecondFactor", "Enter the second factor", "public", body=obj(code="secret"), notes="Works only with the short-lived cookie set by the first step.")
 op("post", "/auth/password/forgot", "forgotPassword", "Ask for a password reset email", "public", body=obj(email="s"), status=202)
 op("post", "/auth/password/reset", "resetPassword", "Set a new password", "public", body=obj(token="secret", password="secret"), notes="Ends every session of this person.")
-op("post", "/auth/refresh", "refreshSession", "Renew the session", "refresh_cookie", notes="Each refresh token works once. A second use within 10 seconds, for example from another tab, is refused without harm. A later second use ends the session.")
+op("post", "/auth/refresh", "refreshSession", "Renew the session", "refresh_cookie", notes="Sends the renewal cookie, __Secure-refresh, which the browser sends to this address only, and gives a new access cookie and a new renewal cookie. Each renewal token works once. A second use within 10 seconds, for example from another tab, is refused with 409 and changes nothing. A later second use ends the session, as does a session unused for 12 hours or older than 30 days.")
 op("post", "/auth/sign-out", "signOut", "Sign out on this device", "signed_in")
 
 group("First setup", "Creates the first platform owner of a new region from a link that works once, for one hour. Three steps: own account, second step, emergency account.")
@@ -253,12 +254,12 @@ op("post", "/setup/emergency-account", "createEmergencyAccount", "Add an emergen
 group("My account", "What a signed-in person can do for themselves.")
 op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "required": ["user", "organizations"], "properties": {
     "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}}})
-op("patch", "/me", "changeMe", "Change my name or time zone", "signed_in", body="UserChange", reply="User")
+op("patch", "/me", "changeMe", "Change my name, language, time zone or release notes choice", "signed_in", body="UserChange", reply="User", notes="An empty language or time zone means the organization's.")
 op("post", "/me/confirm", "confirmSecondFactor", "Repeat the second factor before a sensitive action", "signed_in", body=obj(code="secret"))
-op("post", "/me/password", "changePassword", "Change my password", "signed_in", body=obj(current_password="secret", new_password="secret"), step_up=True)
-op("get", "/me/sessions", "listMySessions", "List my devices", "signed_in", reply="Session", paged=True)
+op("post", "/me/password", "changePassword", "Change my password", "signed_in", body=obj(current_password="secret", new_password="secret"), step_up=True, notes="Ends every other session; this one stays. Wrong current passwords count like wrong sign-ins.")
+op("get", "/me/sessions", "listMySessions", "List my devices", "signed_in", reply="Session", paged=True, notes="Open sessions only, newest first. current marks the device that asks.")
 op("delete", "/me/sessions/{session_id}", "endMySession", "Sign out one device", "signed_in")
-op("delete", "/me/sessions", "endAllMySessions", "Sign out all devices", "signed_in")
+op("delete", "/me/sessions", "endAllMySessions", "Sign out all devices", "signed_in", notes="This device too.")
 op("get", "/me/second-factors", "listMySecondFactors", "List my second factors", "signed_in", reply="SecondFactor", paged=True)
 op("post", "/me/second-factors", "addSecondFactor", "Add an authenticator app", "signed_in", body="SecondFactorInput", reply=obj(id="u", setup_address="s", recovery_codes="l"), status=201, step_up=True, notes="The setup address and recovery codes are shown once.")
 op("post", "/me/second-factors/{factor_id}/confirm", "confirmNewSecondFactor", "Switch on a new authenticator app", "signed_in", body=obj(code="secret"))
@@ -440,7 +441,7 @@ spec = {
              "description": "Built from the database design by tools/build_control_api.py. x-permission names the permission each call needs, and x-second-factor marks calls that ask for the second factor again."},
     "servers": [{"url": "https://{region}.{domain}/api/v1", "variables": {"region": {"default": "uae", "enum": ["uae", "eu", "india", "us"]}, "domain": {"default": "example.com"}}}],
     "security": [{"session": []}], "tags": tags, "paths": paths,
-    "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "__Host-session", "description": "Short-lived, HttpOnly, Secure, SameSite=Lax. Every change must also come from this website's own address."}},
+    "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "__Host-session", "description": "Short-lived, HttpOnly, Secure, SameSite=Lax. Every change (POST, PUT, PATCH, DELETE) must also send this website's own address as its Origin, or it is refused with 403 wrong_origin."}},
                    "parameters": parameters, "schemas": schemas,
                    "responses": {"Error": {"description": "Like the Gateway's errors: message, type, param and code, with the request ID and a message for each field that needs fixing.", "content": {"application/json": {"schema": ref("Error")}}}}},
 }
