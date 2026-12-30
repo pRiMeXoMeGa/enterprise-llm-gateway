@@ -142,8 +142,11 @@ class FirstSetup:
             )
             assert user is not None
             user_id: UUID = user["id"]
+            # Confirmed from the start: a sign-up with this address then gets "you already have an account", and only
+            # the link below can set the password. Otherwise a stranger's sign-up link could set it first.
             tx.execute(
-                "insert into identity.password_logins (user_id, login_email, password_hash) values (%s, %s, %s)",
+                "insert into identity.password_logins (user_id, login_email, password_hash, verified_at)"
+                " values (%s, %s, %s, now())",
                 [user_id, email, unusable],
             )
             tx.execute(

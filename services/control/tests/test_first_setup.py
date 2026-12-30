@@ -261,3 +261,29 @@ def test_the_link_is_never_in_the_logs(control: Client, link: str, caplog: pytes
     make_owner(client, link, address())
     assert link not in caplog.text
     assert os.environ.get("NO_SUCH_SETTING") is None
+
+
+def test_nobody_can_take_over_an_emergency_account_by_signing_up_with_its_address(
+    control: Client, services: Services, link: str
+) -> None:
+    """Review of 1.07: a new emergency account's address counts as confirmed, so only its own link sets a password."""
+    owner, helper_email = control(), address()
+    make_owner(owner, link, address())
+    with_app(owner)
+    assert (
+        owner.post(f"{SETUP}/emergency-account", json={"display_name": "Omar", "email": helper_email}).status_code
+        == 202
+    )
+    stranger = control()
+    r = stranger.post(
+        "/api/v1/auth/sign-up",
+        json={"email": helper_email, "password": "a-strangers-own-long-password", "display_name": "X"},
+    )
+    assert r.status_code == 202
+    texts = mails(services, helper_email)
+    assert len(texts) == 2 and "you already have one" in texts[-1] and "#token=" not in texts[-1]
+    assert sign_in(stranger, helper_email, "a-strangers-own-long-password").status_code == 401
+    assert (
+        control().post("/api/v1/auth/password/reset", json={"token": token(texts[0]), "password": GOOD}).status_code
+        == 204
+    )

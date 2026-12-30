@@ -62,7 +62,7 @@ Setup counts as finished only when all of this is done. Step 1.09, which brings 
 
 ## How we know it works
 
-- **353 Python tests pass** (301 before this step). The new ones prove that:
+- **358 Python tests pass** (301 before this step). The new ones prove that:
   - **the same code is refused the second time,** also when it is sent twice at the same moment
   - **an administrator cannot remove their last second step:** a platform owner, an organization admin, a security admin and a finance admin each tried
   - **the setup link fails after use, after an hour, and once a platform owner exists**
@@ -85,7 +85,18 @@ Setup counts as finished only when all of this is done. Step 1.09, which brings 
   - The owner signed in again: the password asked for a code, and the code let them in.
   - A second setup link was refused.
   - No cookie, password, app secret or link appeared in the logs.
-- **GitHub** now repeats part of this on every change: setup link, first owner, held at "add your second step", app with 10 recovery codes, and a second link refused.
+- **GitHub** now repeats this on every change: setup link, first owner, held at "add your second step", app switched on with a real code, emergency account named and its mail sent, and a second link refused.
+
+## Corrected after an independent review
+
+Before the pull request, the code-reviewer agent checked this step as if someone else had written it. It found six problems. Each now has a test that failed first, except the fifth, which was only a missing test:
+
+1. **A stranger could take over a new emergency account.** Before its real owner chose a password, someone could sign up with the same email address. A "confirm your email" mail followed, and if the owner clicked it, the stranger's password was set. Now the address of an emergency account counts as confirmed from the start. A sign-up with it only gets "you already have an account", and only the emergency account's own link can set the password. This was the important one: a whole platform owner could have been lost.
+2. **A password reset did not stop a sign-in that was waiting for its code.** Now the waiting sign-in remembers when the password was set, and a newer password ends it.
+3. **One waiting sign-in could be finished twice** by someone holding two right codes. Now it is taken out while its code is checked, so only one request can finish it.
+4. **Choosing a short password and removing the last app at the very same moment** could leave a short password with no second step. Now both wait for each other and check again.
+5. **No test showed that one person cannot use another person's codes.** The code was already safe; now a test proves it.
+6. **The GitHub check stopped halfway through setup.** It now switches the app on with a real code and names an emergency account too.
 
 ## Choices the owner made
 

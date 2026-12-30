@@ -18,6 +18,7 @@ from llm_control.access import SignedIn, signed_in
 from llm_control.accounts import (
     CHOOSE_PASSWORD_LINK,
     RESET_PASSWORD_LINK,
+    SECOND_STEP_EXPIRED,
     Accounts,
     Outgoing,
     SecondStepNeeded,
@@ -91,9 +92,6 @@ class SignInReply(BaseModel):
 
 
 WRONG = ApiError(401, "sign_in_failed", "The email address or the password is wrong.")
-SECOND_STEP_EXPIRED = ApiError(
-    401, "second_step_expired", "This sign-in took too long. Sign in with your password again."
-)
 
 
 def too_many(locked: Locked) -> ApiError:
@@ -215,7 +213,8 @@ def auth_router(
                 raise WRONG
             await throttle.signed_in(body.email, ip)
             if isinstance(done, SecondStepNeeded):
-                set_second_step_cookie(response, await pending.start(done.user_id, device), WAITS_SECONDS)
+                waiting = await pending.start(done.user_id, done.password_set_at, device)
+                set_second_step_cookie(response, waiting, WAITS_SECONDS)
                 return SignInReply(status="second_factor_needed")
             await signed_in_now(response, background, done, device, ip)
             return SignInReply(status="signed_in")
@@ -226,20 +225,23 @@ def auth_router(
     async def finish_second_factor(body: CodeBody, request: Request, background: BackgroundTasks) -> Response:
         start, ip = time.monotonic(), client_ip(settings, request)
         token = request.cookies.get(SECOND_STEP_COOKIE)
-        waiting = await pending.find(token)
+        waiting = await pending.take(token)  # taken out while the code is checked: one request finishes it at most
         if token is None or waiting is None:
             raise SECOND_STEP_EXPIRED
         try:
             tries = await throttle.start_code(waiting.user_id, ip)
         except Locked as e:
+            await pending.give_back(token, waiting)
             raise too_many(e) from None
-        opened = await asyncio.to_thread(accounts.finish_sign_in, waiting.user_id, body.code, ip, waiting.device)
+        opened = await asyncio.to_thread(
+            accounts.finish_sign_in, waiting.user_id, waiting.password_set_at, body.code, ip, waiting.device
+        )
         if opened is None:
+            await pending.give_back(token, waiting)
             wait = await throttle.wrong_code(waiting.user_id, ip, tries)
             await asyncio.sleep(max(0.0, start + wait - time.monotonic()))
             raise CODE_WRONG
         await throttle.right_code(waiting.user_id, ip)
-        await pending.finish(token)
         response = Response(status_code=204)
         clear_second_step_cookie(response)
         await signed_in_now(response, background, opened, waiting.device, ip)

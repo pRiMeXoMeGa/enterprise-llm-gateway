@@ -2,13 +2,16 @@
 
 import logging
 import uuid
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 
 from conftest import (
     GOOD,
+    NEW,
     ROOT,
     Client,
     Services,
@@ -375,3 +378,79 @@ def test_no_app_secret_or_recovery_code_is_stored_or_logged(
     texts = [caplog.text, str(stored[2])]
     for c in codes:
         assert all(c not in t and c.replace("-", "") not in t for t in texts)
+
+
+# Found by the review of 1.07 -----------------------------------------------------------------------------------------
+
+
+def test_a_password_reset_ends_sign_ins_waiting_for_their_code(control: Client, services: Services) -> None:
+    from conftest import mails, token
+
+    laptop, thief = control(), control()
+    email = signed_in(laptop, services)
+    secret, _ = with_app(laptop)
+    assert sign_in(thief, email).json() == {"status": "second_factor_needed"}
+    assert laptop.post("/api/v1/auth/password/forgot", json={"email": email}).status_code == 202
+    link = token(mails(services, email)[-1])
+    assert laptop.post("/api/v1/auth/password/reset", json={"token": link, "password": NEW}).status_code == 204
+    r = thief.post(FINISH, json={"code": app_code(secret, 1)})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "second_step_expired"
+
+
+def test_one_waiting_sign_in_opens_one_session_even_with_two_right_codes(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    laptop, phone = control(), control()
+    email = signed_in(laptop, services)
+    _, codes = with_app(laptop)
+    sign_in(phone, email)
+    tries = iter(codes[:2])
+    results = sorted(r.status_code for r in at_once(2, lambda: phone.post(FINISH, json={"code": next(tries)})))
+    assert results == [204, 401]
+    sessions = owner_row(
+        services,
+        database,
+        "select count(*) from identity.sessions s join identity.password_logins p on p.user_id = s.user_id"
+        " where p.login_email = %s and s.ended_at is null",
+        [email],
+    )
+    assert sessions == (2,), "the laptop's and one new one"
+
+
+def test_a_short_password_and_removing_the_last_app_at_once_never_leave_both(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    def race(client: Any, app: str) -> None:
+        change = {"current_password": GOOD, "new_password": "eight-ch"}
+        calls: list[Callable[[], Any]] = [
+            lambda: client.post("/api/v1/me/password", json=change),
+            lambda: client.delete(f"{APPS}/{app}"),
+        ]
+        order = iter(calls)
+        at_once(2, lambda: next(order)())
+
+    for _ in range(6):
+        client = control()
+        email = signed_in(client, services)
+        with_app(client)
+        race(client, client.get(APPS).json()["items"][0]["id"])
+        short, apps = owner_row(
+            services,
+            database,
+            "select p.short_password, (select count(*) from identity.second_factors f where f.user_id = p.user_id"
+            " and f.confirmed_at is not null) from identity.password_logins p where p.login_email = %s",
+            [email],
+        )
+        assert not (short and apps == 0), "a short password always keeps its second step"
+
+
+def test_one_person_cannot_use_anothers_codes(control: Client, services: Services) -> None:
+    sara, sara_phone, omar = control(), control(), control()
+    sara_email = signed_in(sara, services)
+    with_app(sara)
+    signed_in(omar, services)
+    omar_secret, omar_codes = with_app(omar)
+    sign_in(sara_phone, sara_email)
+    for code in (app_code(omar_secret, 1), omar_codes[0]):
+        assert sara_phone.post(FINISH, json={"code": code}).status_code == 400
+        assert sara.post("/api/v1/me/confirm", json={"code": code}).status_code == 400

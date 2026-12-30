@@ -12,7 +12,7 @@ cannot choose the password that the owner of the address later confirms.
 import hashlib
 import secrets
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -62,6 +62,7 @@ class SecondStepNeeded:
     """The password was right, and the person has a second step: no session until a code is entered."""
 
     user_id: UUID
+    password_set_at: datetime  # a new password before the code ends the waiting sign-in
 
 
 def is_short(password: str) -> bool:
@@ -94,6 +95,10 @@ def new_link(
     )
     return token
 
+
+SECOND_STEP_EXPIRED = ApiError(
+    401, "second_step_expired", "This sign-in took too long. Sign in with your password again."
+)
 
 LINK_REFUSED = ApiError(
     400, "link_not_valid", "This link has expired or was already used. Ask for a new one.", param="token"
@@ -214,7 +219,7 @@ class Accounts:
             return WrongTry(user_id)
         with self._db.region_wide("account.sign_in", actor, writable=True) as tx:
             now = tx.row(
-                "select p.password_hash, p.verified_at, u.status from identity.password_logins p"
+                "select p.password_hash, p.verified_at, p.changed_at, u.status from identity.password_logins p"
                 " join identity.users u on u.id = p.user_id where p.user_id = %s for update of p",
                 [user_id],
             )
@@ -236,18 +241,29 @@ class Accounts:
             )
             if has_second_step(tx, user_id):
                 tx.audit("account.sign_in", "user", user_id, after={"second_step": "needed"})
-                return SecondStepNeeded(user_id)
+                return SecondStepNeeded(user_id, now["changed_at"])
             tx.execute("update identity.users set last_seen_at = now() where id = %s", [user_id])
             opened = open_session(tx, self._limits, user_id, "password", device, ip)
             tx.audit("account.sign_in", "user", user_id, after={"session_id": opened.session_id})
             return opened
 
-    def finish_sign_in(self, user_id: UUID, given: str, ip: str, device: str | None) -> Opened | None:
-        """The second step of a sign-in. None means the code was wrong."""
+    def finish_sign_in(
+        self, user_id: UUID, password_set_at: datetime, given: str, ip: str, device: str | None
+    ) -> Opened | None:
+        """The second step of a sign-in. None means the code was wrong.
+
+        Raises SECOND_STEP_EXPIRED when the password changed since the first step: a reset shuts the door.
+        """
         actor = Actor("user", user_id, ip or None)
         with self._db.region_wide("account.second_step", actor, writable=True) as tx:
-            person = tx.row("select status from identity.users where id = %s for update", [user_id])
-            if person is None or person["status"] != "active":
+            person = tx.row(
+                "select u.status, p.changed_at from identity.users u join identity.password_logins p"
+                " on p.user_id = u.id where u.id = %s for update of u",
+                [user_id],
+            )
+            if person is None or person["changed_at"] != password_set_at:
+                raise SECOND_STEP_EXPIRED
+            if person["status"] != "active":
                 raise ApiError(403, "account_suspended", "This account is suspended. Ask your administrator.")
             kind = self._second_steps.check_code(tx, user_id, given)
             if kind is None:
@@ -322,6 +338,7 @@ class Accounts:
         """Sets the new password, ends every session of the person and returns their address."""
         with self._db.region_wide("account.reset_password", Actor("system", ip_address=ip), writable=True) as tx:
             user_id = _use_link(tx, token, "reset_password", "choose_password").user_id
+            tx.execute("select 1 from identity.users where id = %s for update", [user_id])  # as removing an app does
             person = tx.row(
                 "select p.login_email, u.display_name from identity.password_logins p"
                 " join identity.users u on u.id = p.user_id where p.user_id = %s",
@@ -368,6 +385,11 @@ class Accounts:
             raise _weak(problem, "new_password")
         new_hash = hash_password(new)
         with self._db.region_wide("me.change_password", actor, writable=True) as tx:
+            # Waits for an app being removed at the same moment, then checks again that a short password may stay.
+            tx.execute("select 1 from identity.users where id = %s for update", [user_id])
+            if is_short(new) and not has_second_step(tx, user_id):
+                problem = self.password_problem(new, str(found["login_email"]), found["display_name"])
+                raise _weak(problem or "Use at least 15 characters.", "new_password")
             changed = tx.execute(
                 "update identity.password_logins set password_hash = %s, changed_at = now(), short_password = %s"
                 " where user_id = %s and password_hash = %s",
