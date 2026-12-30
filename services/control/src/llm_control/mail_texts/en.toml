@@ -1,7 +1,9 @@
 # The mails Control sends, in English. Another language is a copy of this file with the same names.
-# {link}, {minutes}, {days}, {name}, {device} and {address} are filled in when the mail is sent. Keep every one.
+# {link}, {minutes}, {days}, {name}, {device}, {address} and {organization} are filled in when the mail is sent.
+# Keep every one.
 # Mails hold no name of the person they go to: anyone can sign up with an address that is not theirs, and choose
-# any name. The alert for an emergency account names that account, which a platform owner named.
+# any name. The alert for an emergency account names that account, which a platform owner named. An invitation
+# names its organization, which a platform owner created.
 
 [verify_email]
 subject = "Confirm your email address"
@@ -67,4 +69,18 @@ The emergency account "{name}" just signed in, from {device} at the address {add
 
 If this was expected, there is nothing to do. If it was not, sign in, end that account's sessions and change
 its password at once.
+"""
+
+[invitation]
+subject = "You are invited to {organization}"
+text = """
+Hello,
+
+You are invited to join {organization} in the LLM Gateway. To accept, open this link and sign in, or create an
+account with this email address:
+
+{link}
+
+The invitation works for {days} days, and only for this email address. If you did not expect it, you can ignore
+this mail.
 """

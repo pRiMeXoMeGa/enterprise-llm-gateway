@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -640,3 +641,87 @@ def test_new_signing_keys_are_fetched_when_microsoft_changes_them(
     ms.post("/api/v1/auth/sign-out")
     microsoft.rotate()
     assert microsoft_sign_in(ms, microsoft, person) == f"{WEBSITE}/"
+
+
+# Invitations for Microsoft accounts (step 1.09) ----------------------------------------------------------------------
+
+
+def vouching_organization(
+    services: Services, database: tuple[str, Path], *, create_users: bool, proved: bool = True
+) -> tuple[uuid.UUID, str, str]:
+    """An organization with an approved tenant and its own domain, proved or not. Returns it, the tenant, the domain."""
+    org, tenant = approved_tenant(services, database, create_users=create_users)
+    domain = f"made-up-{uuid.uuid4().hex[:8]}.example"
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.organization_domains (organization_id, domain, verified_at) values (%s, %s, %s)",
+            [org, domain, datetime.now(UTC) if proved else None],
+        )
+    return org, tenant, domain
+
+
+def invite_directly(services: Services, database: tuple[str, Path], org: uuid.UUID, email: str, role: str) -> str:
+    """An invitation written straight into the database, as an administrator would make it. Returns its token."""
+    from llm_control.invitations import invite
+
+    class Tx:  # the one call that invite() makes, on a plain connection
+        def __init__(self, c: Any) -> None:
+            self.c = c
+
+        def execute(self, q: str, p: Any) -> int:
+            return int(self.c.execute(q, p).rowcount)
+
+        def row(self, q: str, p: Any) -> dict[str, Any]:
+            cur = self.c.execute(q, p)
+            names = [d.name for d in cur.description]
+            return dict(zip(names, cur.fetchone(), strict=True))
+
+    with services.connect(database[0]) as c:
+        (inviter,) = c.execute(
+            "insert into identity.users (display_name, contact_email) values ('Lee', %s) returning id", [address()]
+        ).fetchone() or (None,)
+        _, found = invite(Tx(c), org, email, role, inviter)  # type: ignore[arg-type]
+    return found
+
+
+def test_an_invited_microsoft_person_comes_in_even_without_sign_up_at_first_sign_in(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    org, tenant, domain = vouching_organization(services, database, create_users=False)
+    person = Person(tenant, email=f"made-up-ana@{domain}")
+    invite_directly(services, database, org, person.email, "auditor")
+    assert microsoft_sign_in(ms, microsoft, person) == f"{WEBSITE}/"
+    assert roles_of(services, database, org, user_of(services, database, person)) == {("auditor", False)}
+
+    # Without an invitation, nobody else gets in.
+    stranger = Person(tenant, email=f"made-up-omar@{domain}")
+    ms.post("/api/v1/auth/sign-out")
+    assert microsoft_sign_in(ms, microsoft, stranger) == f"{WEBSITE}/sign-in#error=no_account"
+
+
+def test_an_invitation_at_an_unproved_domain_does_not_vouch_for_a_microsoft_address(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    org, tenant, domain = vouching_organization(services, database, create_users=False, proved=False)
+    person = Person(tenant, email=f"made-up-ana@{domain}")
+    invite_directly(services, database, org, person.email, "auditor")
+    assert microsoft_sign_in(ms, microsoft, person) == f"{WEBSITE}/sign-in#error=no_account"
+
+
+def test_a_microsoft_member_accepts_an_invitation_only_where_the_organization_vouches(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    org, tenant, domain = vouching_organization(services, database, create_users=True)
+    person = Person(tenant, email=f"made-up-ana@{domain}")
+    assert microsoft_sign_in(ms, microsoft, person) == f"{WEBSITE}/"
+
+    # Another organization cannot vouch for this address: it approved neither the tenant nor the domain.
+    other = organization(services, database, require_second_factor=False)
+    link = invite_directly(services, database, other, person.email, "analyst")
+    r = ms.post("/api/v1/me/invitations/accept", json={"token": link})
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "invitation_for_another_address")
+
+    link = invite_directly(services, database, org, person.email, "security_admin")
+    r = ms.post("/api/v1/me/invitations/accept", json={"token": link})
+    assert r.status_code == 200, r.text
+    assert ("security_admin", False) in roles_of(services, database, org, user_of(services, database, person))

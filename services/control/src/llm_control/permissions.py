@@ -33,6 +33,13 @@ class Permissions:
     def __init__(self, db: Database) -> None:
         self._db = db  # the sign-in login: it sees platform owners, members and roles across the region
 
+    def is_platform_owner(self, user_id: UUID) -> bool:
+        with self._db.region_wide("access.permissions", Actor("user", user_id)) as tx:
+            found = tx.row(
+                "select exists (select from identity.platform_owners where user_id = %s) as owner", [user_id]
+            )
+        return bool(found and found["owner"])
+
     def of(self, user_id: UUID, organization_id: UUID) -> frozenset[str] | None:
         """None when the person may not see the organization at all."""
         with self._db.region_wide("access.permissions", Actor("user", user_id)) as tx:

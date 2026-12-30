@@ -13,18 +13,11 @@ from datetime import datetime, timedelta
 from typing import LiteralString
 from uuid import UUID
 
-from llm_control.accounts import (
-    CHOOSE_PASSWORD_LINK,
-    LINK_REFUSED,
-    Accounts,
-    Outgoing,
-    fingerprint,
-    is_short,
-    new_link,
-)
+from llm_control.accounts import CHOOSE_PASSWORD_LINK, Accounts, Outgoing, is_short, new_link
 from llm_control.database import SYSTEM, Actor, Database, Transaction
 from llm_control.passwords import hash_password
 from llm_control.sessions import Opened, SessionLimits, open_session
+from llm_control.tokens import LINK_REFUSED, fingerprint
 from llm_shared.errors import ApiError
 
 SETUP_LINK = timedelta(hours=1)

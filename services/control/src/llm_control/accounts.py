@@ -9,7 +9,6 @@ the address with one of them switches off the others. So whoever signs up first 
 cannot choose the password that the owner of the address later confirms.
 """
 
-import hashlib
 import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -18,6 +17,7 @@ from typing import Literal, LiteralString
 from uuid import UUID
 
 from llm_control.database import Actor, Database, Transaction
+from llm_control.invitations import INVITATION_LASTS, OPEN_INVITATION, join
 from llm_control.passwords import (
     MIN_LENGTH,
     hash_password,
@@ -30,11 +30,12 @@ from llm_control.passwords import (
 )
 from llm_control.second_steps import SecondSteps, has_second_step
 from llm_control.sessions import Opened, SessionLimits, end_sessions, open_session
+from llm_control.tokens import LINK_REFUSED, fingerprint
 from llm_shared.errors import ApiError
 
 VERIFY_EMAIL_LINK = timedelta(hours=24)
 RESET_PASSWORD_LINK = timedelta(minutes=30)
-CHOOSE_PASSWORD_LINK = timedelta(days=7)  # a new emergency account: as long as an invitation
+CHOOSE_PASSWORD_LINK = INVITATION_LASTS  # a new emergency account: as long as an invitation
 
 type Purpose = Literal["verify_email", "reset_password", "choose_password"]
 
@@ -43,7 +44,9 @@ type Purpose = Literal["verify_email", "reset_password", "choose_password"]
 class Outgoing:
     """A mail to send once the answer has gone out."""
 
-    kind: Literal["verify_email", "already_registered", "reset_password", "choose_password", "emergency_sign_in"]
+    kind: Literal[
+        "verify_email", "already_registered", "reset_password", "choose_password", "emergency_sign_in", "invitation"
+    ]
     to: str
     token: str | None = None  # None for already_registered, which links to the reset page without one
     language: str | None = None
@@ -70,10 +73,6 @@ def is_short(password: str) -> bool:
     return len(normalized(password)) < MIN_LENGTH
 
 
-def fingerprint(token: str) -> bytes:
-    return hashlib.sha256(token.encode()).digest()
-
-
 def _switch_off_links(tx: Transaction, user_id: UUID, purpose: Purpose) -> None:
     tx.execute(
         "update identity.one_time_tokens set used_at = now() where user_id = %s and purpose = %s and used_at is null",
@@ -82,18 +81,33 @@ def _switch_off_links(tx: Transaction, user_id: UUID, purpose: Purpose) -> None:
 
 
 def new_link(
-    tx: Transaction, user_id: UUID, purpose: Purpose, lasts: timedelta, password_hash: str | None = None
+    tx: Transaction,
+    user_id: UUID,
+    purpose: Purpose,
+    lasts: timedelta,
+    password_hash: str | None = None,
+    invitation_id: UUID | None = None,
 ) -> str:
-    """A new link. One to confirm an address carries the password of its sign-up and leaves the others usable."""
+    """A new link. One to confirm an address carries the password of its sign-up, and the invitation it came
+    from, and leaves the others usable."""
     token = secrets.token_urlsafe(32)
     if purpose != "verify_email":
         _switch_off_links(tx, user_id, purpose)
     tx.execute(
-        "insert into identity.one_time_tokens (token_hash, user_id, purpose, expires_at, password_hash)"
-        " values (%s, %s, %s, now() + %s, %s)",
-        [fingerprint(token), user_id, purpose, lasts, password_hash],
+        "insert into identity.one_time_tokens (token_hash, user_id, purpose, expires_at, password_hash, invitation_id)"
+        " values (%s, %s, %s, now() + %s, %s, %s)",
+        [fingerprint(token), user_id, purpose, lasts, password_hash, invitation_id],
     )
     return token
+
+
+def _invitation_for(tx: Transaction, token: str | None, email: str) -> UUID | None:
+    """The open invitation behind a sign-up's invitation token, if it is for this very address. Nothing is said
+    about one that is not: the sign-up answers the same either way."""
+    if token is None:
+        return None
+    found = tx.row(OPEN_INVITATION + " and i.email = %s", [fingerprint(token), email])
+    return found["id"] if found else None
 
 
 SECOND_STEP_EXPIRED = ApiError(
@@ -116,28 +130,25 @@ def microsoft_only(tx: Transaction, email: str) -> bool:
     return bool(found and found["only"])
 
 
-LINK_REFUSED = ApiError(
-    400, "link_not_valid", "This link has expired or was already used. Ask for a new one.", param="token"
-)
-
-
 @dataclass(frozen=True)
 class _Link:
     user_id: UUID
     password_hash: str | None  # only links to confirm an address carry one
+    invitation_id: UUID | None  # and perhaps the invitation the sign-up came from
 
 
 def _use_link(tx: Transaction, token: str, *purposes: Purpose) -> _Link:
     """Marks the link used and returns what it carries, or refuses it the same way for every reason."""
     found = tx.row(
-        "select user_id, password_hash from identity.one_time_tokens where token_hash = %s and purpose = any(%s)"
+        "select user_id, password_hash, invitation_id from identity.one_time_tokens"
+        " where token_hash = %s and purpose = any(%s)"
         " and used_at is null and expires_at > now() for update",
         [fingerprint(token), list(purposes)],
     )
     if found is None:
         raise LINK_REFUSED
     tx.execute("update identity.one_time_tokens set used_at = now() where token_hash = %s", [fingerprint(token)])
-    return _Link(found["user_id"], found["password_hash"])
+    return _Link(found["user_id"], found["password_hash"], found["invitation_id"])
 
 
 def _weak(problem: str, field: str = "password") -> ApiError:
@@ -165,7 +176,9 @@ class Accounts:
         personal = personal_words(email, display_name)
         return password_problem(password, has_second_step=has_second_step, personal=personal, extra_list=self._extra)
 
-    def sign_up(self, email: str, password: str, display_name: str, ip: str) -> Outgoing:
+    def sign_up(
+        self, email: str, password: str, display_name: str, ip: str, invitation_token: str | None = None
+    ) -> Outgoing:
         if problem := self.password_problem(password, email, display_name):
             raise _weak(problem)
         new_hash = hash_password(password)  # made in every case, so a known address takes as long
@@ -182,7 +195,8 @@ class Accounts:
                 return Outgoing("already_registered", email, language=known["language"])
             if known is not None:
                 # Not confirmed yet: a link of its own, which confirms this sign-up's password and no other.
-                token = new_link(tx, known["user_id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
+                invitation = _invitation_for(tx, invitation_token, email)
+                token = new_link(tx, known["user_id"], "verify_email", VERIFY_EMAIL_LINK, new_hash, invitation)
                 tx.audit("account.verify_link_sent", "user", known["user_id"], reason="Signed up again")
                 return Outgoing("verify_email", email, token, known["language"])
             user = tx.row(
@@ -194,7 +208,8 @@ class Accounts:
                 "insert into identity.password_logins (user_id, login_email, password_hash) values (%s, %s, %s)",
                 [user["id"], email, new_hash],
             )
-            token = new_link(tx, user["id"], "verify_email", VERIFY_EMAIL_LINK, new_hash)
+            invitation = _invitation_for(tx, invitation_token, email)
+            token = new_link(tx, user["id"], "verify_email", VERIFY_EMAIL_LINK, new_hash, invitation)
             tx.audit("account.sign_up", "user", user["id"], after={"status": "pending"})
             return Outgoing("verify_email", email, token)
 
@@ -215,6 +230,17 @@ class Accounts:
             _switch_off_links(tx, user_id, "verify_email")
             tx.execute("update identity.users set status = 'active' where id = %s and status = 'pending'", [user_id])
             tx.audit("account.verify_email", "user", user_id, after={"status": "active"})
+            if link.invitation_id is not None:
+                # Still open, and the confirmed address is the invited one: the sign-up joins.
+                invitation = tx.row(
+                    "select i.* from tenancy.invitations i join tenancy.organizations g on g.id = i.organization_id"
+                    " join identity.password_logins p on p.user_id = %s and p.login_email = i.email"
+                    " where i.id = %s and i.accepted_at is null and i.cancelled_at is null and i.expires_at > now()"
+                    " and g.status = 'active' for update of i",
+                    [user_id, link.invitation_id],
+                )
+                if invitation is not None:
+                    join(tx, invitation, user_id)
 
     def sign_in(self, email: str, password: str, ip: str, device: str | None) -> Opened | SecondStepNeeded | WrongTry:
         """A wrong try for a real account, an unknown and an erased address all do the same work here.

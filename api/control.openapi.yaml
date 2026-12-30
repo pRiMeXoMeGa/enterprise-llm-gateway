@@ -798,6 +798,9 @@ paths:
       - My account
       summary: Accept an invitation
       x-permission: signed_in
+      description: 'Only for the invited address: confirmed for an email account, or for a Microsoft account from a tenant
+        that the organization approved, at a domain that it proved. Otherwise 403 invitation_for_another_address. 400 link_not_valid
+        when it ran out, was used or was withdrawn.'
       requestBody:
         required: true
         content:
@@ -812,8 +815,19 @@ paths:
                   type: string
                   writeOnly: true
       responses:
-        '204':
+        '200':
           description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - organization_id
+                properties:
+                  organization_id:
+                    type: string
+                    format: uuid
         default:
           $ref: '#/components/responses/Error'
   /me/notifications:
@@ -1280,7 +1294,10 @@ paths:
       - Organization
       summary: Approve, suspend or restore a person
       x-permission: members.manage
-      description: Suspending ends their sessions and blocks their keys.
+      description: status active approves a waiting person or restores a suspended one. Suspending ends their sessions and
+        blocks their keys. 409 last_admin for the last organization admin. Asks for the second factor again if the last check
+        is more than 10 minutes old.
+      x-second-factor: true
       parameters:
       - name: organization_id
         in: path
@@ -1314,7 +1331,8 @@ paths:
       - Organization
       summary: Remove a person
       x-permission: members.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: Their roles here end, and the person keeps their own account. 409 last_admin for the last organization
+        admin. They can be invited again. Asks for the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -1396,9 +1414,12 @@ paths:
       operationId: createRoleAssignment
       tags:
       - Organization
-      summary: Add a role assignment
+      summary: Give a role
       x-permission: members.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: 'Nobody gives a role with more rights than their own: 403 role_above_yours. The one exception is prompt_reader,
+        which an organization admin may give to someone else, with a reason and an end date at most 30 days ahead. project_admin
+        and developer need project_id. 409 last_admin when this would leave no organization admin. Asks for the second factor
+        again if the last check is more than 10 minutes old.'
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -1486,8 +1507,10 @@ paths:
       operationId: createInvitation
       tags:
       - Organization
-      summary: Add an invitation
+      summary: Invite people
       x-permission: members.manage
+      description: 'One invitation for each address, sent by email. It works for 7 days, only for that address once confirmed.
+        A new invitation for the same address replaces the open one. Nobody invites with a role above their own: 403 role_above_yours.'
       parameters:
       - name: organization_id
         in: path
@@ -1499,14 +1522,55 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/InvitationInput'
+              type: object
+              additionalProperties: false
+              required:
+              - emails
+              - role_code
+              properties:
+                emails:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: email
+                    maxLength: 254
+                role_code:
+                  type: string
+                  enum:
+                  - analyst
+                  - auditor
+                  - developer
+                  - finance_admin
+                  - organization_admin
+                  - project_admin
+                  - security_admin
+                project_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                team_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
       responses:
         '201':
           description: Done.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Invitation'
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invitation'
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/invitations/{invitation_id}:
@@ -6402,8 +6466,10 @@ paths:
       - Region
       summary: Create an organization
       x-permission: region.manage
-      description: The organization, its budget and its models are saved together. The invitation works only for the first
-        administrator's address, for 7 days. Asks for the second factor again if the last check is more than 10 minutes old.
+      description: The organization, its budget, its models and the invitation of its first administrator are saved together.
+        The invitation works only for that address, for 7 days. 409 setup_not_finished until the region has an owner with
+        a second step and an emergency account. 409 slug_taken. Asks for the second factor again if the last check is more
+        than 10 minutes old.
       x-second-factor: true
       requestBody:
         required: true
@@ -6419,10 +6485,17 @@ paths:
               properties:
                 name:
                   type: string
+                  minLength: 1
+                  maxLength: 120
                 slug:
                   type: string
+                  pattern: ^[a-z0-9](-?[a-z0-9])*$
+                  maxLength: 60
+                  description: Short name in addresses. Unique in the region.
                 first_admin_email:
                   type: string
+                  format: email
+                  maxLength: 254
                 monthly_budget_usd:
                   type: string
                   pattern: ^[0-9]+(\.[0-9]{1,2})?$
@@ -6594,7 +6667,8 @@ paths:
       - Region
       summary: Suspend an organization
       x-permission: region.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: At once, its people can no longer open it, and nobody signs in with Microsoft through its tenants. Their
+        own accounts stay. Asks for the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -6617,8 +6691,12 @@ paths:
                   minLength: 1
                   description: Saved in the audit log.
       responses:
-        '204':
+        '200':
           description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
         default:
           $ref: '#/components/responses/Error'
   /region/locations:
@@ -6658,7 +6736,8 @@ paths:
       - Region
       summary: Add a location
       x-permission: region.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: Only a code from the region file, which gives its description and source. 422 location_not_in_region_file
+        otherwise. Asks for the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       requestBody:
         required: true
@@ -7594,6 +7673,10 @@ components:
       - user_id
       - status
       - joined_at
+      - display_name
+      - contact_email
+      - last_seen_at
+      - roles
       properties:
         organization_id:
           type: string
@@ -7633,9 +7716,7 @@ components:
           type: string
           enum:
           - active
-          - removed
           - suspended
-          - waiting
     RoleAssignment:
       type: object
       required:
@@ -7689,6 +7770,15 @@ components:
           format: uuid
         role_code:
           type: string
+          enum:
+          - analyst
+          - auditor
+          - developer
+          - finance_admin
+          - organization_admin
+          - project_admin
+          - prompt_reader
+          - security_admin
         project_id:
           type:
           - string
@@ -7699,6 +7789,11 @@ components:
           - string
           - 'null'
           format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Saved in the audit log. Needed for prompt_reader.
     Invitation:
       type: object
       required:
@@ -7750,27 +7845,6 @@ components:
           - string
           - 'null'
           format: date-time
-    InvitationInput:
-      type: object
-      additionalProperties: false
-      required:
-      - email
-      - role_code
-      properties:
-        email:
-          type: string
-        role_code:
-          type: string
-        project_id:
-          type:
-          - string
-          - 'null'
-          format: uuid
-        team_id:
-          type:
-          - string
-          - 'null'
-          format: uuid
     Project:
       type: object
       required:
@@ -11487,19 +11561,14 @@ components:
           type: string
         trial_only:
           type: boolean
+      description: A place where models may process requests for this region. Only codes in the region file can be added.
     LocationInput:
       type: object
       additionalProperties: false
       required:
       - code
-      - description
-      - source_url
       properties:
         code:
-          type: string
-        description:
-          type: string
-        source_url:
           type: string
     PriceLine:
       type: object

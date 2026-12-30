@@ -330,22 +330,10 @@ def with_app(client: TestClient) -> tuple[bytes, list[str]]:
 
 
 def api_routes(app: Any) -> list[Any]:
-    """Every APIRoute of an app, also those inside included routers, which FastAPI keeps one level down."""
-    from fastapi.routing import APIRoute
+    """Every APIRoute of an app, also those inside included routers."""
+    from llm_control.operations import api_routes as found
 
-    found: list[Any] = []
-
-    def walk(routes: Any) -> None:
-        for route in routes:
-            if isinstance(route, APIRoute):
-                found.append(route)
-            elif (inner := getattr(route, "original_router", None)) is not None:
-                walk(inner.routes)
-            elif (inner_routes := getattr(route, "routes", None)) is not None:
-                walk(inner_routes)
-
-    walk(app.routes)
-    return found
+    return found(app)
 
 
 # A stand-in for Microsoft sign-in -------------------------------------------------------------------------------------

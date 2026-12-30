@@ -1,20 +1,16 @@
 """An organization's company sign-in settings, as the API file describes them: domains, Microsoft tenants and
-role links. Reading needs organization.read, changing needs sign_in.manage, and the changes marked
-x-second-factor ask for a recent code."""
+role links. Each route's permission, and whether it asks for a recent code, come from the API file through the
+one Guard (operations.py)."""
 
 import asyncio
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from llm_control.access import SignedIn, signed_in
-from llm_control.auth_api import client_ip
-from llm_control.database import Actor
-from llm_control.permissions import NOT_FOUND, Allowed, Permissions
-from llm_control.sessions import Sessions
-from llm_control.settings import ControlSettings
+from llm_control.operations import Acting, Guard
+from llm_control.permissions import NOT_FOUND
 from llm_control.sign_in_settings import RoleLink, SignInSettings
 from llm_shared.pages import DEFAULT_LIMIT, Cursor, Limit
 
@@ -25,9 +21,9 @@ EntraRole = Annotated[
 IfMatch = Annotated[str | None, Header(alias="If-Match", max_length=200)]
 
 
-class _SomeChange(BaseModel, extra="forbid"):
+class SomeChange(BaseModel, extra="forbid"):
     @model_validator(mode="after")
-    def something_and_nothing_empty(self) -> _SomeChange:
+    def something_and_nothing_empty(self) -> SomeChange:
         if not self.model_fields_set:
             raise ValueError("Send at least one change.")
         for field in self.model_fields_set:
@@ -41,12 +37,12 @@ class DomainInput(BaseModel, extra="forbid"):
     require_microsoft: bool = False
 
 
-class DomainChange(_SomeChange):
+class DomainChange(SomeChange):
     domain: DomainName | None = None
     require_microsoft: bool | None = None
 
 
-class TenantChange(_SomeChange):
+class TenantChange(SomeChange):
     """The tenant's ID never changes by hand: approving another one means signing in from it."""
 
     create_users_on_first_sign_in: bool | None = None
@@ -58,23 +54,20 @@ class RoleLinkInput(BaseModel, extra="forbid"):
     role_code: Annotated[str, StringConstraints(max_length=40)]
 
 
-def _org(text: str) -> UUID:
+def _id(text: str) -> UUID:
     try:
         return UUID(text)
     except ValueError:
         raise NOT_FOUND from None
 
 
-def sign_in_settings_router(
-    settings: ControlSettings, sessions: Sessions, permissions: Permissions, sign_in: SignInSettings
-) -> APIRouter:
+def sign_in_settings_router(guard: Guard, sign_in: SignInSettings) -> APIRouter:
     router = APIRouter(prefix="/api/v1/organizations/{organization_id}")
-    me = Annotated[SignedIn, Depends(signed_in(settings.session_key, sessions))]
-    confirmed = Annotated[SignedIn, Depends(signed_in(settings.session_key, sessions, confirm=True))]
+    acting_as = Annotated[Acting, Depends(guard)]
 
-    async def allowed(session: SignedIn, organization_id: str, permission: str, request: Request) -> Actor:
-        found: Allowed = await permissions.check(session, _org(organization_id), permission)
-        return Actor("user", found.user_id, client_ip(settings, request) or None, found.session_id)
+    def org(acting: Acting) -> UUID:
+        assert acting.organization_id is not None
+        return acting.organization_id
 
     def with_etag(record: dict[str, Any], response: Response) -> dict[str, Any]:
         response.headers["ETag"] = record["etag"]
@@ -83,106 +76,78 @@ def sign_in_settings_router(
     # Domains -------------------------------------------------------------------------------------------------
 
     @router.get("/domains", name="listDomains")
-    async def list_domains(
-        organization_id: str, session: me, request: Request, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
-    ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "organization.read", request)
-        found = await asyncio.to_thread(sign_in.list_domains, _org(organization_id), actor, limit, cursor)
+    async def list_domains(acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:
+        found = await asyncio.to_thread(sign_in.list_domains, org(acting), acting.actor, limit, cursor)
         return found.body()
 
     @router.post("/domains", status_code=201, name="createDomain")
-    async def create_domain(
-        organization_id: str, body: DomainInput, session: confirmed, request: Request, response: Response
-    ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
+    async def create_domain(body: DomainInput, acting: acting_as, response: Response) -> dict[str, Any]:
         record = await asyncio.to_thread(
-            sign_in.create_domain, _org(organization_id), actor, body.domain, body.require_microsoft
+            sign_in.create_domain, org(acting), acting.actor, body.domain, body.require_microsoft
         )
         return with_etag(record, response)
 
     @router.patch("/domains/{domain}", name="changeDomain")
     async def change_domain(
-        organization_id: str,
         domain: str,
         body: DomainChange,
-        session: confirmed,
-        request: Request,
+        acting: acting_as,
         response: Response,
         if_match: IfMatch = None,
     ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
         changes = body.model_dump(exclude_unset=True)
-        record = await asyncio.to_thread(sign_in.change_domain, _org(organization_id), actor, domain, if_match, changes)
+        record = await asyncio.to_thread(sign_in.change_domain, org(acting), acting.actor, domain, if_match, changes)
         return with_etag(record, response)
 
     @router.post("/domains/{domain}/verify", name="verifyDomain")
-    async def verify_domain(
-        organization_id: str, domain: str, session: me, request: Request, response: Response
-    ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
-        return with_etag(await sign_in.verify_domain(_org(organization_id), actor, domain), response)
+    async def verify_domain(domain: str, acting: acting_as, response: Response) -> dict[str, Any]:
+        return with_etag(await sign_in.verify_domain(org(acting), acting.actor, domain), response)
 
     @router.delete("/domains/{domain}", status_code=204, name="removeDomain")
-    async def remove_domain(organization_id: str, domain: str, session: confirmed, request: Request) -> Response:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
-        await asyncio.to_thread(sign_in.remove_domain, _org(organization_id), actor, domain)
+    async def remove_domain(domain: str, acting: acting_as) -> Response:
+        await asyncio.to_thread(sign_in.remove_domain, org(acting), acting.actor, domain)
         return Response(status_code=204)
 
     # Microsoft tenants ---------------------------------------------------------------------------------------
 
     @router.get("/microsoft-tenants", name="listMicrosoftTenants")
-    async def list_tenants(
-        organization_id: str, session: me, request: Request, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
-    ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "organization.read", request)
-        found = await asyncio.to_thread(sign_in.list_tenants, _org(organization_id), actor, limit, cursor)
+    async def list_tenants(acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:
+        found = await asyncio.to_thread(sign_in.list_tenants, org(acting), acting.actor, limit, cursor)
         return found.body()
 
     @router.patch("/microsoft-tenants/{microsoft_tenant_id}", name="changeMicrosoftTenant")
     async def change_tenant(
-        organization_id: str,
         microsoft_tenant_id: str,
         body: TenantChange,
-        session: confirmed,
-        request: Request,
+        acting: acting_as,
         response: Response,
         if_match: IfMatch = None,
     ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
         changes = body.model_dump(exclude_unset=True)
         record = await asyncio.to_thread(
-            sign_in.change_tenant, _org(organization_id), actor, _org(microsoft_tenant_id), if_match, changes
+            sign_in.change_tenant, org(acting), acting.actor, _id(microsoft_tenant_id), if_match, changes
         )
         return with_etag(record, response)
 
     @router.delete("/microsoft-tenants/{microsoft_tenant_id}", status_code=204, name="removeMicrosoftTenant")
-    async def remove_tenant(
-        organization_id: str, microsoft_tenant_id: str, session: confirmed, request: Request
-    ) -> Response:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
-        await asyncio.to_thread(sign_in.remove_tenant, _org(organization_id), actor, _org(microsoft_tenant_id))
+    async def remove_tenant(microsoft_tenant_id: str, acting: acting_as) -> Response:
+        await asyncio.to_thread(sign_in.remove_tenant, org(acting), acting.actor, _id(microsoft_tenant_id))
         return Response(status_code=204)
 
     # Role links ----------------------------------------------------------------------------------------------
 
     @router.get("/microsoft-roles", name="listMicrosoftRoles")
-    async def list_roles(
-        organization_id: str, session: me, request: Request, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None
-    ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "organization.read", request)
-        found = await asyncio.to_thread(sign_in.list_roles, _org(organization_id), actor, limit, cursor)
+    async def list_roles(acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:
+        found = await asyncio.to_thread(sign_in.list_roles, org(acting), acting.actor, limit, cursor)
         return found.body()
 
     @router.put("/microsoft-roles", status_code=204, name="replaceMicrosoftRoles")
     async def replace_roles(
-        organization_id: str,
         body: Annotated[list[RoleLinkInput], Field(max_length=500)],
-        session: confirmed,
-        request: Request,
+        acting: acting_as,
     ) -> Response:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
         links = [RoleLink(x.tenant_id, x.entra_role, x.role_code) for x in body]
-        await asyncio.to_thread(sign_in.replace_roles, _org(organization_id), actor, links)
+        await asyncio.to_thread(sign_in.replace_roles, org(acting), acting.actor, links)
         return Response(status_code=204)
 
     return router
