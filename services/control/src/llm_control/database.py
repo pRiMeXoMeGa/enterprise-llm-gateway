@@ -64,6 +64,11 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     "setup.link": frozenset({"app_sign_in"}),
     "setup.first_owner": frozenset({"app_sign_in"}),
     "setup.emergency_account": frozenset({"app_sign_in"}),
+    # Microsoft sign-in: approved tenants are found before the organization is known.
+    "account.microsoft_sign_in": frozenset({"app_sign_in"}),
+    "me.link_microsoft": frozenset({"app_sign_in"}),
+    # What a person may do in an organization: platform owners act in every organization.
+    "access.permissions": frozenset({"app_sign_in"}),
 }
 
 
@@ -86,6 +91,8 @@ SYSTEM = Actor("system")
 
 # The database cannot be reached, or the connection broke. Other code catches this, never psycopg itself.
 Unreachable = psycopg.OperationalError
+# A row that must be unique already exists, perhaps in another organization that row-level security hides.
+Taken = psycopg.errors.UniqueViolation
 
 
 class MissingAudit(Exception):

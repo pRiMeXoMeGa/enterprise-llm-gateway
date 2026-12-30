@@ -185,6 +185,11 @@ jobs:
           sleep 1
           curl -fsS "http://127.0.0.1:8025/api/v1/search?query=to:%22made-up-helper@northwind.example%22" | jq -e '.messages | length == 1' > /dev/null
           if docker compose exec -T control python -m llm_control.setup_link; then echo "A second setup link must be refused"; exit 1; fi
+      - name: Microsoft sign-in is off until it is set up, so a fresh copy needs no Microsoft account
+        run: |
+          site=http://localhost:8080
+          where="$(curl -s -o /dev/null -w '%{redirect_url}' $site/api/v1/auth/microsoft/start)"
+          test "$where" = "$site/sign-in#error=microsoft_not_set_up" || { echo "Went to: $where"; exit 1; }
       - name: The optional example data loads once, and only once
         run: |
           docker compose run --rm example-data

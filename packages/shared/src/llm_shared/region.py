@@ -44,6 +44,8 @@ class Region(BaseModel, frozen=True, extra="forbid"):
     service_hosts: list[Host] = []
     # AI providers that process requests inside this region.
     provider_hosts: list[Host]
+    # Company sign-in services that may be called, only to sign people in: no prompt or usage ever goes there.
+    sign_in_hosts: list[Host] = []
 
     def location_codes(self) -> set[str]:
         return {loc.code for loc in self.approved_locations}

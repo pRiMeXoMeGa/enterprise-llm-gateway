@@ -125,6 +125,16 @@ line = {"type": "object", "additionalProperties": False, "required": ["unit", "u
         "properties": {c["name"]: field(c) for c in COLUMNS["catalog.price_lines"] if c["name"] != "price_version_id"}}
 schemas["PriceLine"] = line
 schemas["Session"]["properties"]["current"] = {"type": "boolean", "description": "The device that asks."}
+# Records changed without a get operation carry their ETag, to send back in If-Match.
+for k in ("Domain", "MicrosoftTenant"):
+    schemas[k]["properties"]["etag"] = {"type": "string", "description": "Send it back in If-Match when changing the record."}
+    schemas[k]["required"].append("etag")
+schemas["Domain"]["properties"]["dns_record"] = {
+    "type": "object", "required": ["type", "name", "value"], "description": "Publish this record at the domain, then verify it.",
+    "properties": {"type": {"type": "string", "enum": ["TXT"]}, "name": {"type": "string"}, "value": {"type": "string"}}}
+schemas["Domain"]["required"].append("dns_record")
+schemas["Domain"]["properties"]["require_microsoft"]["description"] = "Once the domain is verified, its addresses sign in only with Microsoft. Platform owners keep their password."
+schemas["MicrosoftRoleInput"]["properties"]["role_code"]["enum"] = ["analyst", "auditor", "finance_admin", "organization_admin", "security_admin"]
 schemas["Price"]["properties"]["lines"] = {"type": "array", "items": ref("PriceLine")}
 schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, "items": ref("PriceLine")}
 schemas["PriceInput"]["required"].append("lines")
@@ -235,8 +245,8 @@ def crud(path, one, many, name, read, write, ops="lcgud", filters=(), step_up=Fa
 O = "/organizations/{organization_id}"
 
 group("Sign-in", "Microsoft company sign-in, or email and password. Replies never reveal whether an email address has an account.")
-op("get", "/auth/microsoft/start", "startMicrosoftSignIn", "Go to Microsoft sign-in", "public", status=302, filters=["return_to"], notes="return_to accepts only addresses inside this website.")
-op("get", "/auth/microsoft/callback", "finishMicrosoftSignIn", "Return from Microsoft sign-in", "public", status=302, filters=["code", "state"])
+op("get", "/auth/microsoft/start", "startMicrosoftSignIn", "Go to Microsoft sign-in", "public", status=302, filters=["return_to"], notes="return_to accepts only addresses inside this website. Sets the cookie __Host-microsoft, which ties the sign-in to this browser for 10 minutes. Without Microsoft sign-in set up, goes to /sign-in#error=microsoft_not_set_up.")
+op("get", "/auth/microsoft/callback", "finishMicrosoftSignIn", "Return from Microsoft sign-in", "public", status=302, filters=["code", "state", "error"], notes="Microsoft sends the browser here. The ID token is checked: signature, issuer, audience, nonce and times, and the tenant must be approved by an organization. People are known by tenant and object ID, never by email. Goes on to return_to, to /sign-in/second-step when a code from the person's app is still needed, or to /sign-in#error=<code> (tenant_not_approved, no_account, account_suspended, microsoft_refused, microsoft_cancelled, sign_in_expired).")
 op("post", "/auth/sign-up", "signUp", "Create an account with email and password", "public", body=obj(email="s", password="secret", display_name="s", invitation_token_="secret"), status=202)
 op("post", "/auth/verify-email", "verifyEmail", "Confirm an email address", "public", body=obj(token="secret"))
 op("post", "/auth/sign-in", "signIn", "Sign in with email and password", "public", body=obj(email="s", password="secret"), reply=obj(status={"type": "string", "enum": ["signed_in", "second_factor_needed"]}), notes="With an authenticator app, the answer is second_factor_needed and no session starts yet: finishSecondFactor follows within 5 minutes.")
@@ -264,7 +274,7 @@ op("get", "/me/second-factors", "listMySecondFactors", "List my second factors",
 op("post", "/me/second-factors", "addSecondFactor", "Add an authenticator app", "signed_in", body="SecondFactorInput", reply=obj(id="u", setup_address="s", recovery_codes="l"), status=201, step_up=True, notes="Authenticator apps only; passkeys come later. The setup address and recovery codes are shown once. Ten recovery codes come with the first app only. The app works after confirmNewSecondFactor. Allowed while the account still needs its second step.")
 op("post", "/me/second-factors/{factor_id}/confirm", "confirmNewSecondFactor", "Switch on a new authenticator app", "signed_in", body=obj(code="secret"), notes="The first code from the app. It also counts as confirming it is you.")
 op("delete", "/me/second-factors/{factor_id}", "removeSecondFactor", "Remove a second factor", "signed_in", step_up=True, notes="The last one cannot be removed by someone who must have a second step (409 second_step_required), or while the password is shorter than 15 characters (409 password_too_short).")
-op("post", "/me/microsoft-link", "linkMicrosoft", "Link my Microsoft account", "signed_in", reply=obj(address="s"), step_up=True)
+op("post", "/me/microsoft-link", "linkMicrosoft", "Link my Microsoft account", "signed_in", reply=obj(address="s"), step_up=True, notes="Gives the Microsoft address to go to. Microsoft asks for the password again, then the browser comes back to /account, or to /account#error=<code> (already_linked, tenant_not_approved). 409 microsoft_not_set_up when Microsoft sign-in is not set up.")
 op("post", "/me/invitations/accept", "acceptInvitation", "Accept an invitation", "signed_in", body=obj(token="secret"))
 op("get", "/me/notifications", "listMyNotifications", "List my notifications", "signed_in", reply="Notification", paged=True)
 op("post", "/me/notifications/read", "markNotificationsRead", "Mark notifications as read", "signed_in", body=obj(ids="l"))
@@ -273,10 +283,10 @@ group("Organization", "Settings, company sign-in, people and roles.")
 op("get", O, "getOrganization", "Show the organization", "organization.read", reply="Organization")
 op("patch", O, "changeOrganization", "Change the organization", "organization.manage", body="OrganizationChange", reply="Organization", etag=True)
 crud(O + "/domains", "domain", "domains", "Domain", "organization.read", "sign_in.manage", "lcud", step_up=True)
-op("post", O + "/domains/{domain_id}/verify", "verifyDomain", "Check that we own a domain", "sign_in.manage", reply="Domain", status=200)
+op("post", O + "/domains/{domain_id}/verify", "verifyDomain", "Check that we own a domain", "sign_in.manage", reply="Domain", status=200, notes="Looks up the TXT record in dns_record. 409 dns_record_not_found until it is published.")
 crud(O + "/microsoft-tenants", "microsoft_tenant", "microsoft_tenants", "MicrosoftTenant", "organization.read", "sign_in.manage", "lcud", step_up=True)
 op("get", O + "/microsoft-roles", "listMicrosoftRoles", "List links between Microsoft roles and ours", "organization.read", reply="MicrosoftRole", paged=True)
-op("put", O + "/microsoft-roles", "replaceMicrosoftRoles", "Replace links between Microsoft roles and ours", "sign_in.manage", body={"type": "array", "items": ref("MicrosoftRoleInput")}, step_up=True)
+op("put", O + "/microsoft-roles", "replaceMicrosoftRoles", "Replace links between Microsoft roles and ours", "sign_in.manage", body={"type": "array", "maxItems": 500, "items": ref("MicrosoftRoleInput")}, step_up=True, notes="At each Microsoft sign-in, a person's roles from these links follow their Entra app roles: added, and removed once Entra no longer gives them. Roles given in this product are never removed this way.")
 op("get", O + "/members", "listMembers", "List people, with last activity", "members.read", reply="Member", paged=True, filters=["search", "status", "inactive_days"])
 op("get", O + "/members/{user_id}", "getMember", "Show a person", "members.read", reply="Member")
 op("patch", O + "/members/{user_id}", "changeMember", "Approve, suspend or restore a person", "members.manage", body="MemberChange", reply="Member", etag=True, notes="Suspending ends their sessions and blocks their keys.")

@@ -16,6 +16,10 @@ provider_hosts = [
   "bedrock-runtime.us-east-1.amazonaws.com",  # Amazon Bedrock in N. Virginia
 ]
 
+# Company sign-in services, only to sign people in. Empty until the project owner approves one for this region,
+# as for the UAE: Microsoft has one worldwide address, login.microsoftonline.com.
+sign_in_hosts = []
+
 [[approved_locations]]
 code = "openai-us"
 description = "OpenAI, processing in the US"

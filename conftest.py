@@ -346,3 +346,190 @@ def api_routes(app: Any) -> list[Any]:
 
     walk(app.routes)
     return found
+
+
+# A stand-in for Microsoft sign-in -------------------------------------------------------------------------------------
+# A small web server that the tests start. It signs real tokens with a key of its own, and can be told to send a
+# broken one. No real tenant or account is needed.
+
+MADE_UP_CLIENT_ID = "11111111-2222-3333-4444-555555555555"
+MADE_UP_CLIENT_SECRET = "made-up-client-secret"  # noqa: S105  (a stand-in's, never real)
+
+
+@dataclass
+class Person:
+    tenant_id: str
+    object_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    email: str = field(default_factory=lambda: address())
+    name: str = "Made-up Person"
+    roles: list[str] = field(default_factory=list)
+    amr: list[str] = field(default_factory=lambda: ["pwd"])
+
+
+class MicrosoftStandIn:
+    """Plays login.microsoftonline.com: the token address and the signing keys, and the browser's visit there."""
+
+    def __init__(self) -> None:
+        from fastapi import FastAPI, Request
+        from joserfc.jwk import RSAKey
+
+        self.key = RSAKey.generate_key(2048, parameters={"kid": "stand-in-1", "alg": "RS256", "use": "sig"})
+        # Another key with the same ID: a token signed with it must be refused.
+        self.other_key = RSAKey.generate_key(2048, parameters={"kid": "stand-in-1", "alg": "RS256", "use": "sig"})
+        self.codes: dict[str, dict[str, Any]] = {}
+        app = FastAPI()
+
+        @app.get("/common/discovery/v2.0/keys")
+        def keys() -> dict[str, Any]:
+            return {"keys": [self.key.as_dict(private=False)]}
+
+        @app.post("/organizations/oauth2/v2.0/token")
+        async def token_endpoint(request: Request) -> Any:
+            import base64
+            import hashlib
+
+            from fastapi.responses import JSONResponse
+
+            form = {k: v[0] for k, v in urllib.parse.parse_qs((await request.body()).decode()).items()}
+            code, code_verifier = form.get("code", ""), form.get("code_verifier", "")
+            client_id, client_secret = form.get("client_id"), form.get("client_secret")
+            redirect_uri, grant_type = form.get("redirect_uri"), form.get("grant_type")
+            found = self.codes.pop(code, None)
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).decode().rstrip("=")
+            if (
+                found is None
+                or grant_type != "authorization_code"
+                or client_id != MADE_UP_CLIENT_ID
+                or client_secret != MADE_UP_CLIENT_SECRET
+                or redirect_uri != found["redirect_uri"]
+                or challenge != found["code_challenge"]
+            ):
+                return JSONResponse({"error": "invalid_grant"}, status_code=400)
+            return {"token_type": "Bearer", "id_token": self.id_token(found), "access_token": "made-up"}
+
+        self.app = app
+        self.port = _free_port()
+        self.base = f"http://127.0.0.1:{self.port}"
+
+    def id_token(self, found: dict[str, Any]) -> str:
+        from joserfc import jwt
+
+        person: Person = found["person"]
+        now = int(time.time())
+        claims = {
+            "iss": f"{self.base}/{person.tenant_id}/v2.0",
+            "aud": MADE_UP_CLIENT_ID,
+            "tid": person.tenant_id,
+            "oid": person.object_id,
+            "sub": "made-up-subject",
+            "name": person.name,
+            "preferred_username": person.email,
+            "email": person.email,
+            "roles": person.roles,
+            "amr": person.amr,
+            "nonce": found["nonce"],
+            "iat": now,
+            "nbf": now,
+            "exp": now + 3600,
+            **found["changes"],
+        }
+        key = self.other_key if found["wrong_key"] else self.key
+        signed = jwt.encode({"alg": "RS256", "kid": "stand-in-1"}, claims, key)
+        if found["tampered"]:  # one character of the claims changed after signing
+            head, body, signature = signed.split(".")
+            body = body[:-2] + ("A" if body[-2] != "A" else "B") + body[-1]
+            signed = f"{head}.{body}.{signature}"
+        return signed
+
+    def visit(
+        self,
+        start: str,
+        person: Person,
+        *,
+        changes: dict[str, Any] | None = None,
+        wrong_key: bool = False,
+        tampered: bool = False,
+    ) -> str:
+        """What the browser does at Microsoft: the person signs in, and Microsoft sends them back with a code."""
+        url = urllib.parse.urlsplit(start)
+        assert f"{url.scheme}://{url.netloc}" == self.base and url.path == "/organizations/oauth2/v2.0/authorize", start
+        q = dict(urllib.parse.parse_qsl(url.query))
+        assert q["client_id"] == MADE_UP_CLIENT_ID and q["response_type"] == "code"
+        assert q["code_challenge_method"] == "S256" and "openid" in q["scope"].split()
+        code = secrets.token_urlsafe(16)
+        self.codes[code] = {
+            "person": person,
+            "nonce": q["nonce"],
+            "redirect_uri": q["redirect_uri"],
+            "code_challenge": q["code_challenge"],
+            "changes": changes or {},
+            "wrong_key": wrong_key,
+            "tampered": tampered,
+        }
+        return f"{q['redirect_uri']}?{urllib.parse.urlencode({'code': code, 'state': q['state']})}"
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port: int = s.getsockname()[1]
+        return port
+
+
+@pytest.fixture(scope="session")
+def microsoft() -> Iterator[MicrosoftStandIn]:
+    import uvicorn
+
+    stand_in = MicrosoftStandIn()
+    server = uvicorn.Server(uvicorn.Config(stand_in.app, host="127.0.0.1", port=stand_in.port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert server.started, "the stand-in for Microsoft did not start"
+    yield stand_in
+    server.should_exit = True
+    thread.join(5)
+
+
+def microsoft_settings(stand_in: MicrosoftStandIn, folder: Path) -> dict[str, str]:
+    folder.mkdir(exist_ok=True)
+    return {
+        "MICROSOFT_CLIENT_ID": MADE_UP_CLIENT_ID,
+        "MICROSOFT_CLIENT_SECRET_FILE": write_secret(folder, "microsoft_secret", MADE_UP_CLIENT_SECRET),
+        "MICROSOFT_SIGN_IN_ADDRESS": stand_in.base,
+    }
+
+
+# Organizations, until step 1.09 can make them ------------------------------------------------------------------------
+
+
+def organization(services: Services, database: tuple[str, Path], **columns: Any) -> uuid.UUID:
+    """A made-up organization, written straight into the database."""
+    org = uuid.uuid4()
+    values = {"id": org, "name": "Northwind", "slug": f"northwind-{org.hex[:10]}", **columns}
+    query = sql.SQL("insert into tenancy.organizations ({}) values ({})").format(
+        sql.SQL(", ").join(map(sql.Identifier, values)), sql.SQL(", ").join(sql.Placeholder() * len(values))
+    )
+    with services.connect(database[0]) as c:
+        c.execute(query, list(values.values()))
+    return org
+
+
+def member(services: Services, database: tuple[str, Path], org: uuid.UUID, email: str, *roles: str) -> None:
+    """Makes the person with this sign-in address a member of the organization, with the given roles."""
+    with services.connect(database[0]) as c:
+        person = c.execute("select user_id from identity.password_logins where login_email = %s", [email]).fetchone()
+        assert person is not None, email
+        c.execute(
+            "insert into tenancy.organization_members (organization_id, user_id) values (%s, %s)", [org, person[0]]
+        )
+        for role in roles:
+            c.execute(
+                "insert into tenancy.role_assignments (organization_id, user_id, role_code, granted_by)"
+                " values (%s, %s, %s, %s)",
+                [org, person[0], role, person[0]],  # given by a person, so Microsoft never takes it away
+            )

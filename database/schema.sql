@@ -300,6 +300,7 @@ create table tenancy.role_assignments (
   granted_by     uuid references identity.users,
   granted_at     timestamptz not null default now(),
   expires_at     timestamptz,
+  from_microsoft boolean not null default false,   -- given by a Microsoft role link, so a later sign-in may remove it
   unique nulls not distinct (organization_id, user_id, role_code, project_id),
   foreign key (organization_id, user_id) references tenancy.organization_members (organization_id, user_id),
   foreign key (organization_id, project_id) references tenancy.projects (organization_id, id),
@@ -1330,7 +1331,8 @@ grant select on tenancy.organizations, tenancy.organization_domains, tenancy.mic
   tenancy.microsoft_role_mappings, tenancy.roles, tenancy.role_permissions,
   tenancy.organization_members, tenancy.role_assignments, tenancy.invitations to app_sign_in;
 grant insert, update on tenancy.organization_members, tenancy.invitations to app_sign_in;
-grant insert on tenancy.role_assignments to app_sign_in;
+-- Roles from Microsoft follow Entra at each sign-in: added, and removed once Entra takes them away.
+grant insert, delete on tenancy.role_assignments to app_sign_in;
 grant select, insert on ops.audit_events to app_sign_in;
 
 -- Admin website: one organization at a time.

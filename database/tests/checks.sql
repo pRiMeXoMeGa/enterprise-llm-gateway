@@ -142,6 +142,9 @@ select pg_temp.must_fail('The admin website cannot read sessions', 'permission d
 select pg_temp.must_fail('The admin website cannot read authenticator apps', 'permission denied', 'select * from identity.second_factors');
 select pg_temp.must_fail('The admin website cannot read recovery codes', 'permission denied', 'select * from identity.recovery_codes');
 select pg_temp.must_fail('The admin website cannot read setup links', 'permission denied', 'select * from identity.setup_links');
+reset role; set local role app_sign_in;
+select pg_temp.must_fail('Sign-in cannot change a role, only add or remove one', 'permission denied', 'update tenancy.role_assignments set role_code = role_code');
+reset role; set local role app_control;
 select pg_temp.must_fail('The admin website cannot read prompts', 'permission denied', 'select * from usage.request_contents');
 reset role; set local role app_reporting;
 select pg_temp.must_fail('Dashboards cannot read prompts', 'permission denied', 'select * from usage.request_contents');

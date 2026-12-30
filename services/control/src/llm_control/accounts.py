@@ -14,7 +14,7 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Literal, LiteralString
 from uuid import UUID
 
 from llm_control.database import Actor, Database, Transaction
@@ -100,6 +100,22 @@ SECOND_STEP_EXPIRED = ApiError(
     401, "second_step_expired", "This sign-in took too long. Sign in with your password again."
 )
 
+USE_MICROSOFT = ApiError(
+    403, "use_microsoft", "Your company signs in with Microsoft here. Use the Microsoft button.", param="email"
+)
+
+# An address at a domain that its organization proved and keeps for Microsoft sign-in. %s is the address.
+MICROSOFT_ONLY: LiteralString = (
+    "exists (select from tenancy.organization_domains d where d.domain = split_part(%s, '@', 2)"
+    " and d.verified_at is not null and d.require_microsoft)"
+)
+
+
+def microsoft_only(tx: Transaction, email: str) -> bool:
+    found = tx.row(f"select {MICROSOFT_ONLY} as only", [email])
+    return bool(found and found["only"])
+
+
 LINK_REFUSED = ApiError(
     400, "link_not_valid", "This link has expired or was already used. Ask for a new one.", param="token"
 )
@@ -154,6 +170,8 @@ class Accounts:
             raise _weak(problem)
         new_hash = hash_password(password)  # made in every case, so a known address takes as long
         with self._db.region_wide("account.sign_up", Actor("system", ip_address=ip), writable=True) as tx:
+            if microsoft_only(tx, email):  # says only what the domain's organization chose, nothing of accounts
+                raise USE_MICROSOFT
             _lock_address(tx, email)
             known = tx.row(
                 "select p.user_id, p.verified_at, u.language from identity.password_logins p"
@@ -233,6 +251,10 @@ class Accounts:
                 raise ApiError(403, "email_not_confirmed", "Confirm your email address first. Look for our mail.")
             if now["status"] == "suspended":
                 raise ApiError(403, "account_suspended", "This account is suspended. Ask your administrator.")
+            # Platform owners keep their password, so a region can always be reached when Microsoft cannot.
+            owner = tx.row("select 1 from identity.platform_owners where user_id = %s", [user_id])
+            if owner is None and microsoft_only(tx, email):
+                raise USE_MICROSOFT
             new_hash = hash_password(password) if needs_new_hash(now["password_hash"]) else now["password_hash"]
             tx.execute(
                 "update identity.password_logins set failed_count = 0, locked_until = null, password_hash = %s,"
@@ -248,20 +270,27 @@ class Accounts:
             return opened
 
     def finish_sign_in(
-        self, user_id: UUID, password_set_at: datetime, given: str, ip: str, device: str | None
+        self,
+        user_id: UUID,
+        password_set_at: datetime | None,
+        given: str,
+        ip: str,
+        device: str | None,
+        method: Literal["password", "microsoft"] = "password",
     ) -> Opened | None:
         """The second step of a sign-in. None means the code was wrong.
 
-        Raises SECOND_STEP_EXPIRED when the password changed since the first step: a reset shuts the door.
+        Raises SECOND_STEP_EXPIRED when the password changed since a password sign-in's first step: a reset shuts
+        the door. A Microsoft sign-in used no password, so a change of it does not matter there.
         """
         actor = Actor("user", user_id, ip or None)
         with self._db.region_wide("account.second_step", actor, writable=True) as tx:
             person = tx.row(
-                "select u.status, p.changed_at from identity.users u join identity.password_logins p"
+                "select u.status, p.changed_at from identity.users u left join identity.password_logins p"
                 " on p.user_id = u.id where u.id = %s for update of u",
                 [user_id],
             )
-            if person is None or person["changed_at"] != password_set_at:
+            if person is None or (method == "password" and person["changed_at"] != password_set_at):
                 raise SECOND_STEP_EXPIRED
             if person["status"] != "active":
                 raise ApiError(403, "account_suspended", "This account is suspended. Ask your administrator.")
@@ -270,7 +299,7 @@ class Accounts:
                 tx.audit("account.second_step", "user", user_id, succeeded=False, reason="Wrong code")
                 return None
             tx.execute("update identity.users set last_seen_at = now() where id = %s", [user_id])
-            opened = open_session(tx, self._limits, user_id, "password", device, ip, second_step=True)
+            opened = open_session(tx, self._limits, user_id, method, device, ip, second_step=True)
             tx.audit("account.second_step", "user", user_id, after={"session_id": opened.session_id, "with": kind})
             return opened
 

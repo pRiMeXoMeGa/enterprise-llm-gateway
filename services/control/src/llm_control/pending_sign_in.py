@@ -1,7 +1,8 @@
 """Sign-ins waiting for their second step, for 5 minutes, in Valkey.
 
 After a right password, a person with a second step gets no session yet: a random token in a cookie of its own,
-which only finishSecondFactor accepts. Valkey keeps who it is for, under the token's fingerprint.
+which only finishSecondFactor accepts. Valkey keeps who it is for, under the token's fingerprint. The same goes for
+a Microsoft sign-in whose token does not say a second step was used, by someone with an app here.
 """
 
 import hashlib
@@ -9,6 +10,7 @@ import json
 import secrets
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -16,12 +18,22 @@ from redis.asyncio import Redis
 WAITS_SECONDS = 300
 
 
+type Method = Literal["password", "microsoft"]
+
+
 @dataclass(frozen=True)
 class Waiting:
     user_id: UUID
-    password_set_at: datetime
+    password_set_at: datetime | None  # None after Microsoft, where no password was used
     device: str | None
     seconds_left: int
+    method: Method = "password"
+
+
+def _value(user_id: UUID, password_set_at: datetime | None, device: str | None, method: Method) -> str:
+    return json.dumps(
+        {"u": str(user_id), "p": password_set_at.isoformat() if password_set_at else None, "d": device, "m": method}
+    )
 
 
 def _key(token: str) -> str:
@@ -34,10 +46,11 @@ class PendingSignIns:
     def __init__(self, store: Redis) -> None:
         self._store = store
 
-    async def start(self, user_id: UUID, password_set_at: datetime, device: str | None) -> str:
+    async def start(
+        self, user_id: UUID, password_set_at: datetime | None, device: str | None, method: Method = "password"
+    ) -> str:
         token = secrets.token_urlsafe(32)
-        value = {"u": str(user_id), "p": password_set_at.isoformat(), "d": device}
-        await self._store.set(_key(token), json.dumps(value), ex=WAITS_SECONDS)
+        await self._store.set(_key(token), _value(user_id, password_set_at, device, method), ex=WAITS_SECONDS)
         return token
 
     async def take(self, token: str | None) -> Waiting | None:
@@ -51,9 +64,10 @@ class PendingSignIns:
         if found is None:
             return None
         data = json.loads(found)
-        return Waiting(UUID(data["u"]), datetime.fromisoformat(data["p"]), data["d"], max(1, int(left)))
+        password_set_at = datetime.fromisoformat(data["p"]) if data["p"] else None
+        return Waiting(UUID(data["u"]), password_set_at, data["d"], max(1, int(left)), data.get("m", "password"))
 
     async def give_back(self, token: str, waiting: Waiting) -> None:
         """After a wrong code: the same waiting sign-in, for the time it had left."""
-        value = {"u": str(waiting.user_id), "p": waiting.password_set_at.isoformat(), "d": waiting.device}
-        await self._store.set(_key(token), json.dumps(value), ex=waiting.seconds_left, nx=True)
+        value = _value(waiting.user_id, waiting.password_set_at, waiting.device, waiting.method)
+        await self._store.set(_key(token), value, ex=waiting.seconds_left, nx=True)

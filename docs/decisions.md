@@ -34,6 +34,12 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Someone who must have a second step but has none | Can only add it, see their profile and devices, and sign out | [Identity and access](identity-and-access.md#the-second-step) |
 | The second emergency account | Setup finishes with one. The settings page warns until there are two | [Identity and access](identity-and-access.md#the-very-first-administrator) |
 | Removing the last second step | Refused while the password is shorter than 15 characters: choose a longer one first | [Identity and access](identity-and-access.md#the-second-step) |
+| Microsoft's sign-in address | Microsoft has one worldwide address and none inside a region. The UAE may call `login.microsoftonline.com`, for sign-in only, through the region file's `sign_in_hosts`. Other regions list nothing until the owner approves it there | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
+| Microsoft and the second step | Microsoft's own second step counts when its token says one was used (`amr` contains `mfa`). Otherwise someone with an app here enters a code, and an administrator without one must add an app | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
+| Roles from Microsoft | At every sign-in, roles from role links follow the person's Entra app roles: added and removed. Roles given in this product are marked apart and never removed this way | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
+| The stand-in for Microsoft | Lives in the tests only, so nothing fake can sign anyone in on a real server | [Contributing](../CONTRIBUTING.md#microsoft-company-sign-in) |
+| Checking Microsoft's tokens | joserfc, from the Authlib project. Authlib's own token module is marked for removal and points to it, and the code exchange is one plain request with httpx | [Tech stack](architecture/tech-stack.md) |
+| Microsoft-only email domains | Count only once proved with a DNS record. Platform owners keep their password, so a region can always be reached | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
 | Lists | 50 rows on a page, at most 200 | [API](architecture/api.md) |
 | Second step | Needed from everyone in a new organization; administrators always need it | [Database](architecture/database.md) |
 | Models of an organization | The platform owner chooses which models each organization may use. Its own models, projects and keys stay inside that list | [Database](architecture/database.md) |
