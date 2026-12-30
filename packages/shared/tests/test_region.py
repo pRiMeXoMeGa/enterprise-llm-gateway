@@ -60,6 +60,12 @@ def test_no_region_allows_an_address_of_another() -> None:
         ("api.openai.com", False),  # OpenAI's address without a region
         ("10.0.0.5", False),  # a private network can reach another region
         ("", False),
+        # A plain number is a public IP address in disguise: 134744072 and 0x8080808 both mean 8.8.8.8.
+        ("134744072", False),
+        ("0x8080808", False),
+        ("0X8080808:443", False),
+        ("0177.0.0.1", True),  # 127.0.0.1 written in octal
+        ("2130706433", True),  # 127.0.0.1 as one number
     ],
 )
 def test_which_addresses_belong_to_the_uae(host: str, allowed: bool) -> None:
@@ -94,6 +100,12 @@ def test_a_data_store_outside_the_region_stops_the_start() -> None:
         load(Part, {"DATABASE_HOST": "gateway.postgres.database.azure.com", "VALKEY_HOST": "cache.eu.example.org"})
     assert [p.split(" ")[0] for p in caught.value.problems] == ["DATABASE_HOST", "VALKEY_HOST"]
     assert "not an address of the uae region" in caught.value.problems[0]
+
+
+def test_a_number_that_means_a_public_address_stops_the_start() -> None:
+    with pytest.raises(SettingsError) as caught:
+        load(Part, {"DATABASE_HOST": "134744072", "VALKEY_HOST": "0x8080808"})
+    assert [p.split(" ")[0] for p in caught.value.problems] == ["DATABASE_HOST", "VALKEY_HOST"]
 
 
 def test_a_listed_data_store_starts(tmp_path: Path) -> None:

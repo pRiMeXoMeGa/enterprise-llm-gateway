@@ -20,8 +20,9 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - At least 15 characters if the password is the only factor, or 8 with a second factor; no forced symbols or regular expiry (NIST SP 800-63B-4)
 - Reject breached passwords, using a list kept inside the product (the 100,000 most used passwords from the UK NCSC, through SecLists), and passwords made of the person's own email or name; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
 - Authenticator app, mandatory for administrators; passkeys follow in release 2
-- Rate limits, temporary lockout, bot protection that runs inside the region, new-device alerts. Start values: from the 3rd wrong password within 15 minutes each answer waits a second longer, the 10th locks the account for 15 minutes, and 50 from one IP address lock that address. Unknown addresses are counted the same way, and a password reset still works while locked
-- The same answer and the same delay whether or not an account exists. Sign-up and "forgot password" always say "check your email"
+- Rate limits, temporary lockout, bot protection that runs inside the region, new-device alerts. Start values: from the 3rd wrong password within 15 minutes each answer waits a second longer, the 10th locks the account for 15 minutes, and 50 from one IP address lock that address. Unknown addresses are counted the same way, and a password reset still works while locked. Each try is counted before its password is checked, so tries sent at the same moment cannot get past the lock
+- The same answer and the same delay whether or not an account exists, also for many tries at once: the password check holds no lock, and every wrong try writes the same audit entry. Sign-up and "forgot password" always say "check your email"
+- Each sign-up for an address that is not confirmed yet gets its own link, and the link that confirms the address decides the password. So whoever signs up first with someone else's address cannot choose the owner's password
 - New sign-ups wait for an invitation or approval and get no model access until added to a project
 
 ### One person, both methods

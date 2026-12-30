@@ -101,6 +101,10 @@ Some commas in the API file were read the wrong way and split two descriptions i
 - The web addresses in the region files are examples, such as `uae.example.com`. A real deployment brings its own file.
 - The Gateway gets its own error shape, with a "should I retry?" hint, in step 1.19.
 
+## Corrected after an independent review
+
+A separate check on December 30, 2026 found one gap here. A single word without dots, such as `postgres`, counts as a name inside the product's own network. But a number such as `134744072`, or `0x8080808`, is also one word, and computers read it as the public address 8.8.8.8, outside the region. Now a word made only of a number is checked as the IP address it really is, and refused unless it is the computer itself. A test proves it.
+
 ## Where to find it
 
 - The database door: `services/control/src/llm_control/database.py`

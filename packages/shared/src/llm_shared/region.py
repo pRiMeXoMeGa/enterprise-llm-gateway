@@ -9,6 +9,8 @@ such as the Compose name "postgres". Anything else stops the start.
 """
 
 import ipaddress
+import re
+import socket
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -76,15 +78,35 @@ def load_region(name: str, given: Path | None = None) -> Region:
     return region
 
 
+# One word of letters, digits and hyphens, as a network name may be.
+_NETWORK_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?")
+# A number, written in decimal, octal or hex, which systems read as an IPv4 address.
+_NUMBER = re.compile(r"0x[0-9a-f]*|[0-9]+")
+
+
+def _as_ipv4(host: str) -> ipaddress.IPv4Address | None:
+    """The address that the system makes of a short or unusual IPv4 form, such as 134744072 or 0x8080808."""
+    try:
+        return ipaddress.IPv4Address(socket.inet_aton(host))
+    except OSError, ValueError:
+        return None
+
+
 def is_private_name(host: str) -> bool:
-    """A name inside the copy's own network: localhost, a loopback address, or one word without dots."""
+    """A name inside the copy's own network: localhost, a loopback address, or one word without dots.
+
+    A word made only of a number is an IP address in disguise, and counts as one.
+    """
     host = host.lower().strip("[]")
     if host == "localhost":
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
-        return "." not in host and bool(host)
+        pass
+    if (number := _as_ipv4(host)) is not None:
+        return number.is_loopback
+    return _NETWORK_NAME.fullmatch(host) is not None and _NUMBER.fullmatch(host) is None
 
 
 def without_port(host: str) -> str:

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel, SecretStr, field_validator
+from pydantic import AnyHttpUrl, BaseModel, FilePath, SecretStr, field_validator
 
 from llm_control.mail import MailSettings
 from llm_control.throttle import LimitSettings
@@ -56,7 +56,7 @@ class ControlSettings(
     # true only when Control is reached solely through the website, which passes the caller's IP address.
     trust_proxy: bool = False
     # A bigger list of leaked passwords, one per line, on top of the one inside the product.
-    leaked_passwords_file: Path | None = None
+    leaked_passwords_file: FilePath | None = None
     # The built-in test model. Empty means it is not used.
     test_model_url: AnyHttpUrl | None = None
 

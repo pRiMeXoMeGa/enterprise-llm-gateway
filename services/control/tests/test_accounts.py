@@ -7,11 +7,13 @@ import json
 import re
 import secrets
 import statistics
+import threading
 import time
 import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -65,7 +67,8 @@ def control(services: Services, database: tuple[str, Path], tmp_path: Path) -> I
             **{"TRUST_PROXY": "true", "PUBLIC_ANSWER_SECONDS": "0", **settings},
         )
         client = TestClient(create_app(load(ControlSettings, env)), base_url="https://testserver")
-        client.headers["x-real-ip"] = f"198.51.100.{secrets.randbelow(250) + 1}"  # a made-up address of its own
+        # A made-up address of its own, from the range kept for examples, so no two clients ever share one.
+        client.headers["x-real-ip"] = f"2001:db8::{secrets.token_hex(2)}:{secrets.token_hex(2)}:{secrets.token_hex(2)}"
         opened.append(client.__enter__())
         return client
 
@@ -266,14 +269,55 @@ def test_a_reset_ends_every_session_and_a_weak_password_keeps_the_link(
     assert sign_in(client, email).status_code == 401 and sign_in(client, email, NEW).status_code == 200
 
 
-def test_signing_up_again_does_not_change_the_password(control: Client, services: Services) -> None:
+def verify(client: TestClient, text: str) -> int:
+    return int(client.post("/api/v1/auth/verify-email", json={"token": token(text)}).status_code)
+
+
+def test_someone_who_signs_up_first_cannot_choose_the_owner_s_password(control: Client, services: Services) -> None:
     client, email = control(), address()
-    sign_up(client, email)
-    sign_up(client, email, NEW)  # someone else, not confirmed yet: a new link, but the first password stays
-    assert (
-        client.post("/api/v1/auth/verify-email", json={"token": token(mails(services, email)[-1])}).status_code == 204
-    )
-    assert sign_in(client, email, NEW).status_code == 401 and sign_in(client, email).status_code == 200
+    sign_up(client, email, NEW)  # someone else, who cannot read the mail
+    sign_up(client, email, GOOD)  # the owner of the address
+    first, own = mails(services, email)
+    assert verify(client, own) == 204
+    assert sign_in(client, email, GOOD).status_code == 200
+    assert sign_in(client, email, NEW).status_code == 401, "the first sign-up's password must not open the account"
+    assert verify(client, first) == 400, "once the address is confirmed, the other links are switched off"
+    assert sign_in(client, email, GOOD).status_code == 200
+
+
+def test_each_link_confirms_the_password_of_its_own_sign_up(control: Client, services: Services) -> None:
+    client, email = control(), address()
+    sign_up(client, email, GOOD)
+    sign_up(client, email, NEW)
+    first, _ = mails(services, email)
+    assert verify(client, first) == 204
+    assert sign_in(client, email, GOOD).status_code == 200 and sign_in(client, email, NEW).status_code == 401
+
+
+def test_a_reset_before_confirming_switches_off_the_sign_up_links(control: Client, services: Services) -> None:
+    client, email = control(), address()
+    sign_up(client, email, NEW)  # someone else
+    client.post("/api/v1/auth/password/forgot", json={"email": email})
+    sign_up_mail, reset_mail = mails(services, email)
+    r = client.post("/api/v1/auth/password/reset", json={"token": token(reset_mail), "password": GOOD})
+    assert r.status_code == 204
+    assert verify(client, sign_up_mail) == 400, "an old sign-up link must not bring back the other password"
+    assert sign_in(client, email, GOOD).status_code == 200 and sign_in(client, email, NEW).status_code == 401
+
+
+def test_an_erased_account_answers_like_an_unknown_address(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    client, email = control(), address()
+    confirmed(client, services, email)
+    with services.connect(database[0]) as c:
+        c.execute(
+            "update identity.users set status = 'erased' where id ="
+            " (select user_id from identity.password_logins where login_email = %s)",
+            [email],
+        )
+    assert shown(sign_in(client, email)) == shown(sign_in(client, address()))
+    assert shown(sign_in(client, email, NEW)) == shown(sign_in(client, address(), NEW))
 
 
 # The same answer whether or not an account exists ------------------------------------------------------------------
@@ -351,6 +395,60 @@ def test_answers_for_known_and_unknown_addresses_take_the_same_time(control: Cli
         assert abs(a - b) < 0.05, f"{name}: {a:.3f}s for a known address, {b:.3f}s for an unknown one"
 
 
+def at_once(count: int, call: Callable[[], Any]) -> list[Any]:
+    """Sends count requests at the same moment, the way an attacker's script would."""
+    start = threading.Barrier(count)
+
+    def one() -> Any:
+        start.wait()
+        return call()
+
+    with ThreadPoolExecutor(count) as pool:
+        return list(pool.map(lambda _: one(), range(count)))
+
+
+def test_a_sign_in_never_waits_for_a_lock_that_only_a_real_account_has(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    """Tries for one account must not wait for each other, or they take longer than tries for an unknown address."""
+    client, email = control(), address()
+    confirmed(client, services, email)
+    with services.connect(database[0]) as holder, holder.transaction():
+        holder.execute("select 1 from identity.password_logins where login_email = %s for update", [email])
+        with ThreadPoolExecutor(1) as pool:
+            answer = pool.submit(sign_in, client, email, NEW)
+            assert answer.result(timeout=10).status_code == 401, "the wrong try was answered while the row was locked"
+
+
+def test_answers_take_the_same_time_also_when_sent_at_once(control: Client, services: Services) -> None:
+    # Ten password checks at once keep a small computer busy for longer than half a second, which adds noise that
+    # has nothing to do with the account. A floor of one second covers that work, and anything that makes tries for
+    # a real account wait for each other still shows.
+    client = control(
+        PUBLIC_ANSWER_SECONDS="1",
+        SIGN_IN_SLOW_AFTER="1000",
+        SIGN_IN_LOCK_AFTER="1000",
+        SIGN_IN_ADDRESS_LIMIT="1000",
+    )
+    known = address()
+    confirmed(client, services, known)
+
+    def timed(email: str) -> Callable[[], float]:
+        def call() -> float:
+            begin = time.perf_counter()
+            assert sign_in(client, email, NEW).status_code == 401
+            return time.perf_counter() - begin
+
+        return call
+
+    for _ in range(3):
+        known_times = at_once(10, timed(known))
+        unknown_times = at_once(10, timed(address()))
+        a, b = statistics.median(known_times), statistics.median(unknown_times)
+        assert abs(a - b) < 0.1, f"{a:.3f}s for a known address, {b:.3f}s for an unknown one"
+        assert abs(max(known_times) - max(unknown_times)) < 0.15, (known_times, unknown_times)
+
+
 # Slowing down and locking --------------------------------------------------------------------------------------------
 
 
@@ -369,6 +467,28 @@ def test_repeated_wrong_passwords_slow_down_then_lock_the_account(control: Clien
     assert locked.status_code == 429 and locked.json()["error"]["code"] == "too_many_tries"
     assert 800 < int(locked.headers["retry-after"]) <= 900
     assert "Wait 15 minutes" in locked.json()["error"]["message"]
+
+
+def test_tries_sent_at_once_cannot_get_past_the_lock(control: Client, services: Services) -> None:
+    client = control(SIGN_IN_LOCK_AFTER="3", SIGN_IN_SLOW_AFTER="1000")
+    email = address()
+    confirmed(client, services, email)
+    codes = at_once(10, lambda: sign_in(client, email, NEW).status_code)
+    assert sorted(codes) == [401] * 3 + [429] * 7, "only 3 passwords may be tried"
+    assert sign_in(client, email).status_code == 429
+
+
+def test_tries_sent_at_once_cannot_get_past_the_address_limit(control: Client) -> None:
+    client = control(SIGN_IN_ADDRESS_LIMIT="3", SIGN_IN_SLOW_AFTER="1000")
+    codes = at_once(10, lambda: sign_in(client, address(), NEW).status_code)
+    assert sorted(codes) == [401] * 3 + [429] * 7
+
+
+def test_right_passwords_do_not_use_up_the_address_limit(control: Client, services: Services) -> None:
+    client = control(SIGN_IN_ADDRESS_LIMIT="3")
+    email = address()
+    confirmed(client, services, email)
+    assert [sign_in(client, email).status_code for _ in range(5)] == [200] * 5
 
 
 def test_an_unknown_address_is_locked_the_same_way(control: Client) -> None:

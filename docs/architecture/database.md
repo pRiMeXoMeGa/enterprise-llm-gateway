@@ -56,6 +56,7 @@ These hold even if the application has a bug.
 | Lifting a security stop needs a second person | The same check on emergency stops |
 | Old prices stay fixed, with one price at a time | An approved price can only be ended, never edited, and approved periods cannot overlap |
 | Refresh tokens work once | A session can hold only one unused token |
+| A link to confirm an address decides the password | Only such a link may carry a password, and only as an Argon2id hash |
 | The audit log cannot be edited | Changes are refused, and each entry carries a fingerprint of the one before it |
 
 The fingerprints reveal an edited or missing entry inside the log, but not entries cut from the end. The newest fingerprint must therefore be copied to separate storage in the same region every hour.
@@ -101,9 +102,9 @@ When a person is erased, their name, email and sign-in details are removed. Usag
 
 ## Test results
 
-Rules tested on December 29, 2026, on PostgreSQL 18.7. Speed tested on December 28, 2026, on PostgreSQL 16.
+Rules tested on December 30, 2026, on PostgreSQL 18.7. Speed tested on December 28, 2026, on PostgreSQL 16.
 
-**Rules:** all 100 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
+**Rules:** all 102 checks passed. They try to break the rules above, including reading another customer's data, adding a model outside the region and changing the audit log.
 
 **Speed:** one year of made-up traffic, 1.8 million requests at 5,000 a day, used 2.6 GB. These times are from a small two-processor test computer, with one person using it.
 
@@ -141,7 +142,7 @@ psql -d gateway_speed -f database/tests/one-year-of-traffic.sql
 
 ## Changes to the database
 
-Every change goes through Alembic, in `database/migrations/versions`. The first change, `0001`, is a frozen copy of `schema.sql` as designed in step 1.01. A later change gets a new file, and `schema.sql` is changed the same way: a test builds a database both ways and requires them to be equal.
+Every change goes through Alembic, in `database/migrations/versions`. The first change, `0001`, is a frozen copy of `schema.sql` as designed in step 1.01. `0002` lets a link to confirm an address carry the password of its own sign-up. A later change gets a new file, and `schema.sql` is changed the same way: a test builds a database both ways and requires them to be equal.
 
 The change step runs as the database owner. It then gives each login its own random password, created on the first start. The services never use the owner.
 
