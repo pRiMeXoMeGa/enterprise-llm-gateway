@@ -115,6 +115,7 @@ services:
       SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-12}
       SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-30}
       LEAKED_PASSWORDS_FILE: ${LEAKED_PASSWORDS_FILE:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
       SECRET_STORE_KEY_FILE: /run/secrets/llm/vault_key
       TEST_MODEL_URL: ${TEST_MODEL_URL-http://test-model:8010}

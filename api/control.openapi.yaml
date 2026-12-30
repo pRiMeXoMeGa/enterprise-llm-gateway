@@ -51,7 +51,8 @@ paths:
       - Sign-in
       summary: Go to Microsoft sign-in
       x-permission: public
-      description: return_to accepts only addresses inside this website.
+      description: return_to accepts only addresses inside this website. Sets the cookie __Host-microsoft, which ties the
+        sign-in to this browser for 10 minutes. Without Microsoft sign-in set up, goes to /sign-in#error=microsoft_not_set_up.
       security: []
       parameters:
       - name: return_to
@@ -70,6 +71,11 @@ paths:
       - Sign-in
       summary: Return from Microsoft sign-in
       x-permission: public
+      description: 'Microsoft sends the browser here. The ID token is checked: signature, issuer, audience, nonce and times,
+        and the tenant must be approved by an organization. People are known by tenant and object ID, never by email. Goes
+        on to return_to, to /sign-in/second-step when a code from the person''s app is still needed, or to /sign-in#error=<code>
+        (tenant_not_approved, no_account, account_suspended, microsoft_refused, microsoft_cancelled, sign_in_expired). Also
+        ends the trips of linkMicrosoft and createMicrosoftTenant.'
       security: []
       parameters:
       - name: code
@@ -80,9 +86,41 @@ paths:
         in: query
         schema:
           type: string
+      - name: error
+        in: query
+        schema:
+          type: string
       responses:
         '302':
           description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/methods:
+    get:
+      operationId: listSignInMethods
+      tags:
+      - Sign-in
+      summary: List the ways to sign in
+      x-permission: public
+      description: The website shows the Microsoft button only when microsoft is true. email is sign-in with an email address
+        and password, always there.
+      security: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - microsoft
+                - email
+                properties:
+                  microsoft:
+                    type: boolean
+                  email:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /auth/sign-up:
@@ -732,7 +770,11 @@ paths:
       - My account
       summary: Link my Microsoft account
       x-permission: signed_in
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: Gives the Microsoft address to go to. Microsoft asks for the password again, then the browser comes back
+        to /account, or to /account#error=<code> (already_linked, tenant_not_approved, microsoft_refused, microsoft_cancelled).
+        A session that ended in the meantime goes to /sign-in#error=not_signed_in, and a return that is too late or from another
+        browser to /sign-in#error=sign_in_expired. 409 microsoft_not_set_up when Microsoft sign-in is not set up. Asks for
+        the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       responses:
         '200':
@@ -952,6 +994,45 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/microsoft-tenants:
+    post:
+      operationId: createMicrosoftTenant
+      tags:
+      - Organization
+      summary: Approve a Microsoft tenant
+      x-permission: sign_in.manage
+      description: 'Gives the Microsoft address to go to. The administrator signs in with Microsoft from the company''s own
+        tenant, and the tenant ID is taken from Microsoft''s checked answer, never typed in, so nobody can approve another
+        company''s tenant. The browser then comes back to /organizations/{organization_id}/sign-in-settings, or to it with
+        #error=<code> (tenant_taken, not_allowed, microsoft_refused, microsoft_cancelled). 409 microsoft_not_set_up when Microsoft
+        sign-in is not set up. Asks for the second factor again if the last check is more than 10 minutes old.'
+      x-second-factor: true
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MicrosoftTenantInput'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - address
+                properties:
+                  address:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
     get:
       operationId: listMicrosoftTenants
       tags:
@@ -985,35 +1066,6 @@ paths:
                     type:
                     - string
                     - 'null'
-        default:
-          $ref: '#/components/responses/Error'
-    post:
-      operationId: createMicrosoftTenant
-      tags:
-      - Organization
-      summary: Add a microsoft tenant
-      x-permission: sign_in.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
-      x-second-factor: true
-      parameters:
-      - name: organization_id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MicrosoftTenantInput'
-      responses:
-        '201':
-          description: Done.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MicrosoftTenant'
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/microsoft-tenants/{microsoft_tenant_id}:
@@ -1118,7 +1170,9 @@ paths:
       - Organization
       summary: Replace links between Microsoft roles and ours
       x-permission: sign_in.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
+      description: 'At each Microsoft sign-in, a person''s roles from these links follow their Entra app roles: added, and
+        removed once Entra no longer gives them. Roles given in this product are never removed this way. Asks for the second
+        factor again if the last check is more than 10 minutes old.'
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -1132,6 +1186,7 @@ paths:
           application/json:
             schema:
               type: array
+              maxItems: 500
               items:
                 $ref: '#/components/schemas/MicrosoftRoleInput'
       responses:
@@ -6989,6 +7044,7 @@ paths:
       - Organization
       summary: Check that we own a domain
       x-permission: sign_in.manage
+      description: Looks up the TXT record in dns_record. 409 dns_record_not_found until it is published.
       parameters:
       - name: organization_id
         in: path
@@ -7394,6 +7450,8 @@ components:
       - organization_id
       - domain
       - require_microsoft
+      - etag
+      - dns_record
       properties:
         organization_id:
           type: string
@@ -7407,6 +7465,27 @@ components:
           format: date-time
         require_microsoft:
           type: boolean
+          description: Once the domain is verified, its addresses sign in only with Microsoft. Platform owners keep their
+            password.
+        etag:
+          type: string
+          description: Send it back in If-Match when changing the record.
+        dns_record:
+          type: object
+          required:
+          - type
+          - name
+          - value
+          description: Publish this record at the domain, then verify it.
+          properties:
+            type:
+              type: string
+              enum:
+              - TXT
+            name:
+              type: string
+            value:
+              type: string
     DomainInput:
       type: object
       additionalProperties: false
@@ -7432,6 +7511,7 @@ components:
       - organization_id
       - tenant_id
       - create_users_on_first_sign_in
+      - etag
       properties:
         organization_id:
           type: string
@@ -7451,15 +7531,14 @@ components:
           - string
           - 'null'
           format: date-time
+        etag:
+          type: string
+          description: Send it back in If-Match when changing the record.
     MicrosoftTenantInput:
       type: object
       additionalProperties: false
-      required:
-      - tenant_id
+      required: []
       properties:
-        tenant_id:
-          type: string
-          format: uuid
         create_users_on_first_sign_in:
           type: boolean
     MicrosoftTenantChange:
@@ -7467,9 +7546,6 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
-        tenant_id:
-          type: string
-          format: uuid
         create_users_on_first_sign_in:
           type: boolean
     MicrosoftRole:
@@ -7505,6 +7581,12 @@ components:
           type: string
         role_code:
           type: string
+          enum:
+          - analyst
+          - auditor
+          - finance_admin
+          - organization_admin
+          - security_admin
     Member:
       type: object
       required:
@@ -7562,6 +7644,7 @@ components:
       - user_id
       - role_code
       - granted_at
+      - from_microsoft
       properties:
         organization_id:
           type: string
@@ -7592,6 +7675,8 @@ components:
           - string
           - 'null'
           format: date-time
+        from_microsoft:
+          type: boolean
     RoleAssignmentInput:
       type: object
       additionalProperties: false

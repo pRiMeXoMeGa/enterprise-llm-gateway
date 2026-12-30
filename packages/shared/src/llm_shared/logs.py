@@ -53,6 +53,8 @@ _PATTERNS = [
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"), r"\1 " + REMOVED),
     (re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key)\s*[=:]\s*[^\s,;&]+"), r"\1=" + REMOVED),
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^:/\s@]+):[^@\s]+@"), r"\1:" + REMOVED + "@"),  # passwords in addresses
+    # Sign-in codes and states in addresses, such as Microsoft's return: ?code=...&state=...
+    (re.compile(r"([?&](?:code|state|session_state|id_token|token)=)[^&\s\"']+"), r"\1" + REMOVED),
 ]
 _STANDARD = frozenset(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime", "taskName"}
 
@@ -117,6 +119,7 @@ def configure(service: str, level: str, stream: TextIO = sys.stdout) -> None:
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         logging.getLogger(name).handlers.clear()
         logging.getLogger(name).propagate = True
+        logging.getLogger(name).setLevel(logging.NOTSET)  # follows the level above, whatever uvicorn set before
 
 
 type Scope = MutableMapping[str, Any]

@@ -137,6 +137,63 @@ services:
     volumes: ["./leaked-passwords.txt:/run/leaked/passwords.txt:ro"]
 ```
 
+### Microsoft company sign-in
+
+Microsoft sign-in is off until you set it up, so a fresh copy needs no Microsoft account. One application in
+Microsoft Entra serves the whole region. Each organization then approves its own company's Microsoft tenant.
+Only who a person is goes to Microsoft and back: never a prompt, an answer or usage.
+
+Microsoft has one worldwide sign-in address, `login.microsoftonline.com`, and none inside a region. A region may
+call it only if its region file lists it in `sign_in_hosts`. The UAE file does. The other regions do not yet,
+because the project owner has not approved it there.
+
+**1. Register the application** (once for the region, by whoever runs it):
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open *App registrations* and choose
+   *New registration*.
+2. Name it, for example *LLM Gateway (UAE)*. Under *Supported account types*, choose accounts in any
+   organizational directory, so that every customer's company can sign in.
+3. Under *Redirect URI*, choose *Web* and enter your address followed by `/api/v1/auth/microsoft/callback`, for
+   example `https://uae.example.com/api/v1/auth/microsoft/callback`.
+4. Under *Certificates & secrets*, make a new client secret. Copy its value into a file such as
+   `microsoft_secret.txt` at the top of the repository, which git ignores, and never put it anywhere else.
+5. Under *Token configuration*, add the optional claims `email` and `amr` to the ID token. With `amr`, Microsoft
+   says when a person used a second step, and then the product does not ask for its own code as well. Without
+   it, administrators also enter a code from an authenticator app here. Microsoft explains optional claims on
+   [this page](https://learn.microsoft.com/entra/identity-platform/optional-claims-reference).
+6. To give roles from Microsoft, add *App roles*, for example `Gateway.Admins` and `Gateway.Analysts`.
+
+**2. Hand it to Control.** Put the application's ID in `.env` as `MICROSOFT_CLIENT_ID`, and the secret in
+`compose.override.yaml`:
+
+```yaml
+services:
+  control:
+    environment: { MICROSOFT_CLIENT_SECRET_FILE: /run/secrets/microsoft_secret }
+    secrets: [microsoft_secret]
+secrets:
+  microsoft_secret: { file: ./microsoft_secret.txt }
+```
+
+Control refuses to start if the secret is missing or if the sign-in address is not on the region's list.
+
+**3. Each organization approves its company** (by one of its administrators, with permission `sign_in.manage`):
+
+1. An administrator of the company's own Microsoft tenant consents to the application for the company, and gives
+   people its app roles under *Enterprise applications*.
+2. In this product, the organization approves the tenant by signing in from it: `createMicrosoftTenant` gives a
+   Microsoft address, and its administrator signs in there with a work account of the company. The tenant is the
+   one Microsoft signed them in from, so nobody can type in another company's tenant ID. It may choose that
+   people are created at their first sign-in, or that only people who linked Microsoft to their account can come in.
+3. It links Microsoft app roles to roles of this product (`replaceMicrosoftRoles`). At every sign-in, those roles
+   follow the person's app roles: added, and removed once Microsoft no longer gives them.
+4. It adds its email domain (`createDomain`), publishes the TXT record that the answer shows at its domain
+   provider, and checks it (`verifyDomain`). Several organizations may add a domain, but only one can prove it:
+   the first to prove it keeps it, and the others' claims are removed. With `require_microsoft`, addresses at a proved domain can then
+   sign in only with Microsoft. Platform owners keep their password, so the region can always be reached.
+
+People are known by their tenant and object ID, never by email, so the same address in two tenants is two people.
+
 ## Checks
 
 ```bash

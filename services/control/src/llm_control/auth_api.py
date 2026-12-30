@@ -234,7 +234,13 @@ def auth_router(
             await pending.give_back(token, waiting)
             raise too_many(e) from None
         opened = await asyncio.to_thread(
-            accounts.finish_sign_in, waiting.user_id, waiting.password_set_at, body.code, ip, waiting.device
+            accounts.finish_sign_in,
+            waiting.user_id,
+            waiting.password_set_at,
+            body.code,
+            ip,
+            waiting.device,
+            waiting.method,
         )
         if opened is None:
             await pending.give_back(token, waiting)

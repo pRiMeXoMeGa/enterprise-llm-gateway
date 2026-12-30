@@ -19,6 +19,9 @@ begin
 end $$;
 create function pg_temp.must_be(name text, ok boolean) returns void language sql as
 $$ insert into results(check_name, passed) values (name, coalesce(ok, false)) $$;
+-- How many rows a statement changed, as the role running it.
+create function pg_temp.rows_changed(statement text) returns bigint language plpgsql as $$
+declare n bigint; begin execute statement; get diagnostics n = row_count; return n; end $$;
 
 -- Two customers, A and B ----------------------------------------------------
 insert into ops.region values (true,'uae','uae.example.com','Asia/Dubai','AED');
@@ -142,6 +145,31 @@ select pg_temp.must_fail('The admin website cannot read sessions', 'permission d
 select pg_temp.must_fail('The admin website cannot read authenticator apps', 'permission denied', 'select * from identity.second_factors');
 select pg_temp.must_fail('The admin website cannot read recovery codes', 'permission denied', 'select * from identity.recovery_codes');
 select pg_temp.must_fail('The admin website cannot read setup links', 'permission denied', 'select * from identity.setup_links');
+reset role; set local role app_sign_in;
+select pg_temp.must_fail('Sign-in cannot change a role, only add or remove one', 'permission denied', 'update tenancy.role_assignments set role_code = role_code');
+reset role;
+insert into tenancy.role_assignments(organization_id,user_id,role_code,from_microsoft,expires_at) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000000001','analyst',false,null),
+ ('aaaaaaaa-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000000001','auditor',true,null),
+ ('aaaaaaaa-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000000002','analyst',false,now() - interval '1 day');
+set local role app_sign_in;
+select pg_temp.must_be('Sign-in cannot remove a role a person gave',
+ pg_temp.rows_changed($$delete from tenancy.role_assignments where role_code = 'analyst' and expires_at is null$$) = 0);
+select pg_temp.must_be('Sign-in can remove a role from Microsoft',
+ pg_temp.rows_changed($$delete from tenancy.role_assignments where role_code = 'auditor'$$) = 1);
+select pg_temp.must_be('Sign-in can remove a role that ran out',
+ pg_temp.rows_changed($$delete from tenancy.role_assignments where role_code = 'analyst' and expires_at is not null$$) = 1);
+reset role;
+delete from tenancy.role_assignments where role_code = 'analyst';
+insert into tenancy.organization_domains(organization_id, domain, verified_at) values
+ ('bbbbbbbb-0000-0000-0000-000000000000', 'two.example', now()),
+ ('aaaaaaaa-0000-0000-0000-000000000000', 'two.example', null);
+select pg_temp.must_be('Several organizations may add a domain before it is proved',
+ (select count(*) = 2 from tenancy.organization_domains where domain = 'two.example'));
+select pg_temp.must_fail('A domain cannot be proved by two organizations', 'one_proved_owner', $$
+ update tenancy.organization_domains set verified_at = now() where domain = 'two.example' and verified_at is null$$);
+delete from tenancy.organization_domains where domain = 'two.example';
+set local role app_control;
 select pg_temp.must_fail('The admin website cannot read prompts', 'permission denied', 'select * from usage.request_contents');
 reset role; set local role app_reporting;
 select pg_temp.must_fail('Dashboards cannot read prompts', 'permission denied', 'select * from usage.request_contents');

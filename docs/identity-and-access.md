@@ -6,12 +6,16 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 
 ### Microsoft company sign-in
 
-- OpenID Connect authorization code flow with PKCE, handled on our server
-- Accept only approved company tenants, and check the token's issuer against its tenant ID ([Microsoft guidance](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens))
-- Identify people by tenant ID plus object ID, never by email
-- Map Entra app roles to gateway roles
-- Create the user on first sign-in, and use SCIM to remove access when they leave
-- Let a company require Microsoft sign-in for its own email domains
+- OpenID Connect authorization code flow with PKCE, handled on our server. The state, the nonce and the PKCE secret wait in Valkey for 10 minutes, tied to the browser that left by a cookie of their own, and each works once
+- Accept only tenants that an active organization approved, and check the ID token completely: signature with Microsoft's published keys (RS256 only), issuer exactly `https://login.microsoftonline.com/{tid}/v2.0` for the token's own tenant, audience, nonce and times ([Microsoft guidance](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens))
+- Identify people by tenant ID plus object ID, never by email. The same address with another object ID is another person
+- Map Entra app roles to gateway roles, for the whole organization only. At every sign-in they follow Entra: added, and removed once Entra no longer gives them. Roles given in this product are never removed this way
+- Create the user on first sign-in when the organization allows it; otherwise the person links Microsoft to their account first. SCIM to remove access when they leave comes later
+- Microsoft's own second step counts when its token says so (`amr` contains `mfa`). Otherwise someone with an app here enters a code after Microsoft, and an administrator without one is held at "set up your second step"
+- Let a company require Microsoft sign-in for its own email domains, once proved with a DNS record. Platform owners keep their password
+- Approve a tenant only by signing in from it, so its ID comes from Microsoft's checked token and is never typed in
+- Let several organizations add a domain, but only one prove it: the first to prove it keeps it, and the others' unproved claims are removed
+- Microsoft has one worldwide sign-in address. A region may call it only if its region file lists it in `sign_in_hosts`, and only who a person is goes there
 
 ### Email and password
 

@@ -64,6 +64,11 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     "setup.link": frozenset({"app_sign_in"}),
     "setup.first_owner": frozenset({"app_sign_in"}),
     "setup.emergency_account": frozenset({"app_sign_in"}),
+    # Microsoft sign-in: approved tenants are found before the organization is known.
+    "account.microsoft_sign_in": frozenset({"app_sign_in"}),
+    "me.link_microsoft": frozenset({"app_sign_in"}),
+    # What a person may do in an organization: platform owners act in every organization.
+    "access.permissions": frozenset({"app_sign_in"}),
 }
 
 
@@ -86,6 +91,8 @@ SYSTEM = Actor("system")
 
 # The database cannot be reached, or the connection broke. Other code catches this, never psycopg itself.
 Unreachable = psycopg.OperationalError
+# A row that must be unique already exists, perhaps in another organization that row-level security hides.
+Taken = psycopg.errors.UniqueViolation
 
 
 class MissingAudit(Exception):
@@ -127,11 +134,14 @@ class Transaction:
         is_write: bool = True,
         succeeded: bool = True,
         actor: Actor | None = None,
+        organization_id: UUID | None = None,
     ) -> None:
         """Writes the audit entry in this transaction, so it is saved together with the change or not at all.
 
         Values whose name says they hold a secret or a prompt are removed, the same way the logs do it.
         actor is for work that learns who acts only inside the transaction, such as a renewal found by its token.
+        organization_id is for work across the region that changes one organization, such as a Microsoft sign-in
+        that adds a member or a role: the entry then belongs to that organization's own log.
         """
         a = actor or self.actor
         self.execute(
@@ -139,7 +149,7 @@ class Transaction:
             " resource_kind, resource_id, before_value, after_value, reason, ip_address, session_id)"
             " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
-                self.organization_id,
+                organization_id or self.organization_id,
                 a.kind,
                 a.id,
                 action,

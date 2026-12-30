@@ -1,13 +1,23 @@
 """Settings of Control, the Worker and the database change step."""
 
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import AnyHttpUrl, BaseModel, Field, FilePath, SecretStr, field_validator
 
 from llm_control.mail import MailSettings
 from llm_control.throttle import LimitSettings
+from llm_shared.region import RegionFileError, host_allowed
 from llm_shared.secret_store import SecretStoreSettings
-from llm_shared.settings import Port, SecretFile, ServiceSettings, TrialSettings, trial_problems
+from llm_shared.settings import (
+    Environment,
+    OptionalSecretFile,
+    Port,
+    SecretFile,
+    ServiceSettings,
+    TrialSettings,
+    trial_problems,
+)
 from llm_shared.valkey import ValkeySettings
 
 
@@ -34,6 +44,27 @@ class LoginSettings(DatabaseSettings, frozen=True):
     database_password: SecretFile
 
 
+class MicrosoftSettings(BaseModel, frozen=True):
+    """Microsoft company sign-in. Off while microsoft_client_id is empty, so a fresh copy needs no Microsoft account.
+
+    One application in Microsoft Entra serves every organization of the region; each organization then approves
+    its own tenants. CONTRIBUTING.md explains how to register it.
+    """
+
+    microsoft_client_id: UUID | None = None
+    microsoft_client_secret: OptionalSecretFile = None
+    # Microsoft's sign-in service. It must be listed in the region file's sign_in_hosts. Tests use a stand-in.
+    microsoft_sign_in_address: AnyHttpUrl = AnyHttpUrl("https://login.microsoftonline.com")
+
+    @field_validator("microsoft_client_id", mode="before")
+    @classmethod
+    def empty_means_no_microsoft(cls, value: object) -> object:
+        return None if value == "" else value
+
+    def microsoft_on(self) -> bool:
+        return self.microsoft_client_id is not None
+
+
 class ControlSettings(
     ServiceSettings,
     LoginSettings,
@@ -42,6 +73,7 @@ class ControlSettings(
     SecretStoreSettings,
     TrialSettings,
     LimitSettings,
+    MicrosoftSettings,
     frozen=True,
 ):
     port: Port = 8001
@@ -83,7 +115,30 @@ class ControlSettings(
     def problems(self) -> list[str]:
         named = {"test_model": "test model", "local_mailbox": "local mailbox"}
         trial = [named[s] for s in self.stand_ins() if s in named]
-        return self.mail_problems() + trial_problems(self.environment, self.allow_trial_parts_in_production, trial)
+        problems = self.mail_problems() + self.microsoft_problems()
+        return problems + trial_problems(self.environment, self.allow_trial_parts_in_production, trial)
+
+    def microsoft_problems(self) -> list[str]:
+        if not self.microsoft_on():
+            return []
+        problems = []
+        if self.microsoft_client_secret is None:
+            problems.append(
+                "MICROSOFT_CLIENT_ID is set, so MICROSOFT_CLIENT_SECRET_FILE must name the file with its secret."
+            )
+        address = self.microsoft_sign_in_address
+        try:
+            region = self.region_settings()
+        except RegionFileError:
+            return problems  # the region check already names this problem
+        if not host_allowed(address.host or "", region.sign_in_hosts):
+            problems.append(
+                f"MICROSOFT_SIGN_IN_ADDRESS points at {address.host!r}, which is not in the {region.name} region"
+                " file's sign_in_hosts. Microsoft sign-in may call only the sign-in addresses the region allows."
+            )
+        if self.environment is Environment.PRODUCTION and address.scheme != "https":
+            problems.append("MICROSOFT_SIGN_IN_ADDRESS must start with https:// in production.")
+        return problems
 
 
 class WorkerSettings(ServiceSettings, LoginSettings, ValkeySettings, frozen=True):

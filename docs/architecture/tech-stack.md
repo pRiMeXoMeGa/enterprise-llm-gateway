@@ -24,7 +24,7 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Check requests and settings | Pydantic |
 | Call AI providers | httpx |
 | Use the database | psycopg and SQLAlchemy; Alembic for changes to tables |
-| Microsoft sign-in | Authlib |
+| Microsoft sign-in | joserfc, from the Authlib project, to check tokens; dnspython to prove company domains |
 | Passwords and second factor | argon2-cffi, PyOTP; webauthn for passkeys in release 2 |
 | Encryption | cryptography, for the local secret store and later for prompts and second factors |
 | Tracing and measurements | OpenTelemetry |
@@ -106,9 +106,11 @@ From step 1.02, the lock files `uv.lock` and `web/admin/pnpm-lock.yaml` hold the
 | redis | 8.2.1 | @biomejs/biome | 2.6.11 |
 | uv | 0.14.0 | pnpm | 12.30.1 |
 
+Added in step 1.08, on December 30, 2026: joserfc 1.8.0 (BSD 3-Clause) to check Microsoft's tokens, httpx 0.29.0 to call Microsoft, and dnspython 2.9.2 (ISC) to look up the DNS record that proves a company domain.
+
 Images: PostgreSQL 18.7, Valkey 9.2.2, Mailpit 1.35.1, Python 3.14.11 slim and nginx 1.31.11 Alpine, each pinned to its exact digest.
 
-psycopg uses the LGPL 3.0 license. That is fine here, because the product uses the library without changing it. Every other library uses MIT, BSD or Apache 2.0.
+psycopg uses the LGPL 3.0 license. That is fine here, because the product uses the library without changing it. Every other library uses MIT, BSD, ISC or Apache 2.0. ISC says the same as MIT in fewer words.
 
 ## Versions tested
 

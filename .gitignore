@@ -12,3 +12,4 @@ node_modules/
 # Local settings that may hold secrets
 compose.override.yaml
 smtp_password.txt
+microsoft_secret.txt

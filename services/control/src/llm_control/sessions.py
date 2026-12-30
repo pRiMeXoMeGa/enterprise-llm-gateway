@@ -124,7 +124,9 @@ class Sessions:
         """For every signed-in request: None when the session has ended, run out, or sat unused for too long."""
         with self._db.region_wide("session.check", Actor("user", user_id, session_id=session_id)) as tx:
             found = tx.row(
-                f"select s.second_factor_at, {HAS_SECOND_STEP} as has, {NEEDS_SECOND_STEP} as needs"  # noqa: S608
+                # A Microsoft sign-in whose token said a second step was used counts as one, for this session.
+                f"select s.second_factor_at, ({HAS_SECOND_STEP} or (s.sign_in_method = 'microsoft'"  # noqa: S608
+                f" and s.second_factor_at is not null)) as has, {NEEDS_SECOND_STEP} as needs"
                 " from identity.sessions s join identity.users u on u.id = s.user_id"
                 " where s.id = %(session)s and s.user_id = %(user)s and s.ended_at is null and s.expires_at > now()"
                 " and s.last_used_at > now() - %(idle)s and u.status = 'active'",

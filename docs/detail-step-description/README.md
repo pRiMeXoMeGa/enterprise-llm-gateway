@@ -13,8 +13,9 @@ The [build plan](../build-plan/README.md) says what a step **should** build. The
 | 1.05 | Accounts with an email address and a password | [step-01.05.md](step-01.05.md) |
 | 1.06 | Staying signed in safely, and seeing your devices | [step-01.06.md](step-01.06.md) |
 | 1.07 | A second lock on the door, and the very first administrator | [step-01.07.md](step-01.07.md) |
+| 1.08 | Signing in with your company's Microsoft account | [step-01.08.md](step-01.08.md) |
 
-A new file is added at the end of every step, named after the step: `step-01.08.md`, `step-01.09.md` and so on.
+A new file is added at the end of every step, named after the step: `step-01.09.md`, `step-01.10.md` and so on.
 
 ## A few words used in these files
 

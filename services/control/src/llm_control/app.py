@@ -10,17 +10,24 @@ from fastapi import FastAPI
 from llm_control.accounts import Accounts
 from llm_control.auth_api import MailSender, auth_router
 from llm_control.database import Database, readiness
+from llm_control.domain_proof import DomainProof
 from llm_control.first_setup import FirstSetup
 from llm_control.mail import Mailer
 from llm_control.me_api import me_router
+from llm_control.microsoft import Microsoft
+from llm_control.microsoft_accounts import MicrosoftAccounts
+from llm_control.microsoft_api import microsoft_router
 from llm_control.my_account import MyAccount
 from llm_control.origin import SameOriginOnly
 from llm_control.passwords import leaked, stand_in_hash
 from llm_control.pending_sign_in import PendingSignIns
+from llm_control.permissions import Permissions
 from llm_control.second_steps import SecondSteps
 from llm_control.sessions import SessionLimits, Sessions
 from llm_control.settings import ControlSettings
 from llm_control.setup_api import setup_router
+from llm_control.sign_in_settings import SignInSettings
+from llm_control.sign_in_settings_api import sign_in_settings_router
 from llm_control.throttle import Throttle
 from llm_shared import valkey
 from llm_shared.errors import install_error_handlers
@@ -46,6 +53,15 @@ def create_app(settings: ControlSettings) -> FastAPI:
     setup = FirstSetup(sign_in_db, accounts, sessions.limits, region)
     throttle = Throttle(store, settings)
     mails = MailSender(settings, Mailer(settings))
+    pending = PendingSignIns(store)
+    microsoft = None
+    if settings.microsoft_client_id is not None and settings.microsoft_client_secret is not None:
+        microsoft = Microsoft(
+            settings.microsoft_client_id,
+            settings.microsoft_client_secret.get_secret_value(),
+            str(settings.microsoft_sign_in_address),
+            str(settings.public_url).rstrip("/") + "/api/v1/auth/microsoft/callback",
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -53,6 +69,8 @@ def create_app(settings: ControlSettings) -> FastAPI:
         await asyncio.to_thread(stand_in_hash)
         await asyncio.to_thread(leaked, settings.leaked_passwords_file)
         yield
+        if microsoft is not None:
+            await microsoft.aclose()
         await store.aclose()
         db.close()
         sign_in_db.close()
@@ -60,9 +78,18 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app = FastAPI(title="Control API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.include_router(health_router({**readiness(db, store), "secret_store": readiness_check(secrets)}))
 
-    app.include_router(auth_router(settings, accounts, sessions, throttle, mails, PendingSignIns(store)))
+    app.include_router(auth_router(settings, accounts, sessions, throttle, mails, pending))
+    permissions = Permissions(sign_in_db)
+    sign_in_settings = SignInSettings(db, DomainProof(secrets))
+    microsoft_accounts = MicrosoftAccounts(sign_in_db, sessions.limits)
+    app.include_router(
+        microsoft_router(
+            settings, microsoft, microsoft_accounts, sessions, throttle, pending, store, permissions, sign_in_settings
+        )
+    )
     app.include_router(me_router(settings, accounts, sessions, MyAccount(sign_in_db), throttle, second_steps))
     app.include_router(setup_router(settings, sessions, setup, throttle, mails))
+    app.include_router(sign_in_settings_router(settings, sessions, permissions, sign_in_settings))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins() -> dict[str, list[str]]:
