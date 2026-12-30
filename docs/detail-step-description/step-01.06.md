@@ -79,7 +79,7 @@ Signing in, each renewal, signing out, changes to your profile and password chan
 
 ## How we know it works
 
-- **297 Python tests pass** (251 before this step). The new ones prove that:
+- **301 Python tests pass** (251 before this step). The new ones prove that:
   - **a stolen renewal ticket ends the session**, also for the real owner
   - **two tabs renewing at the same moment both stay signed in**
   - **a password change ends all other sessions**, and keeps this one
@@ -98,6 +98,15 @@ Signing in, each renewal, signing out, changes to your profile and password chan
   - The laptop ended the phone, and the phone was refused at once, also for renewal.
   - The logs held no cookie or password.
 - **GitHub** now repeats this journey on every change: sign up, confirm, sign in, renew, list devices, sign out everywhere.
+
+## Corrected after an independent review
+
+Before the pull request was merged, the code-reviewer agent checked this step as if someone else had written it. It found four problems, and each now has a test that failed first:
+
+1. **Two tabs renewing at the same moment sometimes got a server error** instead of "just renewed", in about 1 try in 7. The second renewal waited for the first, then still saw the old ticket as unused. Now it waits for the ticket too, so it sees that the ticket was just used.
+2. **A weak new password counted as a wrong guess,** although the current password was right. After enough tries, the person was locked out of signing in. Now only a wrong current password counts.
+3. **Wrong current passwords were not slowed down,** although this page said they were. Now they wait exactly as wrong sign-ins do.
+4. **A wrong current password was written in the change log as an ordinary failed sign-in,** with no person or device. Now the entry says "wrong current password", and names the person and the session that tried it.
 
 ## Choices the owner made
 

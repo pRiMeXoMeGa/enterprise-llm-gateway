@@ -227,6 +227,12 @@ class Accounts:
         with self._db.region_wide("account.sign_in", Actor("system", ip_address=ip), writable=True) as tx:
             tx.audit("account.sign_in", "user", wrong.user_id, succeeded=False, reason="Wrong email or password")
 
+    def record_wrong_current_password(self, user_id: UUID, session_id: UUID, ip: str) -> None:
+        """A wrong current password names the person and the session that tried it, unlike a wrong sign-in."""
+        actor = Actor("user", user_id, ip or None, session_id)
+        with self._db.region_wide("me.change_password", actor, writable=True) as tx:
+            tx.audit("me.change_password", "user", user_id, succeeded=False, reason="Wrong current password")
+
     def sign_out(self, session_id: UUID, user_id: UUID, ip: str) -> None:
         actor = Actor("user", user_id, ip, session_id)
         with self._db.region_wide("account.sign_out", actor, writable=True) as tx:

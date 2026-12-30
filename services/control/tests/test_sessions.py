@@ -3,6 +3,8 @@
 The access cookie lasts 10 minutes. The renewal cookie works once and goes only to the renewal address.
 """
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -156,6 +158,26 @@ def test_two_tabs_renewing_at_the_same_moment_both_stay_signed_in(control: Clien
     # Both tabs share the browser's cookies, which now hold the new ones.
     assert client.get("/api/v1/me").status_code == 200
     assert client.post(REFRESH).status_code == 204
+    assert client.get("/api/v1/me").status_code == 200
+
+
+def test_two_renewals_that_overlap_never_fail(control: Client, services: Services, database: tuple[str, Path]) -> None:
+    """Both renewals wait behind a lock on the session, then run one after the other: 204, then 409, never 500."""
+    client = control()
+    email = signed_in(client, services)
+    with services.connect(database[0]) as holder:
+        holder.execute("begin")
+        holder.execute(
+            "select 1 from identity.sessions s join identity.password_logins p on p.user_id = s.user_id"
+            " where p.login_email = %s for update of s",
+            [email],
+        )
+        with ThreadPoolExecutor(2) as pool:
+            answers = [pool.submit(client.post, REFRESH) for _ in range(2)]
+            time.sleep(1)  # both are now waiting for the lock
+            holder.execute("rollback")
+            codes = sorted(a.result(timeout=30).status_code for a in answers)
+    assert codes == [204, 409]
     assert client.get("/api/v1/me").status_code == 200
 
 
@@ -459,6 +481,43 @@ def test_wrong_current_passwords_are_limited_like_sign_in(control: Client, servi
     wrong = {"current_password": "wrong-made-up-guess", "new_password": NEW}
     assert [client.post("/api/v1/me/password", json=wrong).status_code for _ in range(3)] == [400, 400, 429]
     assert sign_in(control(), email).status_code == 429, "the same lock as for sign-in"
+
+
+def test_weak_new_passwords_never_lock_the_person_out(control: Client, services: Services) -> None:
+    client = control(SIGN_IN_LOCK_AFTER="2")
+    email = signed_in(client, services)
+    weak = {"current_password": GOOD, "new_password": "password1234567"}
+    assert [client.post("/api/v1/me/password", json=weak).status_code for _ in range(3)] == [422, 422, 422]
+    assert sign_in(control(), email).status_code == 200, "the current password was right every time"
+
+
+def test_wrong_current_passwords_are_slowed_down_like_sign_in(control: Client, services: Services) -> None:
+    client = control(SIGN_IN_SLOW_AFTER="2", SIGN_IN_SLOWEST_SECONDS="1")
+    signed_in(client, services)
+    wrong = {"current_password": "wrong-made-up-guess", "new_password": NEW}
+    times = []
+    for _ in range(2):
+        start = time.perf_counter()
+        assert client.post("/api/v1/me/password", json=wrong).status_code == 400
+        times.append(time.perf_counter() - start)
+    assert times[0] < 0.5 and times[1] >= 1.0, times
+
+
+def test_a_wrong_current_password_is_recorded_with_the_person_and_session(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    client = control()
+    email = signed_in(client, services)
+    client.post("/api/v1/me/password", json={"current_password": "wrong-made-up-guess", "new_password": NEW})
+    kind, actor, session, succeeded = owner_row(
+        services,
+        database,
+        "select a.actor_kind, a.actor_id = p.user_id, a.session_id is not null, a.succeeded from ops.audit_events a"
+        " join identity.password_logins p on p.user_id = a.resource_id::uuid"
+        " where a.action = 'me.change_password' and p.login_email = %s",
+        [email],
+    )
+    assert (kind, actor, session, succeeded) == ("user", True, True, False)
 
 
 def test_a_weak_new_password_is_refused(control: Client, services: Services) -> None:

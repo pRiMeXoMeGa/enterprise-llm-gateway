@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import time
 import zoneinfo
 from functools import cache
 from typing import Annotated, Any
@@ -95,12 +96,23 @@ def me_router(
             tries = await throttle.start_sign_in(email, ip)  # the same limits as signing in
         except Locked as e:
             raise too_many(e) from None
-        result = await asyncio.to_thread(
-            accounts.change_password, session.user_id, session.session_id, body.current_password, body.new_password, ip
-        )
+        start = time.monotonic()
+        try:
+            result = await asyncio.to_thread(
+                accounts.change_password,
+                session.user_id,
+                session.session_id,
+                body.current_password,
+                body.new_password,
+                ip,
+            )
+        except ApiError:  # the current password was right; only the new one, or a change in the meantime, failed
+            await throttle.signed_in(email, ip)
+            raise
         if isinstance(result, WrongTry):
-            await asyncio.to_thread(accounts.record_wrong_try, result, ip)
-            await throttle.wrong_password(email, ip, tries)
+            await asyncio.to_thread(accounts.record_wrong_current_password, session.user_id, session.session_id, ip)
+            wait = await throttle.wrong_password(email, ip, tries)
+            await asyncio.sleep(max(0.0, start + wait - time.monotonic()))  # slowed down like a wrong sign-in
             raise CURRENT_WRONG
         await throttle.signed_in(email, ip)
         return Response(status_code=204)

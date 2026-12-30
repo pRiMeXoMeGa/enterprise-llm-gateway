@@ -118,14 +118,15 @@ class Sessions:
 
     def renew(self, token: str, ip: str) -> Opened | Ended:
         """Raises NOT_SIGNED_IN for a token that is unknown or whose session already ended, ALREADY_RENEWED
-        for a second use within 10 seconds. Locking the session row makes two renewals wait for each other."""
+        for a second use within 10 seconds. Locking the session and token rows makes two renewals wait for each
+        other, and the one that waited then reads the token as already used."""
         with self._db.region_wide("session.refresh", Actor("system", ip_address=ip or None), writable=True) as tx:
             found = tx.row(
                 "select t.session_id, s.user_id, t.used_at is not null as used, t.used_at > now() - %s as just_used,"
                 " s.ended_at is not null as ended, u.status,"
                 " s.expires_at <= now() or s.last_used_at <= now() - %s or t.expires_at <= now() as too_old"
                 " from identity.refresh_tokens t join identity.sessions s on s.id = t.session_id"
-                " join identity.users u on u.id = s.user_id where t.token_hash = %s for update of s",
+                " join identity.users u on u.id = s.user_id where t.token_hash = %s for update of s, t",
                 [REUSE_GRACE, self.limits.idle, fingerprint(token)],
             )
             if found is None or found["ended"]:

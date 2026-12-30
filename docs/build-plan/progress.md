@@ -231,3 +231,4 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-30 | 1.06 | The device name is the browser and system only, such as "Firefox · Windows", from a small built-in list. Product names are not translated, so the name needs no language file |
 | 2026-12-30 | 1.06 | getMe already lists organizations and permissions from memberships and roles. With no organization yet, the list is empty until 1.09 |
 | 2026-12-30 | 1.06 | The test helpers for sign-in moved to the root conftest.py, so Control's test files can share them |
+| 2026-12-30 | Review | The code-reviewer agent reviewed 1.06 before merge. Fixed: renewal locks the token row too (two overlapping renewals gave 500), a weak new password no longer counts as a wrong try, wrong current passwords are slowed down, and they are audited as `me.change_password` with the person and session |
