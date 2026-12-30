@@ -7,11 +7,52 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import Client, Services, address, confirmed, member, organization, owner_row, sign_in, with_app
+from conftest import (
+    Client,
+    MicrosoftStandIn,
+    Person,
+    Services,
+    address,
+    confirmed,
+    member,
+    microsoft_settings,
+    organization,
+    owner_row,
+    sign_in,
+    with_app,
+)
 
 pytestmark = pytest.mark.services
 
 ORG = "/api/v1/organizations/{}"
+WEBSITE = "https://uae.example.com"
+
+
+@pytest.fixture
+def control(control: Client, microsoft: MicrosoftStandIn, tmp_path: Path) -> Client:
+    """Control with Microsoft sign-in set up, against the stand-in: tenants are approved through it."""
+    settings = microsoft_settings(microsoft, tmp_path / "microsoft")
+    return lambda **extra: control(**{**settings, **extra})
+
+
+def approve(client: TestClient, microsoft: MicrosoftStandIn, org: uuid.UUID, tenant: str, **body: Any) -> str:
+    """An administrator approves a tenant by signing in with Microsoft from it. Returns where the browser lands."""
+    r = client.post(ORG.format(org) + "/microsoft-tenants", json=body)
+    assert r.status_code == 200, r.text
+    back = microsoft.visit(r.json()["address"], Person(tenant))
+    landed = client.get(back.removeprefix(WEBSITE), follow_redirects=False)
+    assert landed.status_code == 302, landed.text
+    return str(landed.headers["location"])
+
+
+def approved(client: TestClient, microsoft: MicrosoftStandIn, org: uuid.UUID, **body: Any) -> dict[str, Any]:
+    """A newly approved tenant of the organization, as listMicrosoftTenants shows it."""
+    tenant = str(uuid.uuid4())
+    assert approve(client, microsoft, org, tenant, **body) == f"{WEBSITE}/organizations/{org}/sign-in-settings"
+    found = [t for t in client.get(ORG.format(org) + "/microsoft-tenants").json()["items"] if t["tenant_id"] == tenant]
+    assert len(found) == 1
+    record: dict[str, Any] = found[0]
+    return record
 
 
 def admin(
@@ -91,20 +132,45 @@ def test_another_organizations_proof_does_not_work_here(
     assert b.post(ORG.format(second) + f"/domains/{domain}/verify").status_code == 409
 
 
-def test_a_domain_belongs_to_one_organization(control: Client, services: Services, database: tuple[str, Path]) -> None:
-    first, second = new_org(services, database), new_org(services, database)
+def test_an_unproved_domain_holds_nothing_and_the_first_to_prove_it_keeps_it(
+    control: Client, services: Services, database: tuple[str, Path], dns: dict[str, list[str]]
+) -> None:
+    squatter_org, owner_org = new_org(services, database), new_org(services, database)
     domain = made_up_domain()
-    assert (
-        admin(control, services, database, first)
-        .post(ORG.format(first) + "/domains", json={"domain": domain})
-        .status_code
-        == 201
+    squatter = admin(control, services, database, squatter_org)
+    assert squatter.post(ORG.format(squatter_org) + "/domains", json={"domain": domain}).status_code == 201
+    owner = admin(control, services, database, owner_org)
+    created = owner.post(ORG.format(owner_org) + "/domains", json={"domain": domain})
+    assert created.status_code == 201, created.text  # an unproved claim stands in nobody's way
+    again = owner.post(ORG.format(owner_org) + "/domains", json={"domain": domain})
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "domain_taken")
+
+    record = created.json()["dns_record"]
+    dns[record["name"]] = [record["value"]]
+    assert owner.post(ORG.format(owner_org) + f"/domains/{domain}/verify").status_code == 200
+    # Proving it removed the other claim, with an entry in that organization's own log.
+    assert squatter.get(ORG.format(squatter_org) + "/domains").json()["items"] == []
+    (reason,) = owner_row(
+        services,
+        database,
+        "select reason from ops.audit_events where organization_id = %s and action = 'domain.remove'"
+        " and resource_id = %s",
+        [squatter_org, domain],
     )
-    b = admin(control, services, database, second)
-    r = b.post(ORG.format(second) + "/domains", json={"domain": domain})
+    assert reason == "Proved by another organization"
+    r = squatter.post(ORG.format(squatter_org) + "/domains", json={"domain": domain})
+    assert r.status_code == 201  # may still be added, but can never be proved now
+    dns[record["name"]].append(r.json()["dns_record"]["value"])
+    r = squatter.post(ORG.format(squatter_org) + f"/domains/{domain}/verify")
     assert (r.status_code, r.json()["error"]["code"]) == (409, "domain_taken")
-    r = b.post(ORG.format(second) + "/domains", json={"domain": "https://example.com/"})
-    assert (r.status_code, r.json()["error"]["code"]) == (422, "domain_not_valid")
+
+
+def test_a_domain_must_look_like_one(control: Client, services: Services, database: tuple[str, Path]) -> None:
+    org = new_org(services, database)
+    client = admin(control, services, database, org)
+    for wrong in ("https://example.com/", "made-up@example.com", "localhost", "10.0.0.1", "-bad-.example"):
+        r = client.post(ORG.format(org) + "/domains", json={"domain": wrong})
+        assert (r.status_code, r.json()["error"]["code"]) == (422, "domain_not_valid"), wrong
 
 
 def test_changing_a_domain_needs_the_etag_and_a_new_name_must_be_proved_again(
@@ -153,38 +219,57 @@ def test_removing_a_domain_is_in_the_audit_log(control: Client, services: Servic
 # Microsoft tenants and role links ----------------------------------------------------------------------------------
 
 
-def test_a_tenant_is_approved_by_the_person_who_adds_it(
-    control: Client, services: Services, database: tuple[str, Path]
+def test_a_tenant_is_approved_by_signing_in_from_it(
+    control: Client, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
 ) -> None:
     org = new_org(services, database)
     client = admin(control, services, database, org)
-    tenant = str(uuid.uuid4())
-    r = client.post(ORG.format(org) + "/microsoft-tenants", json={"tenant_id": tenant})
-    assert r.status_code == 201, r.text
+    tenant = approved(client, microsoft, org)
     me = client.get("/api/v1/me").json()["user"]["id"]
-    assert r.json()["approved_by"] == me and r.json()["approved_at"] is not None
-    assert r.json()["create_users_on_first_sign_in"] is True
+    assert tenant["approved_by"] == me and tenant["approved_at"] is not None
+    assert tenant["create_users_on_first_sign_in"] is True
 
-    path = ORG.format(org) + f"/microsoft-tenants/{tenant}"
-    r = client.patch(path, json={"create_users_on_first_sign_in": False}, headers={"If-Match": r.json()["etag"]})
+    path = ORG.format(org) + f"/microsoft-tenants/{tenant['tenant_id']}"
+    r = client.patch(path, json={"create_users_on_first_sign_in": False}, headers={"If-Match": tenant["etag"]})
     assert r.status_code == 200 and r.json()["create_users_on_first_sign_in"] is False
-    listed = client.get(ORG.format(org) + "/microsoft-tenants").json()["items"]
-    assert [t["tenant_id"] for t in listed] == [tenant]
+    assert r.headers["etag"] == r.json()["etag"]
 
-    # Another organization cannot take the same tenant: it belongs to one organization in the whole region.
-    other_org = new_org(services, database)
-    other_admin = admin(control, services, database, other_org)
-    r = other_admin.post(ORG.format(other_org) + "/microsoft-tenants", json={"tenant_id": tenant})
-    assert (r.status_code, r.json()["error"]["code"]) == (409, "tenant_taken")
+
+def test_a_tenant_id_can_never_be_typed_in(control: Client, services: Services, database: tuple[str, Path]) -> None:
+    """So no organization can claim another company's tenant, whose ID is no secret."""
+    org = new_org(services, database)
+    client = admin(control, services, database, org)
+    r = client.post(ORG.format(org) + "/microsoft-tenants", json={"tenant_id": str(uuid.uuid4())})
+    assert r.status_code == 422
+    assert client.get(ORG.format(org) + "/microsoft-tenants").json()["items"] == []
+
+
+def test_a_tenant_belongs_to_one_organization(
+    control: Client, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    first, second = new_org(services, database), new_org(services, database)
+    tenant = approved(admin(control, services, database, first), microsoft, first)["tenant_id"]
+    landed = approve(admin(control, services, database, second), microsoft, second, tenant)
+    assert landed == f"{WEBSITE}/organizations/{second}/sign-in-settings#error=tenant_taken"
+
+
+def test_approving_a_tenant_needs_sign_in_manage_and_microsoft_set_up(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    r = admin(control, services, database, org, "analyst").post(ORG.format(org) + "/microsoft-tenants", json={})
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "not_allowed")
+    without = admin(lambda **_: control(MICROSOFT_CLIENT_ID=""), services, database, org)
+    r = without.post(ORG.format(org) + "/microsoft-tenants", json={})
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "microsoft_not_set_up")
 
 
 def test_role_links_give_only_roles_for_the_whole_organization(
-    control: Client, services: Services, database: tuple[str, Path]
+    control: Client, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
 ) -> None:
     org = new_org(services, database)
     client = admin(control, services, database, org)
-    tenant = str(uuid.uuid4())
-    client.post(ORG.format(org) + "/microsoft-tenants", json={"tenant_id": tenant})
+    tenant = approved(client, microsoft, org)["tenant_id"]
     roles = ORG.format(org) + "/microsoft-roles"
 
     for role in ("platform_owner", "developer", "prompt_reader", "no_such_role"):
@@ -213,17 +298,17 @@ def test_role_links_give_only_roles_for_the_whole_organization(
 
 
 def test_removing_a_tenant_removes_its_role_links(
-    control: Client, services: Services, database: tuple[str, Path]
+    control: Client, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
 ) -> None:
     org = new_org(services, database)
     client = admin(control, services, database, org)
-    tenant = str(uuid.uuid4())
-    created = client.post(ORG.format(org) + "/microsoft-tenants", json={"tenant_id": tenant}).json()
+    created = approved(client, microsoft, org)
+    tenant = created["tenant_id"]
     link = [{"tenant_id": tenant, "entra_role": "Gateway.Analysts", "role_code": "analyst"}]
     client.put(ORG.format(org) + "/microsoft-roles", json=link)
     path = ORG.format(org) + f"/microsoft-tenants/{tenant}"
     r = client.patch(path, json={"tenant_id": str(uuid.uuid4())}, headers={"If-Match": created["etag"]})
-    assert (r.status_code, r.json()["error"]["code"]) == (409, "tenant_in_use")
+    assert r.status_code == 422  # the ID never changes by hand
     assert client.delete(path).status_code == 204
     assert client.get(ORG.format(org) + "/microsoft-roles").json()["items"] == []
 
@@ -259,7 +344,7 @@ def test_a_sensitive_change_asks_for_a_recent_code(
             " (select user_id from identity.password_logins where login_email = %s)",
             [email],
         )
-    r = client.post(ORG.format(org) + "/microsoft-tenants", json={"tenant_id": str(uuid.uuid4())})
+    r = client.post(ORG.format(org) + "/microsoft-tenants", json={})
     assert (r.status_code, r.json()["error"]["code"]) == (403, "confirm_it_is_you")
     assert client.get(ORG.format(org) + "/microsoft-tenants").status_code == 200  # reading asks for nothing
 
@@ -279,18 +364,20 @@ def test_a_platform_owner_may_manage_any_organization(
         )
     sign_in(client, email)
     with_app(client)
-    assert client.post(ORG.format(org) + "/microsoft-tenants", json={"tenant_id": str(uuid.uuid4())}).status_code == 201
+    assert client.post(ORG.format(org) + "/domains", json={"domain": made_up_domain()}).status_code == 201
+    assert client.post(ORG.format(org) + "/microsoft-tenants", json={}).status_code == 200
 
 
 def test_customer_a_cannot_reach_customer_bs_sign_in_settings(
-    control: Client, services: Services, database: tuple[str, Path]
+    control: Client, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
 ) -> None:
     """Every operation of this step, by an administrator of A against B: each one looks like nothing is there."""
     a, b = new_org(services, database), new_org(services, database)
     b_admin = admin(control, services, database, b)
-    domain, tenant = made_up_domain(), str(uuid.uuid4())
+    domain = made_up_domain()
     created_domain = b_admin.post(ORG.format(b) + "/domains", json={"domain": domain}).json()
-    created_tenant = b_admin.post(ORG.format(b) + "/microsoft-tenants", json={"tenant_id": tenant}).json()
+    created_tenant = approved(b_admin, microsoft, b)
+    tenant = created_tenant["tenant_id"]
     link = [{"tenant_id": tenant, "entra_role": "Gateway.Admins", "role_code": "organization_admin"}]
     assert b_admin.put(ORG.format(b) + "/microsoft-roles", json=link).status_code == 204
 
@@ -307,7 +394,7 @@ def test_customer_a_cannot_reach_customer_bs_sign_in_settings(
         ("POST", f"/domains/{domain}/verify", {}),
         ("DELETE", f"/domains/{domain}", {}),
         ("GET", "/microsoft-tenants", {}),
-        ("POST", "/microsoft-tenants", {"json": {"tenant_id": str(uuid.uuid4())}}),
+        ("POST", "/microsoft-tenants", {"json": {}}),
         (
             "PATCH",
             f"/microsoft-tenants/{tenant}",

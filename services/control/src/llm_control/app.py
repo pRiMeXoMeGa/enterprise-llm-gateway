@@ -79,16 +79,17 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app.include_router(health_router({**readiness(db, store), "secret_store": readiness_check(secrets)}))
 
     app.include_router(auth_router(settings, accounts, sessions, throttle, mails, pending))
+    permissions = Permissions(sign_in_db)
+    sign_in_settings = SignInSettings(db, DomainProof(secrets))
+    microsoft_accounts = MicrosoftAccounts(sign_in_db, sessions.limits)
     app.include_router(
         microsoft_router(
-            settings, microsoft, MicrosoftAccounts(sign_in_db, sessions.limits), sessions, throttle, pending, store
+            settings, microsoft, microsoft_accounts, sessions, throttle, pending, store, permissions, sign_in_settings
         )
     )
     app.include_router(me_router(settings, accounts, sessions, MyAccount(sign_in_db), throttle, second_steps))
     app.include_router(setup_router(settings, sessions, setup, throttle, mails))
-    app.include_router(
-        sign_in_settings_router(settings, sessions, Permissions(sign_in_db), SignInSettings(db, DomainProof(secrets)))
-    )
+    app.include_router(sign_in_settings_router(settings, sessions, permissions, sign_in_settings))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins() -> dict[str, list[str]]:

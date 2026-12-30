@@ -134,11 +134,14 @@ class Transaction:
         is_write: bool = True,
         succeeded: bool = True,
         actor: Actor | None = None,
+        organization_id: UUID | None = None,
     ) -> None:
         """Writes the audit entry in this transaction, so it is saved together with the change or not at all.
 
         Values whose name says they hold a secret or a prompt are removed, the same way the logs do it.
         actor is for work that learns who acts only inside the transaction, such as a renewal found by its token.
+        organization_id is for work across the region that changes one organization, such as a Microsoft sign-in
+        that adds a member or a role: the entry then belongs to that organization's own log.
         """
         a = actor or self.actor
         self.execute(
@@ -146,7 +149,7 @@ class Transaction:
             " resource_kind, resource_id, before_value, after_value, reason, ip_address, session_id)"
             " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
-                self.organization_id,
+                organization_id or self.organization_id,
                 a.kind,
                 a.id,
                 action,

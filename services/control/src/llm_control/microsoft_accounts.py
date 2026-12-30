@@ -78,9 +78,16 @@ def sync_roles(tx: Transaction, organization_id: UUID, user_id: UUID, person: Mi
             [organization_id, user_id],
         )
     }
+    # A role that ran out gives nothing, so it must not stand in the way of the same role from Microsoft.
+    if wanted - held:
+        tx.execute(
+            "delete from tenancy.role_assignments where organization_id = %s and user_id = %s and project_id is null"
+            " and role_code = any(%s) and expires_at <= now()",
+            [organization_id, user_id, sorted(wanted - held)],
+        )
     added = []
     for role in sorted(wanted - held):
-        # A role given by a person already counts: the same role is not added twice.
+        # A role given by a person that still works already counts: the same role is not added twice.
         if tx.execute(
             "insert into tenancy.role_assignments (organization_id, user_id, role_code, from_microsoft)"
             " values (%s, %s, %s, true) on conflict do nothing",
@@ -147,12 +154,20 @@ class MicrosoftAccounts:
                     user_id,
                     after={"second_step": "needed", "roles": roles},
                     actor=who,
+                    organization_id=organization_id,
                 )
                 return CodeNeeded(user_id)
             tx.execute("update identity.users set last_seen_at = now() where id = %s", [user_id])
             opened = open_session(tx, self._limits, user_id, "microsoft", device, ip, second_step=person.second_step)
             after = {"session_id": opened.session_id, "second_step": "microsoft" if person.second_step else "none"}
-            tx.audit("account.microsoft_sign_in", "user", user_id, after={**after, "roles": roles}, actor=who)
+            tx.audit(
+                "account.microsoft_sign_in",
+                "user",
+                user_id,
+                after={**after, "roles": roles},
+                actor=who,
+                organization_id=organization_id,  # in the organization's own log, with the roles it changed
+            )
             return opened
 
     def _create(self, tx: Transaction, organization_id: UUID, person: MicrosoftPerson) -> UUID:
@@ -175,6 +190,7 @@ class MicrosoftAccounts:
             "user",
             user["id"],
             after={"organization_id": organization_id, "tenant_id": person.tenant_id},
+            organization_id=organization_id,
         )
         return UUID(str(user["id"]))
 

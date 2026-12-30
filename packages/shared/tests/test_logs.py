@@ -52,6 +52,20 @@ def test_a_key_in_the_message_is_removed(lines: io.StringIO) -> None:
     assert last(lines)["message"] == "Refused key [removed] and [removed]"
 
 
+def test_a_sign_in_code_in_an_address_is_removed(lines: io.StringIO) -> None:
+    """Microsoft sends the browser back with ?code=...&state=..., and the web server logs each address it serves."""
+    path = "/api/v1/auth/microsoft/callback?code=MADEUPCODE0123456789abcdef&state=MADEUPSTATE0123456789"
+    logging.getLogger("uvicorn.access").info('%s - "%s %s HTTP/1.1" %d', "2001:db8::1", "GET", path, 302)
+    text = lines.getvalue()
+    assert "MADEUPCODE" not in text and "MADEUPSTATE" not in text
+    assert "callback?code=[removed]&state=[removed] HTTP/1.1" in str(last(lines)["message"])
+
+
+def test_an_address_without_secrets_stays_as_it_is(lines: io.StringIO) -> None:
+    logging.getLogger("uvicorn.access").info("GET /api/v1/organizations/x/domains?limit=5&cursor=abc")
+    assert last(lines)["message"] == "GET /api/v1/organizations/x/domains?limit=5&cursor=abc"
+
+
 def test_a_prompt_in_a_field_is_removed(lines: io.StringIO) -> None:
     logging.getLogger("x").info(
         "Call sent", extra={"prompt": FAKE_PROMPT, "messages": [{"role": "user", "content": FAKE_PROMPT}]}

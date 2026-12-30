@@ -13,6 +13,8 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Create the user on first sign-in when the organization allows it; otherwise the person links Microsoft to their account first. SCIM to remove access when they leave comes later
 - Microsoft's own second step counts when its token says so (`amr` contains `mfa`). Otherwise someone with an app here enters a code after Microsoft, and an administrator without one is held at "set up your second step"
 - Let a company require Microsoft sign-in for its own email domains, once proved with a DNS record. Platform owners keep their password
+- Approve a tenant only by signing in from it, so its ID comes from Microsoft's checked token and is never typed in
+- Let several organizations add a domain, but only one prove it: the first to prove it keeps it, and the others' unproved claims are removed
 - Microsoft has one worldwide sign-in address. A region may call it only if its region file lists it in `sign_in_hosts`, and only who a person is goes there
 
 ### Email and password

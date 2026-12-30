@@ -3,10 +3,11 @@
 Everything runs with the admin website's login, one organization at a time, so row-level security never shows
 another organization's rows. Every change is saved together with its audit entry.
 
-- A tenant or a domain belongs to one organization in the whole region. Adding one that another organization
-  has gives the same answer as adding one this organization has: it says only that it is taken.
-- A domain counts only once proved with its DNS record. Then require_microsoft keeps password sign-in away
-  from its addresses.
+- A tenant belongs to one organization in the whole region. It is approved only by someone who signs in with
+  Microsoft from it, so its ID comes from Microsoft's checked answer and is never typed in (microsoft_api.py).
+- Several organizations may add a domain, but it counts only once proved with its DNS record, and only one
+  organization can prove it. Proving it removes the others' unproved claims. Then require_microsoft keeps
+  password sign-in away from its addresses.
 - Role links give only roles for the whole organization. Roles for one project, timed roles and the platform
   owner are never given by Microsoft.
 """
@@ -26,10 +27,10 @@ LINKABLE_ROLES = frozenset({"organization_admin", "security_admin", "finance_adm
 
 NOT_FOUND = ApiError(404, "not_found", "Nothing was found at this address.")
 DOMAIN_TAKEN = ApiError(409, "domain_taken", "This domain is already added here.", param="domain")
-TENANT_TAKEN = ApiError(409, "tenant_taken", "This Microsoft tenant is already added here.", param="tenant_id")
-TENANT_IN_USE = ApiError(
-    409, "tenant_in_use", "Remove this tenant's role links before changing its ID.", param="tenant_id"
+DOMAIN_PROVED_ELSEWHERE = ApiError(
+    409, "domain_taken", "Another organization here has already proved this domain.", param="domain"
 )
+TENANT_TAKEN = ApiError(409, "tenant_taken", "This Microsoft tenant is already added here.", param="tenant_id")
 NOT_PROVED = ApiError(
     409,
     "dns_record_not_found",
@@ -161,15 +162,21 @@ class SignInSettings:
             return tx.row("select 1 from tenancy.organization_domains where domain = %s", [domain]) is not None
 
     def _mark_proved(self, org: UUID, actor: Actor, domain: str) -> dict[str, Any]:
-        with self._db.change(org, actor) as tx:
-            self._locked_domain(tx, domain)
-            row = tx.row(
-                "update tenancy.organization_domains set verified_at = coalesce(verified_at, now())"
-                " where domain = %s returning *",
-                [domain],
-            )
-            assert row is not None
-            tx.audit("domain.verify", "domain", domain, after={"verified_at": row["verified_at"]})
+        try:
+            with self._db.change(org, actor) as tx:
+                self._locked_domain(tx, domain)
+                row = tx.row(
+                    "update tenancy.organization_domains set verified_at = coalesce(verified_at, now())"
+                    " where domain = %s returning *",
+                    [domain],
+                )
+                assert row is not None
+                # Each removed claim leaves an entry in the log of the organization that had it.
+                removed = tx.row("select tenancy.remove_unproved_claims(%s) as n", [domain])
+                after = {"verified_at": row["verified_at"], "other_claims_removed": removed["n"] if removed else 0}
+                tx.audit("domain.verify", "domain", domain, after=after)
+        except Taken:
+            raise DOMAIN_PROVED_ELSEWHERE from None
         return self._domain(row)
 
     def remove_domain(self, org: UUID, actor: Actor, domain: str) -> None:
@@ -235,34 +242,25 @@ class SignInSettings:
     def change_tenant(
         self, org: UUID, actor: Actor, tenant_id: UUID, if_match: str | None, changes: dict[str, Any]
     ) -> dict[str, Any]:
-        try:
-            with self._db.change(org, actor) as tx:
-                old = self._locked_tenant(tx, tenant_id)
-                require_match(if_match, self._tenant_record(old))
-                new_id = changes.get("tenant_id", tenant_id)
-                if new_id != tenant_id and tx.row(
-                    "select 1 from tenancy.microsoft_role_mappings where tenant_id = %s limit 1", [tenant_id]
-                ):
-                    raise TENANT_IN_USE
-                create_users = changes.get("create_users_on_first_sign_in", old["create_users_on_first_sign_in"])
-                row = tx.row(
-                    "update tenancy.microsoft_tenants set tenant_id = %s, create_users_on_first_sign_in = %s"
-                    " where tenant_id = %s returning *",
-                    [new_id, create_users, tenant_id],
-                )
-                assert row is not None
-                tx.audit(
-                    "microsoft_tenant.change",
-                    "microsoft_tenant",
-                    new_id,
-                    before={
-                        "tenant_id": tenant_id,
-                        "create_users_on_first_sign_in": old["create_users_on_first_sign_in"],
-                    },
-                    after={"tenant_id": new_id, "create_users_on_first_sign_in": create_users},
-                )
-        except Taken:
-            raise TENANT_TAKEN from None
+        """Only whether people are created at their first sign-in. The ID itself comes from Microsoft, so it never
+        changes by hand: another tenant is approved by signing in from it."""
+        with self._db.change(org, actor) as tx:
+            old = self._locked_tenant(tx, tenant_id)
+            require_match(if_match, self._tenant_record(old))
+            create_users = changes.get("create_users_on_first_sign_in", old["create_users_on_first_sign_in"])
+            row = tx.row(
+                "update tenancy.microsoft_tenants set create_users_on_first_sign_in = %s where tenant_id = %s"
+                " returning *",
+                [create_users, tenant_id],
+            )
+            assert row is not None
+            tx.audit(
+                "microsoft_tenant.change",
+                "microsoft_tenant",
+                tenant_id,
+                before={"create_users_on_first_sign_in": old["create_users_on_first_sign_in"]},
+                after={"create_users_on_first_sign_in": create_users},
+            )
         return self._tenant(row)
 
     def remove_tenant(self, org: UUID, actor: Actor, tenant_id: UUID) -> None:

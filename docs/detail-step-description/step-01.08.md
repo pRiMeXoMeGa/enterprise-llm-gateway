@@ -25,6 +25,7 @@ There is one danger to avoid. Anyone can create a Microsoft account. So "Microso
   - that it was made for this product and for this very sign-in, and that it has not run out.
   If anything is off, the person is sent back with a short "Microsoft sign-in did not work".
 - **Only approved companies.** A company's Microsoft account (a "tenant") must be approved by an organization in the product. An unknown company is turned away.
+- **A company is approved by signing in from it.** An administrator presses "approve", goes to Microsoft and signs in with a work account of their company. The product takes the company from Microsoft's checked answer. Nobody types in a company's ID, so nobody can claim another company.
 - **The trip is tied to your browser.** A sign-in that leaves from one browser can only come back to that same browser, and only once. Nobody can send you a link that signs you in to *their* account without you noticing.
 
 ### Who you are
@@ -46,20 +47,20 @@ There is one danger to avoid. Anyone can create a Microsoft account. So "Microso
 
 ### Company email domains
 
-- A company can add its email domain, such as `northwind.example`, and prove it owns it. It puts a short text record at its domain provider, and the product looks it up. The text is made from a secret key, so it cannot be guessed or copied from another company.
+- A company can add its email domain, such as `northwind.example`, and prove it owns it. Several organizations may add the same domain, but only one can prove it. The first to prove it keeps it, and the others' claims are removed, with a note in their own log saying why. So nobody can block a company by adding its domain first. It puts a short text record at its domain provider, and the product looks it up. The text is made from a secret key, so it cannot be guessed or copied from another company.
 - Once proved, the company can choose **Microsoft only** for its addresses. Then nobody can sign up or sign in with a password at that domain: they must use Microsoft.
 - **Platform owners keep their password,** so the region can always be reached, even on a day Microsoft cannot.
 
 ### The settings for each organization
 
-- Approved Microsoft tenants: add, change, remove, list.
+- Approved Microsoft tenants: approve (by signing in from it), change whether new people are created, remove, list.
 - Email domains: add, change, prove, remove, list.
 - Role links: list, and replace them all at once.
 - Reading needs the "organization read" permission. Changing needs "manage sign-in", and a code from the last 10 minutes. Every change is saved in the audit log together with the change itself.
 
 ### Microsoft is optional
 
-- **A fresh copy still works without Microsoft.** Until whoever runs a region registers the product in Microsoft and enters two settings, the Microsoft button is off.
+- **A fresh copy still works without Microsoft.** Until whoever runs a region registers the product in Microsoft and enters two settings, the Microsoft button is off. The website can ask the product whether Microsoft is on, and shows the button only then.
 - `CONTRIBUTING.md` explains, step by step, how to connect a real Microsoft tenant.
 
 ## Keeping data in its region
@@ -70,7 +71,7 @@ The owner decided that the UAE region may call that one address, **for sign-in o
 
 ## How we know it works
 
-- **41 new tests,** 399 in all, every one passing. They use a small **stand-in for Microsoft** that the tests start themselves. It signs real messages with a key of its own, and can be told to send broken ones. No real company or account is needed.
+- **55 new tests,** 413 in all, every one passing. They use a small **stand-in for Microsoft** that the tests start themselves. It signs real messages with a key of its own, and can be told to send broken ones. No real company or account is needed.
 - **Broken messages are refused:** one changed after signing, one signed with another key, one made for another product, one from another issuer, one for another sign-in, one that ran out, and one where a company pretends to be an approved company.
 - **To be sure the tests are not empty,** we switched off each check in turn on purpose. Every time, exactly the test for that check failed.
 - **Two people, one email address:** two separate accounts.
@@ -87,6 +88,19 @@ The owner decided that the UAE region may call that one address, **for sign-in o
 - **Second step:** Microsoft's own second step counts when Microsoft says it was used.
 - **Roles:** they follow Microsoft both ways: added and removed.
 - **The stand-in for Microsoft** lives in the tests only, so nothing fake can ever sign anyone in on a real server.
+
+## Corrected after an independent review
+
+Before the pull request, a separate reviewer checked the whole step as if someone else had written it, and tried to break it. It found these problems. Each fix has a test that failed before the fix.
+
+- **Any organization could approve another company.** A company's Microsoft ID is not secret, so typing it in proved nothing. Now a company is approved only by signing in from it (see above). The owner chose this.
+- **Someone could block a company's domain** by adding it first, without proving it. Now an unproved domain blocks nobody, and the first to prove it wins. The owner chose this too. The database change for it went into the same new database file of this step, because that file was never released.
+- **The secret sign-in code from Microsoft was written to the web server's log,** as part of the address. The log now removes it.
+- **What a Microsoft sign-in changed was saved in the log without the organization,** so the organization could not see it. Now it is in the organization's own log.
+- **A role given by hand that had run out blocked the same role from Microsoft.** Now the old one is cleared first.
+- **The sign-in part of the product could delete any role.** The database now lets it delete only roles that came from Microsoft, or ones that ran out.
+- **The website could not know whether Microsoft is on.** There is now a question it can ask.
+- **Some paths had no test,** such as Microsoft refusing the code, no email address, linking with an unknown company, linking after signing out, and Microsoft changing its signing keys. They have tests now.
 
 ## A change of library, and why
 

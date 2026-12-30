@@ -40,6 +40,8 @@ What has been decided, and what is still open. All decisions below are from Dece
 | The stand-in for Microsoft | Lives in the tests only, so nothing fake can sign anyone in on a real server | [Contributing](../CONTRIBUTING.md#microsoft-company-sign-in) |
 | Checking Microsoft's tokens | joserfc, from the Authlib project. Authlib's own token module is marked for removal and points to it, and the code exchange is one plain request with httpx | [Tech stack](architecture/tech-stack.md) |
 | Microsoft-only email domains | Count only once proved with a DNS record. Platform owners keep their password, so a region can always be reached | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
+| Approving a Microsoft tenant | By signing in from it: the tenant ID comes only from Microsoft's checked token, never typed in, so no organization can claim another company's tenant | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
+| Who owns a domain | Several organizations may add a domain; only one can prove it. The first to prove it keeps it, and the others' unproved claims are removed, with an entry in their own audit log | [Identity and access](identity-and-access.md#microsoft-company-sign-in) |
 | Lists | 50 rows on a page, at most 200 | [API](architecture/api.md) |
 | Second step | Needed from everyone in a new organization; administrators always need it | [Database](architecture/database.md) |
 | Models of an organization | The platform owner chooses which models each organization may use. Its own models, projects and keys stay inside that list | [Database](architecture/database.md) |

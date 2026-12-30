@@ -46,13 +46,9 @@ class DomainChange(_SomeChange):
     require_microsoft: bool | None = None
 
 
-class TenantInput(BaseModel, extra="forbid"):
-    tenant_id: UUID
-    create_users_on_first_sign_in: bool = True
-
-
 class TenantChange(_SomeChange):
-    tenant_id: UUID | None = None
+    """The tenant's ID never changes by hand: approving another one means signing in from it."""
+
     create_users_on_first_sign_in: bool | None = None
 
 
@@ -141,16 +137,6 @@ def sign_in_settings_router(
         actor = await allowed(session, organization_id, "organization.read", request)
         found = await asyncio.to_thread(sign_in.list_tenants, _org(organization_id), actor, limit, cursor)
         return found.body()
-
-    @router.post("/microsoft-tenants", status_code=201, name="createMicrosoftTenant")
-    async def create_tenant(
-        organization_id: str, body: TenantInput, session: confirmed, request: Request, response: Response
-    ) -> dict[str, Any]:
-        actor = await allowed(session, organization_id, "sign_in.manage", request)
-        record = await asyncio.to_thread(
-            sign_in.create_tenant, _org(organization_id), actor, body.tenant_id, body.create_users_on_first_sign_in
-        )
-        return with_etag(record, response)
 
     @router.patch("/microsoft-tenants/{microsoft_tenant_id}", name="changeMicrosoftTenant")
     async def change_tenant(

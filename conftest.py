@@ -373,9 +373,9 @@ class MicrosoftStandIn:
         from fastapi import FastAPI, Request
         from joserfc.jwk import RSAKey
 
-        self.key = RSAKey.generate_key(2048, parameters={"kid": "stand-in-1", "alg": "RS256", "use": "sig"})
-        # Another key with the same ID: a token signed with it must be refused.
-        self.other_key = RSAKey.generate_key(2048, parameters={"kid": "stand-in-1", "alg": "RS256", "use": "sig"})
+        self._rsa = RSAKey
+        self.generation = 0
+        self.rotate()
         self.codes: dict[str, dict[str, Any]] = {}
         app = FastAPI()
 
@@ -398,6 +398,7 @@ class MicrosoftStandIn:
             challenge = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest()).decode().rstrip("=")
             if (
                 found is None
+                or found["refuse_code"]
                 or grant_type != "authorization_code"
                 or client_id != MADE_UP_CLIENT_ID
                 or client_secret != MADE_UP_CLIENT_SECRET
@@ -410,6 +411,14 @@ class MicrosoftStandIn:
         self.app = app
         self.port = _free_port()
         self.base = f"http://127.0.0.1:{self.port}"
+
+    def rotate(self) -> None:
+        """A new signing key with a new ID, as Microsoft changes its keys from time to time."""
+        self.generation += 1
+        kid = f"stand-in-{self.generation}"
+        self.key = self._rsa.generate_key(2048, parameters={"kid": kid, "alg": "RS256", "use": "sig"})
+        # Another key with the same ID: a token signed with it must be refused.
+        self.other_key = self._rsa.generate_key(2048, parameters={"kid": kid, "alg": "RS256", "use": "sig"})
 
     def id_token(self, found: dict[str, Any]) -> str:
         from joserfc import jwt
@@ -434,7 +443,7 @@ class MicrosoftStandIn:
             **found["changes"],
         }
         key = self.other_key if found["wrong_key"] else self.key
-        signed = jwt.encode({"alg": "RS256", "kid": "stand-in-1"}, claims, key)
+        signed = jwt.encode({"alg": "RS256", "kid": self.key.kid}, claims, key)
         if found["tampered"]:  # one character of the claims changed after signing
             head, body, signature = signed.split(".")
             body = body[:-2] + ("A" if body[-2] != "A" else "B") + body[-1]
@@ -448,6 +457,7 @@ class MicrosoftStandIn:
         *,
         changes: dict[str, Any] | None = None,
         wrong_key: bool = False,
+        refuse_code: bool = False,
         tampered: bool = False,
     ) -> str:
         """What the browser does at Microsoft: the person signs in, and Microsoft sends them back with a code."""
@@ -464,6 +474,7 @@ class MicrosoftStandIn:
             "code_challenge": q["code_challenge"],
             "changes": changes or {},
             "wrong_key": wrong_key,
+            "refuse_code": refuse_code,
             "tampered": tampered,
         }
         return f"{q['redirect_uri']}?{urllib.parse.urlencode({'code': code, 'state': q['state']})}"
@@ -483,7 +494,9 @@ def microsoft() -> Iterator[MicrosoftStandIn]:
     import uvicorn
 
     stand_in = MicrosoftStandIn()
-    server = uvicorn.Server(uvicorn.Config(stand_in.app, host="127.0.0.1", port=stand_in.port, log_level="warning"))
+    # log_config=None: the stand-in leaves the logging of the tests as it is.
+    config = uvicorn.Config(stand_in.app, host="127.0.0.1", port=stand_in.port, log_config=None, access_log=False)
+    server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10

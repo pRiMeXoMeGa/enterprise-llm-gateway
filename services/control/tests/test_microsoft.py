@@ -501,3 +501,142 @@ def test_a_proved_microsoft_only_domain_keeps_password_sign_in_away(
     assert sign_in(ms, early, "not-the-password-at-all").status_code == 401
     # Platform owners keep their password, so the region can be reached when Microsoft cannot.
     assert sign_in(ms, owner).status_code == 200
+
+
+# Found by the review of step 1.08 -----------------------------------------------------------------------------------
+
+
+def test_the_website_can_ask_whether_microsoft_is_set_up(control: Client, ms: TestClient) -> None:
+    assert control().get("/api/v1/auth/methods").json() == {"microsoft": False, "email": True}
+    assert ms.get("/api/v1/auth/methods").json() == {"microsoft": True, "email": True}
+
+
+def test_what_a_microsoft_sign_in_changes_is_in_the_organizations_own_log(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    org, tenant = approved_tenant(services, database)
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.microsoft_role_mappings (organization_id, tenant_id, entra_role, role_code)"
+            " values (%s, %s, 'Gateway.Admins', 'organization_admin')",
+            [org, tenant],
+        )
+    person = Person(tenant, roles=["Gateway.Admins"], amr=["pwd", "mfa"])
+    microsoft_sign_in(ms, microsoft, person)
+    user = str(user_of(services, database, person))
+    (actions,) = owner_row(
+        services,
+        database,
+        "select array_agg(action order by position) from ops.audit_events"
+        " where organization_id = %s and resource_id = %s",
+        [org, user],
+    )
+    assert actions == ["account.microsoft_first_sign_in", "account.microsoft_sign_in"]
+    (roles,) = owner_row(
+        services,
+        database,
+        "select after_value->'roles' from ops.audit_events where organization_id = %s and resource_id = %s"
+        " and action = 'account.microsoft_sign_in'",
+        [org, user],
+    )
+    assert roles == {"added": ["organization_admin"], "removed": []}
+
+
+def test_a_hand_given_role_that_ran_out_does_not_block_the_same_role_from_microsoft(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    org, tenant = approved_tenant(services, database)
+    person = Person(tenant)
+    microsoft_sign_in(ms, microsoft, person)
+    user = user_of(services, database, person)
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.role_assignments (organization_id, user_id, role_code, granted_by, expires_at)"
+            " values (%s, %s, 'analyst', %s, now() - interval '1 day')",
+            [org, user, user],
+        )
+        c.execute(
+            "insert into tenancy.microsoft_role_mappings (organization_id, tenant_id, entra_role, role_code)"
+            " values (%s, %s, 'Gateway.Analysts', 'analyst')",
+            [org, tenant],
+        )
+    ms.post("/api/v1/auth/sign-out")
+    person.roles = ["Gateway.Analysts"]
+    microsoft_sign_in(ms, microsoft, person)
+    assert roles_of(services, database, org, user) == {("analyst", True)}
+    assert ms.get(f"/api/v1/organizations/{org}/domains").status_code == 200  # the role works
+
+
+def test_when_microsoft_refuses_the_code_no_one_is_signed_in(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    _, tenant = approved_tenant(services, database)
+    url = microsoft_sign_in(ms, microsoft, Person(tenant), refuse_code=True)
+    assert url == f"{WEBSITE}/sign-in#error=microsoft_refused"
+    assert ms.get("/api/v1/me").status_code == 401
+
+
+def test_without_an_email_address_from_microsoft_no_account_is_made(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    _, tenant = approved_tenant(services, database)
+    person = Person(tenant)
+    url = microsoft_sign_in(ms, microsoft, person, changes={"email": None, "preferred_username": None})
+    assert url == f"{WEBSITE}/sign-in#error=microsoft_refused"
+    (found,) = owner_row(
+        services,
+        database,
+        "select count(*) from identity.microsoft_identities where object_id = %s",
+        [person.object_id],
+    )
+    assert found == 0
+
+
+def signed_in_with_password(client: TestClient, services: Services) -> str:
+    email = address()
+    confirmed(client, services, email)
+    assert sign_in(client, email).json() == {"status": "signed_in"}
+    return email
+
+
+def test_linking_needs_a_tenant_that_an_organization_approved(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    signed_in_with_password(ms, services)
+    stranger = Person(str(uuid.uuid4()))
+    back = go(ms, microsoft.visit(ms.post("/api/v1/me/microsoft-link").json()["address"], stranger))
+    assert back.headers["location"] == f"{WEBSITE}/account#error=tenant_not_approved"
+
+
+def test_a_link_that_comes_back_after_signing_out_links_nothing(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    _, tenant = approved_tenant(services, database, create_users=False)
+    signed_in_with_password(ms, services)
+    leaving = ms.post("/api/v1/me/microsoft-link").json()["address"]
+    ms.post("/api/v1/auth/sign-out")
+    person = Person(tenant)
+    assert go(ms, microsoft.visit(leaving, person)).headers["location"] == f"{WEBSITE}/sign-in#error=not_signed_in"
+    (found,) = owner_row(
+        services,
+        database,
+        "select count(*) from identity.microsoft_identities where object_id = %s",
+        [person.object_id],
+    )
+    assert found == 0
+
+
+def test_new_signing_keys_are_fetched_when_microsoft_changes_them(
+    ms: TestClient,
+    microsoft: MicrosoftStandIn,
+    services: Services,
+    database: tuple[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("llm_control.microsoft.KEYS_RETRY_SECONDS", 0)  # instead of waiting a minute
+    _, tenant = approved_tenant(services, database)
+    person = Person(tenant)
+    assert microsoft_sign_in(ms, microsoft, person) == f"{WEBSITE}/"  # the keys of now are kept
+    ms.post("/api/v1/auth/sign-out")
+    microsoft.rotate()
+    assert microsoft_sign_in(ms, microsoft, person) == f"{WEBSITE}/"

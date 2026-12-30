@@ -181,12 +181,15 @@ Control refuses to start if the secret is missing or if the sign-in address is n
 
 1. An administrator of the company's own Microsoft tenant consents to the application for the company, and gives
    people its app roles under *Enterprise applications*.
-2. In this product, the organization adds the tenant ID (`createMicrosoftTenant`). It may choose that people are
-   created at their first sign-in, or that only people who linked Microsoft to their account can come in.
+2. In this product, the organization approves the tenant by signing in from it: `createMicrosoftTenant` gives a
+   Microsoft address, and its administrator signs in there with a work account of the company. The tenant is the
+   one Microsoft signed them in from, so nobody can type in another company's tenant ID. It may choose that
+   people are created at their first sign-in, or that only people who linked Microsoft to their account can come in.
 3. It links Microsoft app roles to roles of this product (`replaceMicrosoftRoles`). At every sign-in, those roles
    follow the person's app roles: added, and removed once Microsoft no longer gives them.
 4. It adds its email domain (`createDomain`), publishes the TXT record that the answer shows at its domain
-   provider, and checks it (`verifyDomain`). With `require_microsoft`, addresses at a proved domain can then
+   provider, and checks it (`verifyDomain`). Several organizations may add a domain, but only one can prove it:
+   the first to prove it keeps it, and the others' claims are removed. With `require_microsoft`, addresses at a proved domain can then
    sign in only with Microsoft. Platform owners keep their password, so the region can always be reached.
 
 People are known by their tenant and object ID, never by email, so the same address in two tenants is two people.

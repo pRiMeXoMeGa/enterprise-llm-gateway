@@ -173,11 +173,13 @@ create table tenancy.organizations (
 
 create table tenancy.organization_domains (
   organization_id uuid not null references tenancy.organizations,
-  domain         citext not null unique,
+  domain         citext not null,
   verified_at    timestamptz,
   require_microsoft boolean not null default false,
   primary key (organization_id, domain)
 );
+-- Several organizations may add a domain. The first to prove it keeps it.
+create unique index one_proved_owner on tenancy.organization_domains (domain) where verified_at is not null;
 
 create table tenancy.microsoft_tenants (
   organization_id uuid not null references tenancy.organizations,
@@ -1391,6 +1393,26 @@ grant insert on gateway.budgets to app_platform;
 revoke execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() from public;
 grant execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() to app_platform;
 
+-- Proving a domain removes other organizations' unproved claims to it. Only the organization that proved it may.
+create function tenancy.remove_unproved_claims(claimed citext) returns int
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare r record; removed int := 0;
+begin
+  if not exists (select from tenancy.organization_domains d where d.domain = claimed
+                 and d.organization_id = ops.current_organization() and d.verified_at is not null) then
+    raise exception 'Only the organization that proved this domain may remove other claims to it';
+  end if;
+  for r in delete from tenancy.organization_domains d where d.domain = claimed and d.verified_at is null
+           and d.organization_id <> ops.current_organization() returning d.organization_id loop
+    insert into ops.audit_events (organization_id, actor_kind, action, is_write, resource_kind, resource_id, reason)
+    values (r.organization_id, 'system', 'domain.remove', true, 'domain', claimed, 'Proved by another organization');
+    removed := removed + 1;
+  end loop;
+  return removed;
+end $$;
+revoke execute on function tenancy.remove_unproved_claims(citext) from public;
+grant execute on function tenancy.remove_unproved_claims(citext) to app_control;
+
 -- ---------------------------------------------------------------------------
 -- Row-level security: a login sees only the organization set for the current transaction
 -- ---------------------------------------------------------------------------
@@ -1445,6 +1467,9 @@ create policy sign_in on tenancy.microsoft_tenants for select to app_sign_in usi
 create policy sign_in on tenancy.microsoft_role_mappings for select to app_sign_in using (true);
 create policy sign_in on tenancy.organization_members to app_sign_in using (true) with check (true);
 create policy sign_in on tenancy.role_assignments to app_sign_in using (true) with check (true);
+-- Sign-in removes only roles from Microsoft and roles that ran out, never one a person gave.
+create policy sign_in_removes on tenancy.role_assignments as restrictive for delete to app_sign_in
+  using (from_microsoft or expires_at <= now());
 create policy sign_in on tenancy.invitations to app_sign_in using (true) with check (true);
 create policy sign_in on ops.audit_events to app_sign_in using (true) with check (true);
 

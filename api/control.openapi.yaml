@@ -74,7 +74,8 @@ paths:
       description: 'Microsoft sends the browser here. The ID token is checked: signature, issuer, audience, nonce and times,
         and the tenant must be approved by an organization. People are known by tenant and object ID, never by email. Goes
         on to return_to, to /sign-in/second-step when a code from the person''s app is still needed, or to /sign-in#error=<code>
-        (tenant_not_approved, no_account, account_suspended, microsoft_refused, microsoft_cancelled, sign_in_expired).'
+        (tenant_not_approved, no_account, account_suspended, microsoft_refused, microsoft_cancelled, sign_in_expired). Also
+        ends the trips of linkMicrosoft and createMicrosoftTenant.'
       security: []
       parameters:
       - name: code
@@ -92,6 +93,34 @@ paths:
       responses:
         '302':
           description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/methods:
+    get:
+      operationId: listSignInMethods
+      tags:
+      - Sign-in
+      summary: List the ways to sign in
+      x-permission: public
+      description: The website shows the Microsoft button only when microsoft is true. email is sign-in with an email address
+        and password, always there.
+      security: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - microsoft
+                - email
+                properties:
+                  microsoft:
+                    type: boolean
+                  email:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /auth/sign-up:
@@ -742,8 +771,10 @@ paths:
       summary: Link my Microsoft account
       x-permission: signed_in
       description: Gives the Microsoft address to go to. Microsoft asks for the password again, then the browser comes back
-        to /account, or to /account#error=<code> (already_linked, tenant_not_approved). 409 microsoft_not_set_up when Microsoft
-        sign-in is not set up. Asks for the second factor again if the last check is more than 10 minutes old.
+        to /account, or to /account#error=<code> (already_linked, tenant_not_approved, microsoft_refused, microsoft_cancelled).
+        A session that ended in the meantime goes to /sign-in#error=not_signed_in, and a return that is too late or from another
+        browser to /sign-in#error=sign_in_expired. 409 microsoft_not_set_up when Microsoft sign-in is not set up. Asks for
+        the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       responses:
         '200':
@@ -963,6 +994,45 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/microsoft-tenants:
+    post:
+      operationId: createMicrosoftTenant
+      tags:
+      - Organization
+      summary: Approve a Microsoft tenant
+      x-permission: sign_in.manage
+      description: 'Gives the Microsoft address to go to. The administrator signs in with Microsoft from the company''s own
+        tenant, and the tenant ID is taken from Microsoft''s checked answer, never typed in, so nobody can approve another
+        company''s tenant. The browser then comes back to /organizations/{organization_id}/sign-in-settings, or to it with
+        #error=<code> (tenant_taken, not_allowed, microsoft_refused, microsoft_cancelled). 409 microsoft_not_set_up when Microsoft
+        sign-in is not set up. Asks for the second factor again if the last check is more than 10 minutes old.'
+      x-second-factor: true
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MicrosoftTenantInput'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - address
+                properties:
+                  address:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
     get:
       operationId: listMicrosoftTenants
       tags:
@@ -996,35 +1066,6 @@ paths:
                     type:
                     - string
                     - 'null'
-        default:
-          $ref: '#/components/responses/Error'
-    post:
-      operationId: createMicrosoftTenant
-      tags:
-      - Organization
-      summary: Add a microsoft tenant
-      x-permission: sign_in.manage
-      description: Asks for the second factor again if the last check is more than 10 minutes old.
-      x-second-factor: true
-      parameters:
-      - name: organization_id
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MicrosoftTenantInput'
-      responses:
-        '201':
-          description: Done.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MicrosoftTenant'
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/microsoft-tenants/{microsoft_tenant_id}:
@@ -7496,12 +7537,8 @@ components:
     MicrosoftTenantInput:
       type: object
       additionalProperties: false
-      required:
-      - tenant_id
+      required: []
       properties:
-        tenant_id:
-          type: string
-          format: uuid
         create_users_on_first_sign_in:
           type: boolean
     MicrosoftTenantChange:
@@ -7509,9 +7546,6 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
-        tenant_id:
-          type: string
-          format: uuid
         create_users_on_first_sign_in:
           type: boolean
     MicrosoftRole:
