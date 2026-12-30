@@ -48,6 +48,7 @@ def create_secrets(root: Path) -> None:
     valkey = _existing_or_new(root / "gateway" / "valkey_password")
     logins = {login: _existing_or_new(root / "migrate" / login) for login in LOGINS}
     vault_key = _existing_or_new(root / "control" / "vault_key", _new_key)
+    session_key = _existing_or_new(root / "control" / "session_key")
 
     files = {
         "postgres/password": owner,
@@ -57,6 +58,7 @@ def create_secrets(root: Path) -> None:
         "gateway/vault_key": vault_key,
         "control/vault_key": vault_key,
         "control/valkey_password": valkey,
+        "control/session_key": session_key,
         "worker/valkey_password": valkey,
         "worker/app_worker": logins["app_worker"],
         **{f"migrate/{login}": value for login, value in logins.items()},

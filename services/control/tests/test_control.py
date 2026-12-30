@@ -20,6 +20,8 @@ def test_control_names_every_missing_secret() -> None:
         "VALKEY_PASSWORD_FILE",
         "DATABASE_PASSWORD_FILE",
         "PLATFORM_DATABASE_PASSWORD_FILE",
+        "SIGN_IN_DATABASE_PASSWORD_FILE",
+        "SESSION_KEY_FILE",
     ]
 
 

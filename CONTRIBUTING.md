@@ -68,6 +68,24 @@ docker compose run --rm example-data
 
 It runs only once. Nobody in the example data has a password.
 
+### Creating an account
+
+The sign-in pages come in step 1.12. Until then, an account can be made through the API:
+
+```bash
+curl http://localhost:8080/api/v1/auth/sign-up -H "Content-Type: application/json"   -d '{"email": "sara@northwind.example", "password": "quiet-mountain-lakes-at-dawn", "display_name": "Sara"}'
+```
+
+The confirmation mail is in the local mailbox at <http://localhost:8025>. Its link holds a `token` after `#`:
+
+```bash
+curl http://localhost:8080/api/v1/auth/verify-email -H "Content-Type: application/json" -d '{"token": "..."}'
+curl -c cookies.txt http://localhost:8080/api/v1/auth/sign-in -H "Content-Type: application/json"   -d '{"email": "sara@northwind.example", "password": "quiet-mountain-lakes-at-dawn"}'
+```
+
+A password needs at least 15 characters, and a few unusual words in a row are easy to remember. Leaked passwords
+are refused. A new account belongs to no organization and can use nothing until someone invites it.
+
 ### A real mail service
 
 Set `MAIL_SERVICE=smtp` and the `SMTP_` lines in `.env`. If the service needs a password, keep it in a file

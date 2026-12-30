@@ -5,6 +5,7 @@ from pathlib import Path
 from pydantic import AnyHttpUrl, BaseModel, SecretStr, field_validator
 
 from llm_control.mail import MailSettings
+from llm_control.throttle import LimitSettings
 from llm_shared.secret_store import SecretStoreSettings
 from llm_shared.settings import Port, SecretFile, ServiceSettings, TrialSettings, trial_problems
 from llm_shared.valkey import ValkeySettings
@@ -34,17 +35,32 @@ class LoginSettings(DatabaseSettings, frozen=True):
 
 
 class ControlSettings(
-    ServiceSettings, LoginSettings, ValkeySettings, MailSettings, SecretStoreSettings, TrialSettings, frozen=True
+    ServiceSettings,
+    LoginSettings,
+    ValkeySettings,
+    MailSettings,
+    SecretStoreSettings,
+    TrialSettings,
+    LimitSettings,
+    frozen=True,
 ):
     port: Port = 8001
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8080")
     database_user: str = "app_control"
     # The platform login, for work across the whole region such as the start check.
     platform_database_password: SecretFile
+    # The sign-in login: the only one that sees passwords, sessions and one-time links.
+    sign_in_database_password: SecretFile
+    # Signs the session cookie. Created at random on the first start.
+    session_key: SecretFile
+    # true only when Control is reached solely through the website, which passes the caller's IP address.
+    trust_proxy: bool = False
+    # A bigger list of leaked passwords, one per line, on top of the one inside the product.
+    leaked_passwords_file: Path | None = None
     # The built-in test model. Empty means it is not used.
     test_model_url: AnyHttpUrl | None = None
 
-    @field_validator("test_model_url", mode="before")
+    @field_validator("test_model_url", "leaked_passwords_file", mode="before")
     @classmethod
     def empty_means_off(cls, value: object) -> object:
         return None if value == "" else value

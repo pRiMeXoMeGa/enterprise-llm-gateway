@@ -23,3 +23,18 @@ def test_every_address_control_serves_is_in_the_api_file(tmp_path: Path) -> None
     }
     assert served, "Control serves at least one API address"
     assert served <= documented, f"Not in the API file: {sorted(served - documented)}"
+
+
+def test_every_served_operation_has_its_documented_name_and_answer(tmp_path: Path) -> None:
+    spec = yaml.safe_load((ROOT / "api" / "control.openapi.yaml").read_text(encoding="utf-8"))
+    app = create_app(load(ControlSettings, control_env(tmp_path)))
+    wrong = []
+    for route in app.routes:
+        if not (isinstance(route, APIRoute) and route.path.startswith("/api/v1/")):
+            continue
+        for method in route.methods or ():
+            documented = spec["paths"][route.path.removeprefix("/api/v1")][method.lower()]
+            success = next(code for code in documented["responses"] if code != "default")
+            if route.name != documented["operationId"] or str(route.status_code or 200) != success:
+                wrong.append(f"{method} {route.path}: {route.name} {route.status_code}")
+    assert wrong == [], "each address is named after its operationId and answers with its documented code"

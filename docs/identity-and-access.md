@@ -18,9 +18,10 @@ The sign-in page offers exactly two choices: **Sign in with Microsoft** for comp
 - Any email address works, including Gmail; the password is created in our app
 - Sign-up, email verification, forgot password, reset password. A password link works once, for 30 minutes. A link to confirm an email address works for 24 hours
 - At least 15 characters if the password is the only factor, or 8 with a second factor; no forced symbols or regular expiry (NIST SP 800-63B-4)
-- Reject breached passwords, using a list kept inside the region; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
+- Reject breached passwords, using a list kept inside the product (the 100,000 most used passwords from the UK NCSC, through SecLists), and passwords made of the person's own email or name; store with Argon2id ([OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html))
 - Authenticator app, mandatory for administrators; passkeys follow in release 2
-- Rate limits, temporary lockout, bot protection that runs inside the region, new-device alerts
+- Rate limits, temporary lockout, bot protection that runs inside the region, new-device alerts. Start values: from the 3rd wrong password within 15 minutes each answer waits a second longer, the 10th locks the account for 15 minutes, and 50 from one IP address lock that address. Unknown addresses are counted the same way, and a password reset still works while locked
+- The same answer and the same delay whether or not an account exists. Sign-up and "forgot password" always say "check your email"
 - New sign-ups wait for an invitation or approval and get no model access until added to a project
 
 ### One person, both methods

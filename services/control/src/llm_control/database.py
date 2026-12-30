@@ -42,6 +42,13 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     # The start check: compares the region row, approved locations and provider addresses with the region file,
     # and writes the region row on the first start.
     "region.start_check": frozenset({"app_platform"}),
+    # Accounts with email and password. People do not belong to an organization, so this work spans the region.
+    "account.sign_up": frozenset({"app_sign_in"}),
+    "account.verify_email": frozenset({"app_sign_in"}),
+    "account.sign_in": frozenset({"app_sign_in"}),
+    "account.sign_out": frozenset({"app_sign_in"}),
+    "account.forgot_password": frozenset({"app_sign_in"}),
+    "account.reset_password": frozenset({"app_sign_in"}),
 }
 
 
@@ -103,6 +110,7 @@ class Transaction:
         after: object = None,
         reason: str | None = None,
         is_write: bool = True,
+        succeeded: bool = True,
     ) -> None:
         """Writes the audit entry in this transaction, so it is saved together with the change or not at all.
 
@@ -110,15 +118,16 @@ class Transaction:
         """
         a = self.actor
         self.execute(
-            "insert into ops.audit_events (organization_id, actor_kind, actor_id, action, is_write, resource_kind,"
-            " resource_id, before_value, after_value, reason, ip_address, session_id)"
-            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "insert into ops.audit_events (organization_id, actor_kind, actor_id, action, is_write, succeeded,"
+            " resource_kind, resource_id, before_value, after_value, reason, ip_address, session_id)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
                 self.organization_id,
                 a.kind,
                 a.id,
                 action,
                 is_write,
+                succeeded,
                 resource_kind,
                 None if resource_id is None else str(resource_id),
                 _json(before),

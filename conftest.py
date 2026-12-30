@@ -143,6 +143,8 @@ def control_env(folder: Path, **extra: str) -> dict[str, str]:
         "VALKEY_PASSWORD_FILE": write_secret(folder, "valkey_password", "made-up-x"),
         "DATABASE_PASSWORD_FILE": write_secret(folder, "app_control", "made-up-y"),
         "PLATFORM_DATABASE_PASSWORD_FILE": write_secret(folder, "app_platform", "made-up-z"),
+        "SIGN_IN_DATABASE_PASSWORD_FILE": write_secret(folder, "app_sign_in", "made-up-s"),
+        "SESSION_KEY_FILE": write_secret(folder, "session_key", "made-up-session-key-" + "0123456789abcdef"),
         "SECRET_STORE_KEY_FILE": write_secret(folder, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
         "SECRET_STORE_PATH": str(folder / "secrets.json"),
         "REGION_FILE": str(region),
