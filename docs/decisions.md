@@ -31,6 +31,9 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Renewals in the audit log | Every renewal leaves an audit entry, like every other change | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
 | "Sign out all devices" | Signs out this device too. A password change keeps this device signed in | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
 | Changes from another website | Every change must send the website's own address as its Origin. A change without one is refused too | [Identity and access](identity-and-access.md#sessions-and-refresh-tokens) |
+| Someone who must have a second step but has none | Can only add it, see their profile and devices, and sign out | [Identity and access](identity-and-access.md#the-second-step) |
+| The second emergency account | Setup finishes with one. The settings page warns until there are two | [Identity and access](identity-and-access.md#the-very-first-administrator) |
+| Removing the last second step | Refused while the password is shorter than 15 characters: choose a longer one first | [Identity and access](identity-and-access.md#the-second-step) |
 | Lists | 50 rows on a page, at most 200 | [API](architecture/api.md) |
 | Second step | Needed from everyone in a new organization; administrators always need it | [Database](architecture/database.md) |
 | Models of an organization | The platform owner chooses which models each organization may use. Its own models, projects and keys stay inside that list | [Database](architecture/database.md) |

@@ -73,7 +73,8 @@ create table identity.password_logins (
   verified_at    timestamptz,
   failed_count   int not null default 0,
   locked_until   timestamptz,
-  changed_at     timestamptz not null default now()
+  changed_at     timestamptz not null default now(),
+  short_password boolean not null default false     -- under 15 characters: allowed only with a second step
 );
 
 create table identity.one_time_tokens (
@@ -95,7 +96,8 @@ create table identity.second_factors (
   encrypted_data bytea not null,                   -- encrypted with a key held in the vault
   vault_key_ref  text not null,
   confirmed_at   timestamptz,
-  last_used_at   timestamptz
+  last_used_at   timestamptz,
+  last_code_step bigint                            -- the time step of the last accepted code: no code works twice
 );
 create index on identity.second_factors (user_id);
 

@@ -162,6 +162,29 @@ jobs:
           curl -fsS -b jar -X DELETE $site/api/v1/me/sessions -H "Origin: $site"
           code="$(curl -s -o /dev/null -w '%{http_code}' -b jar $site/api/v1/me)"
           [ "$code" = 401 ] || { echo "After signing out everywhere, the session must be refused, got $code"; exit 1; }
+      - name: A new region gets its first platform owner from a setup link, without a default password
+        run: |
+          site=http://localhost:8080; email="made-up-owner@northwind.example"; password="quiet-mountain-lakes-at-dawn"
+          token="$(docker compose exec -T control python -m llm_control.setup_link | grep -o 'token=[A-Za-z0-9_-]*' | cut -d= -f2)"
+          echo "::add-mask::$token"
+          curl -fsS $site/api/v1/setup/open -H "Origin: $site" -H "Content-Type: application/json" -d "{\"token\":\"$token\"}" | jq -e '.region == "uae"'
+          curl -fsS -c owner $site/api/v1/setup/owner -H "Origin: $site" -H "Content-Type: application/json" -d "{\"token\":\"$token\",\"display_name\":\"CI\",\"email\":\"$email\",\"password\":\"$password\"}"
+          curl -fsS -b owner $site/api/v1/me | jq -e '.user.status == "active"'
+          code="$(curl -s -o /dev/null -w '%{http_code}' -b owner -X PATCH $site/api/v1/me -H "Origin: $site" -H "Content-Type: application/json" -d '{"display_name":"CI"}')"
+          [ "$code" = 403 ] || { echo "Before its second step, the owner must be held at setting it up, got $code"; exit 1; }
+          app="$(curl -fsS -b owner $site/api/v1/me/second-factors -H "Origin: $site" -H "Content-Type: application/json" -d '{"kind":"authenticator","label":"CI"}')"
+          echo "$app" | jq -e '.recovery_codes | length == 10' > /dev/null
+          # The code an authenticator app would show now (RFC 6238), with Python's own tools only.
+          code="$(echo "$app" | jq -r .setup_address | python3 -c 'import base64,hmac,struct,sys,time,urllib.parse as u
+          s=dict(u.parse_qsl(u.urlparse(sys.stdin.read().strip()).query))["secret"]; k=base64.b32decode(s+"="*(-len(s)%8))
+          m=hmac.new(k,struct.pack(">Q",int(time.time()//30)),"sha1").digest(); o=m[-1]&15
+          print(str((struct.unpack(">I",m[o:o+4])[0]&0x7FFFFFFF)%10**6).zfill(6))')"
+          echo "::add-mask::$code"
+          curl -fsS -b owner $site/api/v1/me/second-factors/$(echo "$app" | jq -r .id)/confirm -H "Origin: $site" -H "Content-Type: application/json" -d "{\"code\":\"$code\"}"
+          curl -fsS -b owner $site/api/v1/setup/emergency-account -H "Origin: $site" -H "Content-Type: application/json" -d '{"display_name":"CI helper","email":"made-up-helper@northwind.example"}'
+          sleep 1
+          curl -fsS "http://127.0.0.1:8025/api/v1/search?query=to:%22made-up-helper@northwind.example%22" | jq -e '.messages | length == 1' > /dev/null
+          if docker compose exec -T control python -m llm_control.setup_link; then echo "A second setup link must be refused"; exit 1; fi
       - name: The optional example data loads once, and only once
         run: |
           docker compose run --rm example-data

@@ -21,6 +21,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from llm_control.database import Actor, Database, Transaction
+from llm_control.second_steps import HAS_SECOND_STEP, NEEDS_SECOND_STEP
 from llm_shared.errors import ApiError
 from llm_shared.pages import Page, decode_cursor, page
 
@@ -51,6 +52,15 @@ class Opened:
 
 
 @dataclass(frozen=True)
+class SessionState:
+    """What every signed-in request learns about its session, besides that it is open."""
+
+    second_step_at: datetime | None  # when a code was last entered in this session
+    has_second_step: bool
+    needs_second_step: bool
+
+
+@dataclass(frozen=True)
 class Ended:
     """The renewal ended the session. The website signs the person in again."""
 
@@ -68,12 +78,17 @@ def open_session(
     method: Literal["password", "microsoft"],
     device: str | None,
     ip: str,
+    *,
+    second_step: bool = False,
 ) -> Opened:
-    """A new session and its first renewal token, inside the sign-in's own transaction."""
+    """A new session and its first renewal token, inside the sign-in's own transaction.
+
+    second_step: the person just entered a code, which counts as 'confirm it is you' for the next 10 minutes.
+    """
     session = tx.row(
-        "insert into identity.sessions (user_id, sign_in_method, device_name, ip_address, expires_at)"
-        " values (%s, %s, %s, %s, now() + %s) returning id",
-        [user_id, method, device, ip or None, limits.at_most],
+        "insert into identity.sessions (user_id, sign_in_method, device_name, ip_address, expires_at, second_factor_at)"
+        " values (%s, %s, %s, %s, now() + %s, case when %s then now() end) returning id",
+        [user_id, method, device, ip or None, limits.at_most, second_step],
     )
     assert session is not None
     return _new_token(tx, limits, session["id"], user_id)
@@ -105,16 +120,19 @@ class Sessions:
         self._db = db
         self.limits = limits
 
-    def is_open(self, session_id: UUID, user_id: UUID) -> bool:
-        """For every signed-in request: the session has not ended, run out, or sat unused for too long."""
+    def state(self, session_id: UUID, user_id: UUID) -> SessionState | None:
+        """For every signed-in request: None when the session has ended, run out, or sat unused for too long."""
         with self._db.region_wide("session.check", Actor("user", user_id, session_id=session_id)) as tx:
             found = tx.row(
-                "select 1 from identity.sessions s join identity.users u on u.id = s.user_id"
-                " where s.id = %s and s.user_id = %s and s.ended_at is null and s.expires_at > now()"
-                " and s.last_used_at > now() - %s and u.status = 'active'",
-                [session_id, user_id, self.limits.idle],
+                f"select s.second_factor_at, {HAS_SECOND_STEP} as has, {NEEDS_SECOND_STEP} as needs"  # noqa: S608
+                " from identity.sessions s join identity.users u on u.id = s.user_id"
+                " where s.id = %(session)s and s.user_id = %(user)s and s.ended_at is null and s.expires_at > now()"
+                " and s.last_used_at > now() - %(idle)s and u.status = 'active'",
+                {"session": session_id, "user": user_id, "idle": self.limits.idle},
             )
-        return found is not None
+        if found is None:
+            return None
+        return SessionState(found["second_factor_at"], found["has"], found["needs"])
 
     def renew(self, token: str, ip: str) -> Opened | Ended:
         """Raises NOT_SIGNED_IN for a token that is unknown or whose session already ended, ALREADY_RENEWED

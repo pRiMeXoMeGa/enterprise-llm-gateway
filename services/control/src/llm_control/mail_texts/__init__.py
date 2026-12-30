@@ -7,7 +7,7 @@ from pathlib import Path
 from llm_control.mail import Mail
 
 HERE = Path(__file__).parent
-KINDS = ("verify_email", "already_registered", "reset_password")
+KINDS = ("verify_email", "already_registered", "reset_password", "choose_password", "emergency_sign_in")
 
 
 @cache

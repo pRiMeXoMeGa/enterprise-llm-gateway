@@ -12,7 +12,7 @@ for c in json.load(sys.stdin):
     COLUMNS.setdefault(c["table"], []).append(c)
 
 # Never returned by the API, whatever the table.
-HIDDEN = ("_hash", "vault_ref", "vault_key_ref", "encrypted_data", "encrypted_body", "checksum", "signature")
+HIDDEN = ("_hash", "vault_ref", "vault_key_ref", "encrypted_data", "encrypted_body", "checksum", "signature", "_code_step")
 TYPES = {
     "uuid": {"type": "string", "format": "uuid"}, "text": {"type": "string"}, "citext": {"type": "string"},
     "character": {"type": "string"}, "boolean": {"type": "boolean"}, "integer": {"type": "integer"},
@@ -239,31 +239,31 @@ op("get", "/auth/microsoft/start", "startMicrosoftSignIn", "Go to Microsoft sign
 op("get", "/auth/microsoft/callback", "finishMicrosoftSignIn", "Return from Microsoft sign-in", "public", status=302, filters=["code", "state"])
 op("post", "/auth/sign-up", "signUp", "Create an account with email and password", "public", body=obj(email="s", password="secret", display_name="s", invitation_token_="secret"), status=202)
 op("post", "/auth/verify-email", "verifyEmail", "Confirm an email address", "public", body=obj(token="secret"))
-op("post", "/auth/sign-in", "signIn", "Sign in with email and password", "public", body=obj(email="s", password="secret"), reply=obj(status={"type": "string", "enum": ["signed_in", "second_factor_needed"]}))
-op("post", "/auth/second-factor", "finishSecondFactor", "Enter the second factor", "public", body=obj(code="secret"), notes="Works only with the short-lived cookie set by the first step.")
+op("post", "/auth/sign-in", "signIn", "Sign in with email and password", "public", body=obj(email="s", password="secret"), reply=obj(status={"type": "string", "enum": ["signed_in", "second_factor_needed"]}), notes="With an authenticator app, the answer is second_factor_needed and no session starts yet: finishSecondFactor follows within 5 minutes.")
+op("post", "/auth/second-factor", "finishSecondFactor", "Enter the second factor", "public", body=obj(code="secret"), notes="Works only with the cookie __Host-second-step that signIn sets, for 5 minutes. A code from the app or a recovery code; each works once. Wrong codes are slowed down and locked like wrong passwords.")
 op("post", "/auth/password/forgot", "forgotPassword", "Ask for a password reset email", "public", body=obj(email="s"), status=202)
-op("post", "/auth/password/reset", "resetPassword", "Set a new password", "public", body=obj(token="secret", password="secret"), notes="Ends every session of this person.")
+op("post", "/auth/password/reset", "resetPassword", "Set a new password", "public", body=obj(token="secret", password="secret"), notes="Ends every session of this person. Also takes the link a new emergency account gets to choose its first password. 8 characters are enough with a second step, 15 without.")
 op("post", "/auth/refresh", "refreshSession", "Renew the session", "refresh_cookie", notes="Sends the renewal cookie, __Secure-refresh, which the browser sends to this address only, and gives a new access cookie and a new renewal cookie. Each renewal token works once. A second use within 10 seconds, for example from another tab, is refused with 409 and changes nothing. A later second use ends the session, as does a session unused for 12 hours or older than 30 days.")
 op("post", "/auth/sign-out", "signOut", "Sign out on this device", "signed_in")
 
 group("First setup", "Creates the first platform owner of a new region from a link that works once, for one hour. Three steps: own account, second step, emergency account.")
 op("post", "/setup/open", "openSetupLink", "Check a first-setup link", "public", body=obj(token="secret"), reply=obj(region="s", expires_at={"type": "string", "format": "date-time"}), status=200, notes="The token is sent in the body, so it never appears in an address or a log.")
 op("post", "/setup/owner", "createFirstOwner", "Create the first platform owner", "public", body=obj(token="secret", display_name="s", email="s", password="secret"), status=201, notes="Uses up the link and signs the new owner in. The second step comes next, with addSecondFactor.")
-op("post", "/setup/emergency-account", "createEmergencyAccount", "Add an emergency account", "region.manage", body=obj(display_name="s", email="s"), status=202, step_up=True, notes="The other person gets a link to choose a password and a second step. Setup is finished only after this step. Every use of the account alerts all administrators.")
+op("post", "/setup/emergency-account", "createEmergencyAccount", "Add an emergency account", "region.manage", body=obj(display_name="s", email="s"), status=202, step_up=True, notes="Platform owners only. The other person gets a link, for 7 days, to choose a password, and then must add a second step. Setup is finished only after this step. Every sign-in of the account alerts all platform owners by email.")
 
 group("My account", "What a signed-in person can do for themselves.")
 op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "required": ["user", "organizations"], "properties": {
     "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}}})
 op("patch", "/me", "changeMe", "Change my name, language, time zone or release notes choice", "signed_in", body="UserChange", reply="User", notes="An empty language or time zone means the organization's.")
-op("post", "/me/confirm", "confirmSecondFactor", "Repeat the second factor before a sensitive action", "signed_in", body=obj(code="secret"))
+op("post", "/me/confirm", "confirmSecondFactor", "Repeat the second factor before a sensitive action", "signed_in", body=obj(code="secret"), notes="A code from the app or a recovery code. Operations marked x-second-factor then work for 10 minutes; before that they answer 403 confirm_it_is_you.")
 op("post", "/me/password", "changePassword", "Change my password", "signed_in", body=obj(current_password="secret", new_password="secret"), step_up=True, notes="Ends every other session; this one stays. Wrong current passwords count like wrong sign-ins.")
 op("get", "/me/sessions", "listMySessions", "List my devices", "signed_in", reply="Session", paged=True, notes="Open sessions only, newest first. current marks the device that asks.")
 op("delete", "/me/sessions/{session_id}", "endMySession", "Sign out one device", "signed_in")
 op("delete", "/me/sessions", "endAllMySessions", "Sign out all devices", "signed_in", notes="This device too.")
 op("get", "/me/second-factors", "listMySecondFactors", "List my second factors", "signed_in", reply="SecondFactor", paged=True)
-op("post", "/me/second-factors", "addSecondFactor", "Add an authenticator app", "signed_in", body="SecondFactorInput", reply=obj(id="u", setup_address="s", recovery_codes="l"), status=201, step_up=True, notes="The setup address and recovery codes are shown once.")
-op("post", "/me/second-factors/{factor_id}/confirm", "confirmNewSecondFactor", "Switch on a new authenticator app", "signed_in", body=obj(code="secret"))
-op("delete", "/me/second-factors/{factor_id}", "removeSecondFactor", "Remove a second factor", "signed_in", step_up=True)
+op("post", "/me/second-factors", "addSecondFactor", "Add an authenticator app", "signed_in", body="SecondFactorInput", reply=obj(id="u", setup_address="s", recovery_codes="l"), status=201, step_up=True, notes="Authenticator apps only; passkeys come later. The setup address and recovery codes are shown once. Ten recovery codes come with the first app only. The app works after confirmNewSecondFactor. Allowed while the account still needs its second step.")
+op("post", "/me/second-factors/{factor_id}/confirm", "confirmNewSecondFactor", "Switch on a new authenticator app", "signed_in", body=obj(code="secret"), notes="The first code from the app. It also counts as confirming it is you.")
+op("delete", "/me/second-factors/{factor_id}", "removeSecondFactor", "Remove a second factor", "signed_in", step_up=True, notes="The last one cannot be removed by someone who must have a second step (409 second_step_required), or while the password is shorter than 15 characters (409 password_too_short).")
 op("post", "/me/microsoft-link", "linkMicrosoft", "Link my Microsoft account", "signed_in", reply=obj(address="s"), step_up=True)
 op("post", "/me/invitations/accept", "acceptInvitation", "Accept an invitation", "signed_in", body=obj(token="secret"))
 op("get", "/me/notifications", "listMyNotifications", "List my notifications", "signed_in", reply="Notification", paged=True)
@@ -441,7 +441,7 @@ spec = {
              "description": "Built from the database design by tools/build_control_api.py. x-permission names the permission each call needs, and x-second-factor marks calls that ask for the second factor again."},
     "servers": [{"url": "https://{region}.{domain}/api/v1", "variables": {"region": {"default": "uae", "enum": ["uae", "eu", "india", "us"]}, "domain": {"default": "example.com"}}}],
     "security": [{"session": []}], "tags": tags, "paths": paths,
-    "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "__Host-session", "description": "Short-lived, HttpOnly, Secure, SameSite=Lax. Every change (POST, PUT, PATCH, DELETE) must also send this website's own address as its Origin, or it is refused with 403 wrong_origin."}},
+    "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "cookie", "name": "__Host-session", "description": "Short-lived, HttpOnly, Secure, SameSite=Lax. Every change (POST, PUT, PATCH, DELETE) must also send this website's own address as its Origin, or it is refused with 403 wrong_origin. Someone who must have a second step but has none yet gets 403 second_step_setup_needed everywhere except getMe, their devices, their second steps and signOut."}},
                    "parameters": parameters, "schemas": schemas,
                    "responses": {"Error": {"description": "Like the Gateway's errors: message, type, param and code, with the request ID and a message for each field that needs fixing.", "content": {"application/json": {"schema": ref("Error")}}}}},
 }

@@ -1,6 +1,7 @@
 # The mails Control sends, in English. Another language is a copy of this file with the same names.
-# {link} and {minutes} are filled in when the mail is sent. Keep every one of them.
-# Mails hold no name: anyone can sign up with an address that is not theirs, and choose any name.
+# {link}, {minutes}, {days}, {name}, {device} and {address} are filled in when the mail is sent. Keep every one.
+# Mails hold no name of the person they go to: anyone can sign up with an address that is not theirs, and choose
+# any name. The alert for an emergency account names that account, which a platform owner named.
 
 [verify_email]
 subject = "Confirm your email address"
@@ -39,4 +40,31 @@ Someone asked to choose a new password for your account. If it was you, open thi
 
 The link works once, for {minutes} minutes. Choosing a new password signs you out on every device.
 If it was not you, you can ignore this mail. Your password has not changed.
+"""
+
+[choose_password]
+subject = "You have been named an emergency account"
+text = """
+Hello,
+
+A platform owner named you as an emergency account for this region. It is used only when the usual
+administrators cannot sign in, and every sign-in with it alerts all platform owners.
+
+Choose your password here:
+
+{link}
+
+The link works once, for {days} days. After that, add an authenticator app as your second step.
+If you do not know why you received this mail, tell the person who runs this region.
+"""
+
+[emergency_sign_in]
+subject = "An emergency account signed in"
+text = """
+Hello,
+
+The emergency account "{name}" just signed in, from {device} at the address {address}.
+
+If this was expected, there is nothing to do. If it was not, sign in, end that account's sessions and change
+its password at once.
 """

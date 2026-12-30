@@ -14,13 +14,30 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import BaseModel, StringConstraints
 
-from llm_control.access import signed_in
-from llm_control.accounts import RESET_PASSWORD_LINK, Accounts, Outgoing, WrongTry
+from llm_control.access import SignedIn, signed_in
+from llm_control.accounts import (
+    CHOOSE_PASSWORD_LINK,
+    RESET_PASSWORD_LINK,
+    SECOND_STEP_EXPIRED,
+    Accounts,
+    Outgoing,
+    SecondStepNeeded,
+    WrongTry,
+)
 from llm_control.devices import device_name
 from llm_control.mail import Mailer
 from llm_control.mail_texts import mail
-from llm_control.session_cookie import RENEWAL_COOKIE, SessionToken, clear_cookies, set_cookies
-from llm_control.sessions import NOT_SIGNED_IN, Ended, Sessions
+from llm_control.pending_sign_in import WAITS_SECONDS, PendingSignIns
+from llm_control.second_steps import CODE_WRONG
+from llm_control.session_cookie import (
+    RENEWAL_COOKIE,
+    SECOND_STEP_COOKIE,
+    clear_cookies,
+    clear_second_step_cookie,
+    set_cookies,
+    set_second_step_cookie,
+)
+from llm_control.sessions import NOT_SIGNED_IN, Ended, Opened, Sessions
 from llm_control.settings import ControlSettings
 from llm_control.throttle import Locked, Throttle
 from llm_shared.errors import ApiError, api_error_response
@@ -63,6 +80,13 @@ class ResetBody(BaseModel, extra="forbid"):
     password: Password
 
 
+Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
+class CodeBody(BaseModel, extra="forbid"):
+    code: Code
+
+
 class SignInReply(BaseModel):
     status: str
 
@@ -86,36 +110,70 @@ def client_ip(settings: ControlSettings, request: Request) -> str:
     return request.client.host if request.client else ""
 
 
-def auth_router(
-    settings: ControlSettings, accounts: Accounts, sessions: Sessions, throttle: Throttle, mailer: Mailer
-) -> APIRouter:
-    router = APIRouter(prefix="/api/v1/auth")
-    base = str(settings.public_url).rstrip("/")
-    language = settings.region_settings().language
+class MailSender:
+    """Sends the mails of sign-in and setup, with their links, in the person's language or the region's."""
 
-    session = Annotated[SessionToken, Depends(signed_in(settings.session_key, sessions))]
+    def __init__(self, settings: ControlSettings, mailer: Mailer) -> None:
+        self._base = str(settings.public_url).rstrip("/")
+        self._language = settings.region_settings().language
+        self._mailer = mailer
 
-    async def wait_until(start: float, extra: float = 0.0) -> None:
-        await asyncio.sleep(max(0.0, settings.public_answer_seconds + extra - (time.monotonic() - start)))
-
-    async def send(outgoing: Outgoing) -> None:
-        link = {
+    async def send(self, outgoing: Outgoing) -> None:
+        base = self._base
+        links = {
             "verify_email": f"{base}/verify-email#token={outgoing.token}",
             "reset_password": f"{base}/reset-password#token={outgoing.token}",
+            "choose_password": f"{base}/choose-password#token={outgoing.token}",
             "already_registered": f"{base}/reset-password",
-        }[outgoing.kind]
-        minutes = str(int(RESET_PASSWORD_LINK.total_seconds() // 60))
+        }
+        words = {
+            "minutes": str(int(RESET_PASSWORD_LINK.total_seconds() // 60)),
+            "days": str(CHOOSE_PASSWORD_LINK.days),
+            **outgoing.details,
+        }
+        if outgoing.kind in links:
+            words["link"] = links[outgoing.kind]
         try:
-            await mailer.send(
-                mail(outgoing.kind, outgoing.language or language, outgoing.to, link=link, minutes=minutes)
-            )
+            await self._mailer.send(mail(outgoing.kind, outgoing.language or self._language, outgoing.to, **words))
         except Exception as e:
             # Only the kind of error: the address is personal and the message could hold the server's name.
             log.warning("A mail could not be sent", extra={"mail": outgoing.kind, "error_kind": type(e).__name__})
 
+
+def auth_router(
+    settings: ControlSettings,
+    accounts: Accounts,
+    sessions: Sessions,
+    throttle: Throttle,
+    mails: MailSender,
+    pending: PendingSignIns,
+) -> APIRouter:
+    router = APIRouter(prefix="/api/v1/auth")
+    send = mails.send
+
+    session = Annotated[SignedIn, Depends(signed_in(settings.session_key, sessions, while_setting_up=True))]
+
+    async def wait_until(start: float, extra: float = 0.0) -> None:
+        await asyncio.sleep(max(0.0, settings.public_answer_seconds + extra - (time.monotonic() - start)))
+
     async def send_later(background: BackgroundTasks, outgoing: Outgoing | None) -> None:
         if outgoing is not None and await throttle.may_mail(outgoing.to):
             background.add_task(send, outgoing)
+
+    async def signed_in_now(
+        response: Response, background: BackgroundTasks, opened: Opened, device: str | None, ip: str
+    ) -> None:
+        set_cookies(
+            response,
+            settings.session_key,
+            opened.session_id,
+            opened.user_id,
+            opened.renewal_token,
+            opened.renewal_expires_at,
+        )
+        # Every sign-in of an emergency account alerts every platform owner. Alerts are never held back.
+        for alert in await asyncio.to_thread(accounts.emergency_alerts, opened.user_id, device, ip):
+            background.add_task(send, alert)
 
     @router.post("/sign-up", status_code=202, name="signUp")
     async def sign_up(body: SignUpBody, request: Request, background: BackgroundTasks) -> Response:
@@ -137,7 +195,9 @@ def auth_router(
         return Response(status_code=204)
 
     @router.post("/sign-in", name="signIn")
-    async def sign_in(body: SignInBody, request: Request, response: Response) -> SignInReply:
+    async def sign_in(
+        body: SignInBody, request: Request, response: Response, background: BackgroundTasks
+    ) -> SignInReply:
         start, ip = time.monotonic(), client_ip(settings, request)
         device = device_name(request.headers.get("user-agent"))
         try:
@@ -152,17 +212,40 @@ def auth_router(
                 await wait_until(start, extra)
                 raise WRONG
             await throttle.signed_in(body.email, ip)
-            set_cookies(
-                response,
-                settings.session_key,
-                done.session_id,
-                done.user_id,
-                done.renewal_token,
-                done.renewal_expires_at,
-            )
-            return SignInReply(status="signed_in")  # step 1.07 adds second_factor_needed
+            if isinstance(done, SecondStepNeeded):
+                waiting = await pending.start(done.user_id, done.password_set_at, device)
+                set_second_step_cookie(response, waiting, WAITS_SECONDS)
+                return SignInReply(status="second_factor_needed")
+            await signed_in_now(response, background, done, device, ip)
+            return SignInReply(status="signed_in")
         finally:
             await wait_until(start)
+
+    @router.post("/second-factor", status_code=204, name="finishSecondFactor")
+    async def finish_second_factor(body: CodeBody, request: Request, background: BackgroundTasks) -> Response:
+        start, ip = time.monotonic(), client_ip(settings, request)
+        token = request.cookies.get(SECOND_STEP_COOKIE)
+        waiting = await pending.take(token)  # taken out while the code is checked: one request finishes it at most
+        if token is None or waiting is None:
+            raise SECOND_STEP_EXPIRED
+        try:
+            tries = await throttle.start_code(waiting.user_id, ip)
+        except Locked as e:
+            await pending.give_back(token, waiting)
+            raise too_many(e) from None
+        opened = await asyncio.to_thread(
+            accounts.finish_sign_in, waiting.user_id, waiting.password_set_at, body.code, ip, waiting.device
+        )
+        if opened is None:
+            await pending.give_back(token, waiting)
+            wait = await throttle.wrong_code(waiting.user_id, ip, tries)
+            await asyncio.sleep(max(0.0, start + wait - time.monotonic()))
+            raise CODE_WRONG
+        await throttle.right_code(waiting.user_id, ip)
+        response = Response(status_code=204)
+        clear_second_step_cookie(response)
+        await signed_in_now(response, background, opened, waiting.device, ip)
+        return response
 
     @router.post("/refresh", status_code=204, name="refreshSession")
     async def refresh_session(request: Request) -> Response:

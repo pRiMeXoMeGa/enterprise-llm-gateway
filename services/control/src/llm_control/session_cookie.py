@@ -2,6 +2,7 @@
 
 - __Host-session: a small signed token that names the session and lasts 10 minutes. Every signed-in request
   also checks in the database that the session is still open (sessions.py).
+- __Host-second-step: a sign-in waiting for its second step, for 5 minutes (pending_sign_in.py).
 - __Secure-refresh: the renewal token. The browser sends it only to the renewal address, never from another
   website (SameSite=Strict), so it travels as little as possible.
 """
@@ -21,6 +22,7 @@ from starlette.responses import Response
 COOKIE = "__Host-session"  # __Host-: only over HTTPS, for this exact host, for the whole site
 RENEWAL_COOKIE = "__Secure-refresh"  # __Secure-: only over HTTPS; a path of its own, so not __Host-
 RENEWAL_PATH = "/api/v1/auth/refresh"
+SECOND_STEP_COOKIE = "__Host-second-step"  # a sign-in waiting for its code, for 5 minutes
 ACCESS_SECONDS = 600
 _VERSION = "v1"
 
@@ -91,3 +93,13 @@ def set_cookies(
 def clear_cookies(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     response.delete_cookie(RENEWAL_COOKIE, path=RENEWAL_PATH, secure=True, httponly=True, samesite="strict")
+
+
+def set_second_step_cookie(response: Response, token: str, seconds: int) -> None:
+    response.set_cookie(
+        SECOND_STEP_COOKIE, token, max_age=seconds, path="/", secure=True, httponly=True, samesite="strict"
+    )
+
+
+def clear_second_step_cookie(response: Response) -> None:
+    response.delete_cookie(SECOND_STEP_COOKIE, path="/", secure=True, httponly=True, samesite="strict")

@@ -68,6 +68,20 @@ docker compose run --rm example-data
 
 It runs only once. Nobody in the example data has a password.
 
+### Setting up a new region
+
+A new copy has no accounts and no default password. Its first platform owner comes from a link that works once,
+for one hour:
+
+```bash
+docker compose exec control python -m llm_control.setup_link
+```
+
+The setup pages come in step 1.12. Until then, the link's `token` (after `#`) works with the API: `POST /api/v1/setup/open`, then
+`POST /api/v1/setup/owner` with a name, email and password. The owner then adds an authenticator app
+(`POST /api/v1/me/second-factors`, then `.../{id}/confirm` with its first code) and names an emergency account
+(`POST /api/v1/setup/emergency-account`), whose link to choose a password is in the local mailbox.
+
 ### Creating an account
 
 The sign-in pages come in step 1.12. Until then, an account can be made through the API. Every change must
