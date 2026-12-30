@@ -6,6 +6,7 @@ Without the TEST_* settings these tests are skipped, unless REQUIRE_SERVICES=1, 
 there a missing service is a failure, so a skip can never hide a problem.
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -213,7 +214,9 @@ def control(services: Services, database: tuple[str, Path], tmp_path: Path) -> I
         )
         client = TestClient(create_app(load(ControlSettings, env)), base_url="https://testserver")
         # A made-up address of its own, from the range kept for examples, so no two clients ever share one.
-        client.headers["x-real-ip"] = f"2001:db8::{secrets.token_hex(2)}:{secrets.token_hex(2)}:{secrets.token_hex(2)}"
+        # A made-up address from the documentation range, written the short way, as the database gives it back
+        made_up = "2001:db8::" + ":".join(secrets.token_hex(2) for _ in range(3))
+        client.headers["x-real-ip"] = str(ipaddress.IPv6Address(made_up))
         client.headers["origin"] = env["PUBLIC_URL"]
         opened.append(client.__enter__())
         return client
