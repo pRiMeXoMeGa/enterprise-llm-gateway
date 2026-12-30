@@ -85,7 +85,7 @@ check("Every page of the first release has the operations it needs (step 1.01)",
 check("A route's name cannot change after it is created (C19)", "name" not in props("RouteChange") and "name" in props("RouteInput"))
 check("One Playground message can go to two models (C16)", body("sendMessage")["properties"]["models"]["maxItems"] == 2)
 check("A new organization gets its budget and models in the same step (C9)", {"monthly_budget_usd", "model_ids"} <= set(body("createOrganization")["properties"]))
-check("An invitation can name a team (C5)", "team_id" in props("InvitationInput"))
+check("An invitation can name a team (C5)", "team_id" in body("createInvitation")["properties"])
 check("An alert rule needs at least one channel and one recipient (C7)", {"channel_ids", "recipients"} <= set(control["components"]["schemas"]["AlertRuleInput"]["required"]))
 check("The first-setup link never travels in an address (C10)", not [n for n, o in operations(control) if n.split(" ")[1].startswith("/setup") and o.get("parameters")])
 check("Emergency accounts show only name, last use and second step (C15)",

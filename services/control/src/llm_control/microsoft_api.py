@@ -30,8 +30,9 @@ from llm_control.database import Actor
 from llm_control.devices import device_name
 from llm_control.microsoft import Microsoft, MicrosoftPerson, MicrosoftRefused, new_secret
 from llm_control.microsoft_accounts import CodeNeeded, MicrosoftAccounts
+from llm_control.operations import Acting, Guard
 from llm_control.pending_sign_in import WAITS_SECONDS, PendingSignIns
-from llm_control.permissions import NOT_FOUND, Permissions
+from llm_control.permissions import Permissions
 from llm_control.session_cookie import set_cookies, set_second_step_cookie
 from llm_control.sessions import Sessions
 from llm_control.settings import ControlSettings
@@ -142,6 +143,7 @@ def microsoft_router(
     store: Redis,
     permissions: Permissions,
     sign_in_settings: SignInSettings,
+    guard: Guard,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     waits = Waits(store)
@@ -271,19 +273,16 @@ def microsoft_router(
 
     @router.post("/organizations/{organization_id}/microsoft-tenants", name="createMicrosoftTenant")
     async def approve_tenant(
-        organization_id: str, body: TenantApproval, me: confirmed, response: Response
+        body: TenantApproval, acting: Annotated[Acting, Depends(guard)], response: Response
     ) -> dict[str, str]:
-        try:
-            org = UUID(organization_id)
-        except ValueError:
-            raise NOT_FOUND from None
-        await permissions.check(me, org, "sign_in.manage")
+        org = acting.organization_id
+        assert org is not None
         if microsoft is None:
             raise NOT_SET_UP
         waiting, browser = waiting_for(
             "approve_tenant",
             settings_page(org),
-            me,
+            acting.me,
             organization_id=org,
             create_users=body.create_users_on_first_sign_in,
         )

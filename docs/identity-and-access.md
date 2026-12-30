@@ -113,3 +113,65 @@ Access follows a hierarchy of organization, project, team, then user or service 
 - Reading prompts and replies is a separate permission held only by the Prompt reader role. Every view needs a reason and is logged.
 - Extra conditions can limit access by region, data classification, model cost or environment.
 - The person who creates a credential cannot also approve its restore.
+
+### What each role may do
+
+The permission names that the API file gives each operation (`x-permission`), and the roles that hold them.
+A test compares this table with the starting data, so the two never drift apart. Project admins and developers
+hold their permissions only in their own projects. The platform owner holds its permissions in every
+organization of the region, and `region.manage` for the region itself.
+
+| Permission | Platform owner | Organization admin | Security admin | Finance admin | Project admin | Developer | Analyst | Auditor | Service account | Prompt reader |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| `access_requests.create` | yes | yes |  |  | yes | yes |  |  |  |  |
+| `access_requests.decide` | yes | yes |  |  | yes |  |  |  |  |  |
+| `access_requests.read` | yes | yes |  |  | yes | yes |  | yes |  |  |
+| `access_reviews.manage` | yes | yes | yes |  |  |  |  |  |  |  |
+| `alerts.manage` | yes | yes | yes |  |  |  |  |  |  |  |
+| `alerts.read` | yes | yes | yes |  | yes |  | yes | yes |  |  |
+| `audit.read` | yes | yes | yes |  |  |  |  | yes |  |  |
+| `budgets.manage` | yes | yes |  | yes |  |  |  |  |  |  |
+| `budgets.read` | yes | yes |  | yes | yes | yes |  | yes |  |  |
+| `cost.read` | yes | yes |  | yes | yes | yes | yes | yes |  |  |
+| `credentials.manage` | yes | yes |  |  |  |  |  |  |  |  |
+| `keys.manage` | yes | yes |  |  | yes |  |  |  |  |  |
+| `keys.manage_own` | yes | yes |  |  | yes | yes |  |  |  |  |
+| `keys.read` | yes | yes | yes |  | yes |  |  | yes |  |  |
+| `limits.manage` | yes | yes |  |  | yes |  |  |  |  |  |
+| `limits.read` | yes | yes |  |  | yes | yes |  | yes |  |  |
+| `members.manage` | yes | yes |  |  |  |  |  |  |  |  |
+| `members.read` | yes | yes | yes |  | yes |  |  | yes |  |  |
+| `models.call` | yes | yes |  |  | yes | yes |  |  | yes |  |
+| `models.manage` | yes | yes |  |  |  |  |  |  |  |  |
+| `models.read` | yes | yes | yes | yes | yes | yes | yes | yes |  |  |
+| `organization.manage` | yes | yes |  |  |  |  |  |  |  |  |
+| `organization.read` | yes | yes | yes | yes | yes | yes | yes | yes |  |  |
+| `playground.use` | yes | yes |  |  | yes | yes |  |  |  |  |
+| `prices.manage` | yes |  |  | yes |  |  |  |  |  |  |
+| `prices.read` | yes | yes |  | yes | yes | yes | yes | yes |  |  |
+| `projects.manage` | yes | yes |  |  | yes |  |  |  |  |  |
+| `projects.read` | yes | yes | yes | yes | yes | yes | yes | yes |  |  |
+| `prompts.read` |  |  |  |  |  |  |  |  |  | yes |
+| `providers.manage` | yes | yes |  |  |  |  |  |  |  |  |
+| `providers.read` | yes | yes | yes |  |  |  |  | yes |  |  |
+| `region.manage` | yes |  |  |  |  |  |  |  |  |  |
+| `routes.manage` | yes | yes |  |  | yes |  |  |  |  |  |
+| `routes.read` | yes | yes | yes |  | yes | yes |  | yes |  |  |
+| `service_accounts.manage` | yes | yes |  |  | yes |  |  |  |  |  |
+| `settings.read` | yes | yes | yes |  |  |  |  | yes |  |  |
+| `settings.restore` | yes | yes |  |  |  |  |  |  |  |  |
+| `sign_in.manage` | yes | yes |  |  |  |  |  |  |  |  |
+| `stops.manage` | yes | yes | yes |  | yes |  |  |  |  |  |
+| `stops.read` | yes | yes | yes |  | yes | yes |  | yes |  |  |
+| `usage.read` | yes | yes | yes |  | yes | yes | yes | yes |  |  |
+
+Giving roles:
+
+- Nobody gives a role with more rights than their own: by role, by invitation, or by linking a Microsoft role to it.
+- Inviting asks for a recent code from the authenticator app, like giving a role, as an invitation gives a role too.
+- The Prompt reader role is the one exception, because no other role holds `prompts.read`. An organization admin
+  of that organization may give it to someone else, never to themselves, with a reason and an end date at most
+  30 days ahead. A platform owner who is not such an admin there cannot: platform owners see totals, never prompts.
+- An organization always keeps one organization admin whose role has no end date. The last one cannot be removed,
+  suspended or lose the role, also not by Microsoft at sign-in.
+- A role that ran out gives nothing, and can be given again.

@@ -12,15 +12,20 @@ from llm_control.auth_api import MailSender, auth_router
 from llm_control.database import Database, readiness
 from llm_control.domain_proof import DomainProof
 from llm_control.first_setup import FirstSetup
+from llm_control.invitations import Invitations
 from llm_control.mail import Mailer
 from llm_control.me_api import me_router
 from llm_control.microsoft import Microsoft
 from llm_control.microsoft_accounts import MicrosoftAccounts
 from llm_control.microsoft_api import microsoft_router
 from llm_control.my_account import MyAccount
+from llm_control.operations import Guard, api_routes, check_routes
+from llm_control.organizations import Organizations
+from llm_control.organizations_api import organizations_router
 from llm_control.origin import SameOriginOnly
 from llm_control.passwords import leaked, stand_in_hash
 from llm_control.pending_sign_in import PendingSignIns
+from llm_control.people import People
 from llm_control.permissions import Permissions
 from llm_control.second_steps import SecondSteps
 from llm_control.sessions import SessionLimits, Sessions
@@ -41,6 +46,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
     secrets = open_store(settings, writable=True)
     db = Database(settings)
     sign_in_db = Database(settings.login("app_sign_in", settings.sign_in_database_password))
+    platform_db = Database(settings.login("app_platform", settings.platform_database_password), size=2)
     sessions = Sessions(
         sign_in_db,
         SessionLimits(
@@ -74,6 +80,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
         await store.aclose()
         db.close()
         sign_in_db.close()
+        platform_db.close()
 
     app = FastAPI(title="Control API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.include_router(health_router({**readiness(db, store), "secret_store": readiness_check(secrets)}))
@@ -82,20 +89,38 @@ def create_app(settings: ControlSettings) -> FastAPI:
     permissions = Permissions(sign_in_db)
     sign_in_settings = SignInSettings(db, DomainProof(secrets))
     microsoft_accounts = MicrosoftAccounts(sign_in_db, sessions.limits)
+    guard = Guard(settings, sessions, permissions)
     app.include_router(
         microsoft_router(
-            settings, microsoft, microsoft_accounts, sessions, throttle, pending, store, permissions, sign_in_settings
+            settings,
+            microsoft,
+            microsoft_accounts,
+            sessions,
+            throttle,
+            pending,
+            store,
+            permissions,
+            sign_in_settings,
+            guard,
         )
     )
     app.include_router(me_router(settings, accounts, sessions, MyAccount(sign_in_db), throttle, second_steps))
     app.include_router(setup_router(settings, sessions, setup, throttle, mails))
-    app.include_router(sign_in_settings_router(settings, sessions, permissions, sign_in_settings))
+    app.include_router(sign_in_settings_router(guard, sign_in_settings))
+    organizations = Organizations(platform_db, settings.region_settings())
+    people = People(db, sessions.end_all_of)
+    app.include_router(
+        organizations_router(
+            settings, sessions, guard, organizations, people, Invitations(sign_in_db), setup, mails, throttle
+        )
+    )
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins() -> dict[str, list[str]]:
         # Open to everyone until sign-in exists. Step 1.12 limits it to administrators.
         return {"stand_ins": settings.stand_ins()}
 
+    check_routes(api_routes(app))  # every route of an organization or the region has its permission check
     install_error_handlers(app)
     app.add_middleware(SameOriginOnly, website=settings.public_url)
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first and every answer has a request ID

@@ -69,6 +69,13 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     "me.link_microsoft": frozenset({"app_sign_in"}),
     # What a person may do in an organization: platform owners act in every organization.
     "access.permissions": frozenset({"app_sign_in"}),
+    # Joining an organization from an invitation: the person is not a member yet.
+    "me.accept_invitation": frozenset({"app_sign_in"}),
+    # Signing a person out everywhere, or when suspended: a session belongs to the person, not to one organization.
+    "member.end_sessions": frozenset({"app_sign_in"}),
+    # Platform owner pages: organizations, their totals, and the region's approved locations.
+    "region.organizations": frozenset({"app_platform"}),
+    "region.locations": frozenset({"app_platform"}),
 }
 
 
@@ -93,6 +100,8 @@ SYSTEM = Actor("system")
 Unreachable = psycopg.OperationalError
 # A row that must be unique already exists, perhaps in another organization that row-level security hides.
 Taken = psycopg.errors.UniqueViolation
+# A row that another row still points to, or a reference to a row that does not exist.
+InUse = psycopg.errors.ForeignKeyViolation
 
 
 class MissingAudit(Exception):

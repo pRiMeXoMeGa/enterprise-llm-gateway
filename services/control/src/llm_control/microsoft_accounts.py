@@ -12,10 +12,13 @@
 """
 
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from llm_control.database import Actor, Database, Transaction
+from llm_control.invitations import join
 from llm_control.microsoft import MicrosoftPerson
+from llm_control.people import keeps_an_admin_without
 from llm_control.second_steps import has_second_step
 from llm_control.sessions import Opened, SessionLimits, open_session
 from llm_shared.errors import ApiError
@@ -49,6 +52,19 @@ def _tenant(tx: Transaction, tenant_id: UUID) -> dict[str, object] | None:
         " join tenancy.organizations g on g.id = t.organization_id"
         " where t.tenant_id = %s and t.approved_at is not null and g.status = 'active'",
         [tenant_id],
+    )
+
+
+def _vouched_invitation(tx: Transaction, organization_id: UUID, email: str) -> dict[str, Any] | None:
+    """An open invitation of the tenant's own organization, for an address at a domain that it proved. Microsoft
+    does not confirm every address, so the organization's proof of the domain stands in for that."""
+    return tx.row(
+        "select i.* from tenancy.invitations i join tenancy.organizations g on g.id = i.organization_id"
+        " join tenancy.organization_domains d on d.organization_id = i.organization_id and d.verified_at is not null"
+        " and d.domain = split_part(i.email, '@', 2)"
+        " where i.organization_id = %s and i.email = %s and i.accepted_at is null and i.cancelled_at is null"
+        " and i.expires_at > now() and g.status = 'active' order by i.expires_at desc limit 1 for update of i",
+        [organization_id, email],
     )
 
 
@@ -95,6 +111,9 @@ def sync_roles(tx: Transaction, organization_id: UUID, user_id: UUID, person: Mi
         ):
             added.append(role)
     removed = sorted(held - wanted)
+    # Entra may take away the last lasting organization admin by mistake. That one stays until a person decides.
+    if "organization_admin" in removed and not keeps_an_admin_without(tx, organization_id, user_id):
+        removed.remove("organization_admin")
     if removed:
         tx.execute(
             "delete from tenancy.role_assignments where organization_id = %s and user_id = %s and from_microsoft"
@@ -130,11 +149,15 @@ class MicrosoftAccounts:
                 [person.tenant_id, person.object_id],
             )
             if found is None:
-                if not tenant["create_users_on_first_sign_in"]:
+                # Without sign-up at the first sign-in, only someone invited by the organization comes in.
+                invited = None if person.email is None else _vouched_invitation(tx, organization_id, person.email)
+                if not tenant["create_users_on_first_sign_in"] and invited is None:
                     raise NO_ACCOUNT
                 if person.email is None:
                     raise NO_EMAIL
                 user_id = self._create(tx, organization_id, person)
+                if invited is not None:
+                    join(tx, invited, user_id)
             else:
                 user_id = found["user_id"]
                 if found["status"] != "active":

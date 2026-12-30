@@ -17,6 +17,9 @@ from llm_control.database import Actor, Database
 from llm_shared.errors import ApiError
 
 NOT_FOUND = ApiError(404, "not_found", "Nothing was found at this address.")
+ROLE_ABOVE_YOURS = ApiError(
+    403, "role_above_yours", "You cannot give a role with more rights than your own.", param="role_code"
+)
 NOT_ALLOWED = ApiError(403, "not_allowed", "You do not have permission to do this here. Ask your administrator.")
 
 
@@ -32,6 +35,13 @@ class Allowed:
 class Permissions:
     def __init__(self, db: Database) -> None:
         self._db = db  # the sign-in login: it sees platform owners, members and roles across the region
+
+    def is_platform_owner(self, user_id: UUID) -> bool:
+        with self._db.region_wide("access.permissions", Actor("user", user_id)) as tx:
+            found = tx.row(
+                "select exists (select from identity.platform_owners where user_id = %s) as owner", [user_id]
+            )
+        return bool(found and found["owner"])
 
     def of(self, user_id: UUID, organization_id: UUID) -> frozenset[str] | None:
         """None when the person may not see the organization at all."""

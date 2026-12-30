@@ -1,0 +1,846 @@
+{
+ "acceptInvitation": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "acknowledgeAlert": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "addCatalogModel": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "addComment": {
+  "permission": "access_requests.read",
+  "second_factor": false
+ },
+ "addExchangeRate": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "addHostingCost": {
+  "permission": "prices.manage",
+  "second_factor": false
+ },
+ "addSecondFactor": {
+  "permission": "signed_in",
+  "second_factor": true
+ },
+ "allowProjectModel": {
+  "permission": "models.manage",
+  "second_factor": false
+ },
+ "allowProjectRoute": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "approveContractPrice": {
+  "permission": "prices.manage",
+  "second_factor": true
+ },
+ "approvePublicPrice": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "approveRestore": {
+  "permission": "settings.restore",
+  "second_factor": true
+ },
+ "askRestore": {
+  "permission": "settings.restore",
+  "second_factor": true
+ },
+ "assignOtherReviewer": {
+  "permission": "access_reviews.manage",
+  "second_factor": false
+ },
+ "changeAccount": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "changeAlertRule": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "changeBudget": {
+  "permission": "budgets.manage",
+  "second_factor": false
+ },
+ "changeCatalogModel": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "changeChannel": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "changeConversation": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "changeDeployment": {
+  "permission": "models.manage",
+  "second_factor": false
+ },
+ "changeDomain": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "changeLimit": {
+  "permission": "limits.manage",
+  "second_factor": false
+ },
+ "changeMe": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "changeMember": {
+  "permission": "members.manage",
+  "second_factor": true
+ },
+ "changeMicrosoftTenant": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "changeOrganization": {
+  "permission": "organization.manage",
+  "second_factor": false
+ },
+ "changePassword": {
+  "permission": "signed_in",
+  "second_factor": true
+ },
+ "changeProject": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "changeProvider": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "changeRoute": {
+  "permission": "routes.manage",
+  "second_factor": false
+ },
+ "changeServiceAccount": {
+  "permission": "service_accounts.manage",
+  "second_factor": false
+ },
+ "changeSubscription": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "changeTag": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "changeTagRule": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "changeTeam": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "checkSettings": {
+  "permission": "settings.read",
+  "second_factor": false
+ },
+ "compareReleases": {
+  "permission": "settings.read",
+  "second_factor": false
+ },
+ "confirmNewSecondFactor": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "confirmSecondFactor": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "createAccessRequest": {
+  "permission": "access_requests.create",
+  "second_factor": false
+ },
+ "createAccessReview": {
+  "permission": "access_reviews.manage",
+  "second_factor": false
+ },
+ "createAccount": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "createAlertRule": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "createApiKey": {
+  "permission": "keys.manage or keys.manage_own",
+  "second_factor": true
+ },
+ "createBudget": {
+  "permission": "budgets.manage",
+  "second_factor": false
+ },
+ "createChannel": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "createConversation": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "createDeployment": {
+  "permission": "models.manage",
+  "second_factor": false
+ },
+ "createDomain": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "createEmergencyAccount": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "createFirstOwner": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "createInvitation": {
+  "permission": "members.manage",
+  "second_factor": true
+ },
+ "createLimit": {
+  "permission": "limits.manage",
+  "second_factor": false
+ },
+ "createLocation": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "createMicrosoftTenant": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "createOrganization": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "createProject": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "createProvider": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "createRelease": {
+  "permission": "settings.restore",
+  "second_factor": false
+ },
+ "createRoleAssignment": {
+  "permission": "members.manage",
+  "second_factor": true
+ },
+ "createRoute": {
+  "permission": "routes.manage",
+  "second_factor": false
+ },
+ "createServiceAccount": {
+  "permission": "service_accounts.manage",
+  "second_factor": false
+ },
+ "createSubscription": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "createTag": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "createTagRule": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "createTeam": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "createWorkloadIdentity": {
+  "permission": "service_accounts.manage",
+  "second_factor": true
+ },
+ "decideAccessRequest": {
+  "permission": "access_requests.decide",
+  "second_factor": false
+ },
+ "decideReviewItems": {
+  "permission": "access_reviews.manage",
+  "second_factor": false
+ },
+ "discoverModels": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "endAllMySessions": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "endMemberSessions": {
+  "permission": "members.manage",
+  "second_factor": false
+ },
+ "endMySession": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "estimateCost": {
+  "permission": "prices.read",
+  "second_factor": false
+ },
+ "finishMicrosoftSignIn": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "finishSecondFactor": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "forgotPassword": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "getAccessRequest": {
+  "permission": "access_requests.read",
+  "second_factor": false
+ },
+ "getAccessReview": {
+  "permission": "access_reviews.manage",
+  "second_factor": false
+ },
+ "getAccount": {
+  "permission": "providers.read",
+  "second_factor": false
+ },
+ "getAlertRule": {
+  "permission": "alerts.read",
+  "second_factor": false
+ },
+ "getBudget": {
+  "permission": "budgets.read",
+  "second_factor": false
+ },
+ "getCatalogModel": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "getConversation": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "getDeployment": {
+  "permission": "models.read",
+  "second_factor": false
+ },
+ "getHealth": {
+  "permission": "usage.read",
+  "second_factor": false
+ },
+ "getMe": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "getMember": {
+  "permission": "members.read",
+  "second_factor": false
+ },
+ "getOrganization": {
+  "permission": "organization.read",
+  "second_factor": false
+ },
+ "getProject": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "getRelease": {
+  "permission": "settings.read",
+  "second_factor": false
+ },
+ "getReport": {
+  "permission": "usage.read or cost.read",
+  "second_factor": false
+ },
+ "getRequest": {
+  "permission": "usage.read",
+  "second_factor": false
+ },
+ "getRoute": {
+  "permission": "routes.read",
+  "second_factor": false
+ },
+ "getRun": {
+  "permission": "usage.read",
+  "second_factor": false
+ },
+ "getServiceAccount": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "liftStop": {
+  "permission": "stops.manage",
+  "second_factor": true
+ },
+ "linkMicrosoft": {
+  "permission": "signed_in",
+  "second_factor": true
+ },
+ "listAbilityTests": {
+  "permission": "models.read",
+  "second_factor": false
+ },
+ "listAccessRequests": {
+  "permission": "access_requests.read",
+  "second_factor": false
+ },
+ "listAccessReviews": {
+  "permission": "access_reviews.manage",
+  "second_factor": false
+ },
+ "listAccounts": {
+  "permission": "providers.read",
+  "second_factor": false
+ },
+ "listAlertRules": {
+  "permission": "alerts.read",
+  "second_factor": false
+ },
+ "listAlerts": {
+  "permission": "alerts.read",
+  "second_factor": false
+ },
+ "listAllowedModels": {
+  "permission": "models.read",
+  "second_factor": false
+ },
+ "listApiKeys": {
+  "permission": "keys.read or keys.manage_own",
+  "second_factor": false
+ },
+ "listAuditEvents": {
+  "permission": "audit.read",
+  "second_factor": false
+ },
+ "listBudgetPeriods": {
+  "permission": "budgets.read",
+  "second_factor": false
+ },
+ "listBudgets": {
+  "permission": "budgets.read",
+  "second_factor": false
+ },
+ "listCatalogModels": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "listChannels": {
+  "permission": "alerts.read",
+  "second_factor": false
+ },
+ "listComments": {
+  "permission": "access_requests.read",
+  "second_factor": false
+ },
+ "listConversations": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "listCredentials": {
+  "permission": "providers.read",
+  "second_factor": false
+ },
+ "listDeployments": {
+  "permission": "models.read",
+  "second_factor": false
+ },
+ "listDomains": {
+  "permission": "organization.read",
+  "second_factor": false
+ },
+ "listEmergencyAccounts": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listExchangeRates": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listHostingCosts": {
+  "permission": "cost.read",
+  "second_factor": false
+ },
+ "listInstances": {
+  "permission": "settings.read",
+  "second_factor": false
+ },
+ "listInvitations": {
+  "permission": "members.read",
+  "second_factor": false
+ },
+ "listJobs": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listLimits": {
+  "permission": "limits.read",
+  "second_factor": false
+ },
+ "listLocations": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listMembers": {
+  "permission": "members.read",
+  "second_factor": false
+ },
+ "listMessages": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "listMicrosoftRoles": {
+  "permission": "organization.read",
+  "second_factor": false
+ },
+ "listMicrosoftTenants": {
+  "permission": "organization.read",
+  "second_factor": false
+ },
+ "listMyNotifications": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "listMySecondFactors": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "listMySessions": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "listOrganizationModels": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listOrganizationTotals": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listOrganizations": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listPrices": {
+  "permission": "prices.read",
+  "second_factor": false
+ },
+ "listProjectModels": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "listProjectRoutes": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "listProjects": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "listProviders": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "listReleases": {
+  "permission": "settings.read",
+  "second_factor": false
+ },
+ "listRequests": {
+  "permission": "usage.read",
+  "second_factor": false
+ },
+ "listReviewItems": {
+  "permission": "access_reviews.manage",
+  "second_factor": false
+ },
+ "listRoleAssignments": {
+  "permission": "members.read",
+  "second_factor": false
+ },
+ "listRoutes": {
+  "permission": "routes.read",
+  "second_factor": false
+ },
+ "listServiceAccounts": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "listSignInMethods": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "listStandIns": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "listStops": {
+  "permission": "stops.read",
+  "second_factor": false
+ },
+ "listSubscriptions": {
+  "permission": "providers.read",
+  "second_factor": false
+ },
+ "listTagRules": {
+  "permission": "usage.read or cost.read",
+  "second_factor": false
+ },
+ "listTags": {
+  "permission": "usage.read or cost.read",
+  "second_factor": false
+ },
+ "listTeamMembers": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "listTeams": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "listWorkloadIdentities": {
+  "permission": "projects.read",
+  "second_factor": false
+ },
+ "markNotificationsRead": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "openSetupLink": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "previewAlertRule": {
+  "permission": "alerts.read",
+  "second_factor": false
+ },
+ "previewStop": {
+  "permission": "stops.manage",
+  "second_factor": false
+ },
+ "previewTagRule": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "proposeContractPrice": {
+  "permission": "prices.manage",
+  "second_factor": false
+ },
+ "proposePublicPrice": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "readContent": {
+  "permission": "prompts.read",
+  "second_factor": true
+ },
+ "refreshSession": {
+  "permission": "refresh_cookie",
+  "second_factor": false
+ },
+ "remindTagOwners": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "removeAccount": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "removeAlertRule": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "removeBudget": {
+  "permission": "budgets.manage",
+  "second_factor": false
+ },
+ "removeChannel": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "removeConversation": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "removeDeployment": {
+  "permission": "models.manage",
+  "second_factor": false
+ },
+ "removeDomain": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "removeInvitation": {
+  "permission": "members.manage",
+  "second_factor": false
+ },
+ "removeLimit": {
+  "permission": "limits.manage",
+  "second_factor": false
+ },
+ "removeLocation": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "removeMember": {
+  "permission": "members.manage",
+  "second_factor": true
+ },
+ "removeMicrosoftTenant": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "removeProjectModel": {
+  "permission": "models.manage",
+  "second_factor": false
+ },
+ "removeProjectRoute": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "removeRoleAssignment": {
+  "permission": "members.manage",
+  "second_factor": true
+ },
+ "removeRoute": {
+  "permission": "routes.manage",
+  "second_factor": false
+ },
+ "removeSecondFactor": {
+  "permission": "signed_in",
+  "second_factor": true
+ },
+ "removeServiceAccount": {
+  "permission": "service_accounts.manage",
+  "second_factor": false
+ },
+ "removeSubscription": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "removeTagRule": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "removeTeam": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "removeWorkloadIdentity": {
+  "permission": "service_accounts.manage",
+  "second_factor": true
+ },
+ "replaceMicrosoftRoles": {
+  "permission": "sign_in.manage",
+  "second_factor": true
+ },
+ "replaceOrganizationModels": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "replaceTeamMembers": {
+  "permission": "projects.manage",
+  "second_factor": false
+ },
+ "resetPassword": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "restoreCredential": {
+  "permission": "credentials.manage",
+  "second_factor": true
+ },
+ "revokeApiKey": {
+  "permission": "keys.manage or keys.manage_own",
+  "second_factor": false
+ },
+ "rotateApiKey": {
+  "permission": "keys.manage or keys.manage_own",
+  "second_factor": true
+ },
+ "saveCredential": {
+  "permission": "credentials.manage",
+  "second_factor": true
+ },
+ "sendMessage": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "setCapabilities": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
+ "signIn": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "signOut": {
+  "permission": "signed_in",
+  "second_factor": false
+ },
+ "signUp": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "startMicrosoftSignIn": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "startStop": {
+  "permission": "stops.manage",
+  "second_factor": false
+ },
+ "suspendOrganization": {
+  "permission": "region.manage",
+  "second_factor": true
+ },
+ "testAbilities": {
+  "permission": "models.manage",
+  "second_factor": false
+ },
+ "testAccount": {
+  "permission": "providers.manage",
+  "second_factor": false
+ },
+ "testChannel": {
+  "permission": "alerts.manage",
+  "second_factor": false
+ },
+ "tryEmbeddings": {
+  "permission": "playground.use",
+  "second_factor": false
+ },
+ "verifyAudit": {
+  "permission": "audit.read",
+  "second_factor": false
+ },
+ "verifyDomain": {
+  "permission": "sign_in.manage",
+  "second_factor": false
+ },
+ "verifyEmail": {
+  "permission": "public",
+  "second_factor": false
+ },
+ "withdrawAccessRequest": {
+  "permission": "access_requests.create",
+  "second_factor": false
+ }
+}

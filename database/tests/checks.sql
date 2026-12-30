@@ -169,6 +169,25 @@ select pg_temp.must_be('Several organizations may add a domain before it is prov
 select pg_temp.must_fail('A domain cannot be proved by two organizations', 'one_proved_owner', $$
  update tenancy.organization_domains set verified_at = now() where domain = 'two.example' and verified_at is null$$);
 delete from tenancy.organization_domains where domain = 'two.example';
+-- Organizations and invitations (step 1.09)
+set local role app_platform;
+select pg_temp.must_be('A new organization''s first invitation can be added with it',
+ pg_temp.rows_changed($$insert into tenancy.invitations(organization_id,email,role_code,token_hash,invited_by,expires_at) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','first@a.example','organization_admin',sha256('first'),'a0000000-0000-0000-0000-000000000001',now()+interval '7 days')$$) = 1);
+select pg_temp.must_fail('The platform login cannot change or remove an invitation', 'permission denied',
+ 'update tenancy.invitations set cancelled_at = now()');
+reset role; set local role app_sign_in;
+select pg_temp.must_be('Accepting an invitation can put the person in its team',
+ pg_temp.rows_changed($$insert into tenancy.team_members(organization_id,team_id,user_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-0000000000d2','a0000000-0000-0000-0000-000000000001')
+ on conflict do nothing$$) = 1);
+select pg_temp.must_fail('Sign-in cannot take anyone out of a team', 'permission denied', 'delete from tenancy.team_members');
+reset role;
+select pg_temp.must_fail('Only a link that confirms an address carries an invitation', 'invitation_only_to_confirm', $$
+ insert into identity.one_time_tokens(token_hash,user_id,purpose,expires_at,invitation_id)
+ select sha256('reset'),'a0000000-0000-0000-0000-000000000001','reset_password',now()+interval '1 hour',id
+ from tenancy.invitations where email = 'first@a.example'$$);
+delete from tenancy.invitations where email = 'first@a.example';
 set local role app_control;
 select pg_temp.must_fail('The admin website cannot read prompts', 'permission denied', 'select * from usage.request_contents');
 reset role; set local role app_reporting;

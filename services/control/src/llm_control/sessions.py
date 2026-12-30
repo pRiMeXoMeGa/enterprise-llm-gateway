@@ -32,7 +32,7 @@ ALREADY_RENEWED = ApiError(
 )
 NO_SUCH_SESSION = ApiError(404, "not_found", "Nothing was found at this address.")
 
-type EndReason = Literal["sign_out", "expired", "token_reuse", "suspended", "password_change"]
+type EndReason = Literal["sign_out", "expired", "admin", "token_reuse", "suspended", "password_change"]
 
 
 @dataclass(frozen=True)
@@ -205,6 +205,20 @@ class Sessions:
             if not ended:
                 raise NO_SUCH_SESSION
             tx.audit("session.sign_out", "session", session_id, after={"end_reason": "sign_out"})
+
+    def end_all_of(self, user_id: UUID, by: Actor, organization_id: UUID, reason: Literal["admin", "suspended"]) -> int:
+        """An administrator signs a person out everywhere. The entry goes to the log of the administrator's
+        organization, and the person's sessions end in every organization, as their sessions are their own."""
+        with self._db.region_wide("member.end_sessions", by, writable=True) as tx:
+            ended = end_sessions(tx, user_id, reason)
+            tx.audit(
+                "member.sign_out_everywhere",
+                "user",
+                user_id,
+                after={"sessions_ended": ended, "end_reason": reason},
+                organization_id=organization_id,
+            )
+        return ended
 
     def end_all_mine(self, user_id: UUID, current: UUID, ip: str) -> None:
         """Ends every session of the person, the one making the request too."""

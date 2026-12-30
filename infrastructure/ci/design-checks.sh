@@ -17,4 +17,4 @@ uv run --no-sync python api/tests/check_providers.py | tail -n 1
 
 echo "== The Control API file matches the database"
 $psql -Atq -d gateway_checks < api/tools/columns.sql | uv run --no-sync python api/tools/build_control_api.py
-git diff --exit-code -- api/ && echo "No difference."
+git diff --exit-code -- api/ services/control/src/llm_control/data/operations.json && echo "No difference."

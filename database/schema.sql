@@ -329,6 +329,10 @@ create table tenancy.invitations (
   foreign key (organization_id, project_id, team_id) references tenancy.teams (organization_id, project_id, id)
 );
 
+-- Someone who signed up from an invitation: confirming the address accepts it in the same step.
+alter table identity.one_time_tokens add column invitation_id uuid references tenancy.invitations,
+  add constraint invitation_only_to_confirm check (invitation_id is null or purpose = 'verify_email');
+
 create table tenancy.access_reviews (
   organization_id uuid not null references tenancy.organizations,
   id             uuid not null default gen_random_uuid() primary key,
@@ -1293,11 +1297,16 @@ create trigger keep_trial_while_used before update of is_trial on ops.region
 
 -- Requests and cost of each organization for a period. Cost without a known price is counted, not guessed.
 create function ops.organization_totals(from_time timestamptz, until_time timestamptz)
-returns table (organization_id uuid, people bigint, requests bigint, requests_without_price bigint, cost_usd numeric)
+returns table (organization_id uuid, people bigint, requests bigint, requests_without_price bigint, cost_usd numeric,
+               monthly_budget_usd numeric)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select o.id,
          (select count(*) from tenancy.organization_members m where m.organization_id = o.id and m.status = 'active'),
-         count(r.id), count(r.id) filter (where r.cost_usd is null), coalesce(sum(r.cost_usd), 0)
+         count(r.id), count(r.id) filter (where r.cost_usd is null), coalesce(sum(r.cost_usd), 0),
+         -- The organization's own monthly budget: not one of a project, team, person or key.
+         (select b.amount_usd from gateway.budgets b where b.organization_id = o.id and b.period = 'month'
+            and b.status = 'active' and b.project_id is null and b.team_id is null and b.user_id is null
+            and b.api_key_id is null)
   from tenancy.organizations o
   left join usage.requests r on r.organization_id = o.id and r.started_at >= from_time and r.started_at < until_time
   group by o.id
@@ -1389,6 +1398,8 @@ grant insert on ops.audit_events to app_platform;
 -- A new organization gets its models and its first monthly budget in the same step.
 grant insert, delete on gateway.organization_models to app_platform;  -- refused while a deployment or project uses it
 grant insert on gateway.budgets to app_platform;
+-- ... and the invitation of its first administrator.
+grant insert on tenancy.invitations to app_platform;
 -- Totals and emergency accounts only through these functions, never the tables behind them.
 revoke execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() from public;
 grant execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() to app_platform;
@@ -1412,6 +1423,9 @@ begin
 end $$;
 revoke execute on function tenancy.remove_unproved_claims(citext) from public;
 grant execute on function tenancy.remove_unproved_claims(citext) to app_control;
+
+-- Accepting an invitation that names a team puts the person in it.
+grant insert on tenancy.team_members to app_sign_in;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security: a login sees only the organization set for the current transaction
@@ -1471,6 +1485,7 @@ create policy sign_in on tenancy.role_assignments to app_sign_in using (true) wi
 create policy sign_in_removes on tenancy.role_assignments as restrictive for delete to app_sign_in
   using (from_microsoft or expires_at <= now());
 create policy sign_in on tenancy.invitations to app_sign_in using (true) with check (true);
+create policy sign_in on tenancy.team_members for insert to app_sign_in with check (true);
 create policy sign_in on ops.audit_events to app_sign_in using (true) with check (true);
 
 -- Playground chats are private to the person who wrote them.

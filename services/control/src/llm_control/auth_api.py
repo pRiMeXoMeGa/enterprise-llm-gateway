@@ -25,6 +25,7 @@ from llm_control.accounts import (
     WrongTry,
 )
 from llm_control.devices import device_name
+from llm_control.invitations import INVITATION_LASTS
 from llm_control.mail import Mailer
 from llm_control.mail_texts import mail
 from llm_control.pending_sign_in import WAITS_SECONDS, PendingSignIns
@@ -59,7 +60,7 @@ class SignUpBody(BaseModel, extra="forbid"):
     email: Email
     password: Password
     display_name: Name
-    invitation_token: Token | None = None  # used from step 1.09 on
+    invitation_token: Token | None = None  # from an invitation's link: confirming the address accepts it
 
 
 class TokenBody(BaseModel, extra="forbid"):
@@ -125,10 +126,11 @@ class MailSender:
             "reset_password": f"{base}/reset-password#token={outgoing.token}",
             "choose_password": f"{base}/choose-password#token={outgoing.token}",
             "already_registered": f"{base}/reset-password",
+            "invitation": f"{base}/invitation#token={outgoing.token}",
         }
         words = {
             "minutes": str(int(RESET_PASSWORD_LINK.total_seconds() // 60)),
-            "days": str(CHOOSE_PASSWORD_LINK.days),
+            "days": str(INVITATION_LASTS.days if outgoing.kind == "invitation" else CHOOSE_PASSWORD_LINK.days),
             **outgoing.details,
         }
         if outgoing.kind in links:
@@ -183,7 +185,9 @@ def auth_router(
                 await throttle.check_request(ip)
             except Locked as e:
                 raise too_many(e) from None
-            outgoing = await asyncio.to_thread(accounts.sign_up, body.email, body.password, body.display_name, ip)
+            outgoing = await asyncio.to_thread(
+                accounts.sign_up, body.email, body.password, body.display_name, ip, body.invitation_token
+            )
             await send_later(background, outgoing)
             return Response(status_code=202)
         finally:

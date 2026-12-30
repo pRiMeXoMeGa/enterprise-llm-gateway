@@ -101,7 +101,7 @@ R = {
     "Notification": ("ops.notifications", ""),
     "AuditEvent": ("ops.audit_events", ""),
     "JobRun": ("ops.job_runs", ""),
-    "Location": ("ops.approved_locations", "code description source_url"),
+    "Location": ("ops.approved_locations", "code"),  # the rest comes from the region file
 }
 ref = lambda n: {"$ref": f"#/components/schemas/{n}"}
 schemas = {}
@@ -135,6 +135,13 @@ schemas["Domain"]["properties"]["dns_record"] = {
 schemas["Domain"]["required"].append("dns_record")
 schemas["Domain"]["properties"]["require_microsoft"]["description"] = "Once the domain is verified, its addresses sign in only with Microsoft. Platform owners keep their password."
 schemas["MicrosoftRoleInput"]["properties"]["role_code"]["enum"] = ["analyst", "auditor", "finance_admin", "organization_admin", "security_admin"]
+# Roles a person can be given here. The platform owner and service accounts are never given this way.
+PERSON_ROLES = ["analyst", "auditor", "developer", "finance_admin", "organization_admin", "project_admin", "prompt_reader", "security_admin"]
+schemas["RoleAssignmentInput"]["properties"]["role_code"]["enum"] = PERSON_ROLES
+schemas["RoleAssignmentInput"]["properties"]["reason"] = {"type": "string", "minLength": 1, "maxLength": 500, "description": "Saved in the audit log. Needed for prompt_reader."}
+schemas["Member"]["required"] += ["display_name", "contact_email", "last_seen_at", "roles"]
+schemas["MemberChange"]["properties"]["status"]["enum"] = ["active", "suspended"]
+schemas["Location"]["description"] = "A place where models may process requests for this region. Only codes in the region file can be added."
 schemas["Price"]["properties"]["lines"] = {"type": "array", "items": ref("PriceLine")}
 schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, "items": ref("PriceLine")}
 schemas["PriceInput"]["required"].append("lines")
@@ -276,7 +283,8 @@ op("post", "/me/second-factors", "addSecondFactor", "Add an authenticator app", 
 op("post", "/me/second-factors/{factor_id}/confirm", "confirmNewSecondFactor", "Switch on a new authenticator app", "signed_in", body=obj(code="secret"), notes="The first code from the app. It also counts as confirming it is you.")
 op("delete", "/me/second-factors/{factor_id}", "removeSecondFactor", "Remove a second factor", "signed_in", step_up=True, notes="The last one cannot be removed by someone who must have a second step (409 second_step_required), or while the password is shorter than 15 characters (409 password_too_short).")
 op("post", "/me/microsoft-link", "linkMicrosoft", "Link my Microsoft account", "signed_in", reply=obj(address="s"), step_up=True, notes="Gives the Microsoft address to go to. Microsoft asks for the password again, then the browser comes back to /account, or to /account#error=<code> (already_linked, tenant_not_approved, microsoft_refused, microsoft_cancelled). A session that ended in the meantime goes to /sign-in#error=not_signed_in, and a return that is too late or from another browser to /sign-in#error=sign_in_expired. 409 microsoft_not_set_up when Microsoft sign-in is not set up.")
-op("post", "/me/invitations/accept", "acceptInvitation", "Accept an invitation", "signed_in", body=obj(token="secret"))
+op("post", "/me/invitations/accept", "acceptInvitation", "Accept an invitation", "signed_in", body=obj(token="secret"), reply=obj(organization_id="u"), status=200,
+   notes="Only for the invited address: confirmed for an email account, or for a Microsoft account from a tenant that the organization approved, at a domain that it proved. Otherwise 403 invitation_for_another_address. 400 link_not_valid when it ran out, was used or was withdrawn.")
 op("get", "/me/notifications", "listMyNotifications", "List my notifications", "signed_in", reply="Notification", paged=True)
 op("post", "/me/notifications/read", "markNotificationsRead", "Mark notifications as read", "signed_in", body=obj(ids="l"))
 
@@ -291,11 +299,18 @@ op("get", O + "/microsoft-roles", "listMicrosoftRoles", "List links between Micr
 op("put", O + "/microsoft-roles", "replaceMicrosoftRoles", "Replace links between Microsoft roles and ours", "sign_in.manage", body={"type": "array", "maxItems": 500, "items": ref("MicrosoftRoleInput")}, step_up=True, notes="At each Microsoft sign-in, a person's roles from these links follow their Entra app roles: added, and removed once Entra no longer gives them. Roles given in this product are never removed this way.")
 op("get", O + "/members", "listMembers", "List people, with last activity", "members.read", reply="Member", paged=True, filters=["search", "status", "inactive_days"])
 op("get", O + "/members/{user_id}", "getMember", "Show a person", "members.read", reply="Member")
-op("patch", O + "/members/{user_id}", "changeMember", "Approve, suspend or restore a person", "members.manage", body="MemberChange", reply="Member", etag=True, notes="Suspending ends their sessions and blocks their keys.")
-op("delete", O + "/members/{user_id}", "removeMember", "Remove a person", "members.manage", step_up=True)
+op("patch", O + "/members/{user_id}", "changeMember", "Approve, suspend or restore a person", "members.manage", body="MemberChange", reply="Member", etag=True, step_up=True, notes="status active approves a waiting person or restores a suspended one. Suspending ends their sessions and blocks their keys. 409 last_admin for the last organization admin.")
+op("delete", O + "/members/{user_id}", "removeMember", "Remove a person", "members.manage", step_up=True, notes="Their roles here end, and the person keeps their own account. 409 last_admin for the last organization admin. They can be invited again.")
 op("post", O + "/members/{user_id}/end-sessions", "endMemberSessions", "Sign a person out everywhere", "members.manage", notes="Affects every organization this person belongs to in the region.")
-crud(O + "/role-assignments", "role_assignment", "role_assignments", "RoleAssignment", "members.read", "members.manage", "lcd", step_up=True)
-crud(O + "/invitations", "invitation", "invitations", "Invitation", "members.read", "members.manage", "lcd")
+crud(O + "/role-assignments", "role_assignment", "role_assignments", "RoleAssignment", "members.read", "members.manage", "ld", step_up=True)
+op("post", O + "/role-assignments", "createRoleAssignment", "Give a role", "members.manage", body="RoleAssignmentInput", reply="RoleAssignment", step_up=True, notes="Nobody gives a role with more rights than their own: 403 role_above_yours. The one exception is prompt_reader, which an organization admin may give to someone else, with a reason and an end date at most 30 days ahead. project_admin and developer need project_id. 409 last_admin when this would leave no organization admin.")
+crud(O + "/invitations", "invitation", "invitations", "Invitation", "members.read", "members.manage", "ld")
+op("post", O + "/invitations", "createInvitation", "Invite people", "members.manage",
+   body=obj(emails={"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "string", "format": "email", "maxLength": 254}},
+            role_code={"type": "string", "enum": [r for r in PERSON_ROLES if r != "prompt_reader"]},
+            project_id_={"type": ["string", "null"], "format": "uuid"}, team_id_={"type": ["string", "null"], "format": "uuid"}),
+   reply={"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": ref("Invitation")}}}, status=201, step_up=True,
+   notes="One invitation for each address, sent by email. An address given twice counts once. It works for 7 days, only for that address once confirmed. A new invitation for the same address replaces the open one. Nobody invites with a role above their own: 403 role_above_yours.")
 
 group("Projects", "Projects, teams, applications and access.")
 crud(O + "/projects", "project", "projects", "Project", "projects.read", "projects.manage", "lcgu")
@@ -410,20 +425,25 @@ op("post", O + "/audit-events/verify", "verifyAudit", "Check that the audit log 
 group("Region", "For platform owners only. Applies to this region and no other.")
 op("get", "/region/organizations", "listOrganizations", "List organizations", "region.manage", reply="Organization", paged=True)
 op("post", "/region/organizations", "createOrganization", "Create an organization", "region.manage", body=obj(
-    name="s", slug="s", first_admin_email="s",
+    name={"type": "string", "minLength": 1, "maxLength": 120},
+    slug={"type": "string", "pattern": "^[a-z0-9](-?[a-z0-9])*$", "maxLength": 60, "description": "Short name in addresses. Unique in the region."},
+    first_admin_email={"type": "string", "format": "email", "maxLength": 254},
     monthly_budget_usd_={"type": "string", "pattern": "^[0-9]+(\\.[0-9]{1,2})?$", "description": "Decimal text. Becomes the organization's monthly budget."},
     model_ids_={"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Models it may use."}),
-   reply="Organization", step_up=True, notes="The organization, its budget and its models are saved together. The invitation works only for the first administrator's address, for 7 days.")
+   reply="Organization", step_up=True, notes="The organization, its budget, its models and the invitation of its first administrator are saved together. The invitation works only for that address, for 7 days. 409 setup_not_finished until the region has an owner with a second step and an emergency account. 409 slug_taken.")
 op("get", "/region/organization-totals", "listOrganizationTotals", "Show requests and cost of each organization", "region.manage", filters=["from", "until"], status=200,
-   reply={"type": "array", "items": obj(organization_id="u", people="i", requests="i", requests_without_price="i", cost_usd={"type": "string", "description": "Decimal text."})},
+   reply={"type": "array", "items": obj(organization_id="u", people="i", requests="i", requests_without_price="i", cost_usd={"type": "string", "description": "Decimal text."},
+                                                 monthly_budget_usd={"type": ["string", "null"], "description": "Decimal text. The organization's own monthly budget, if it has one."})},
    notes="Totals only. Single requests, prompts and replies stay hidden.")
 op("get", "/region/organizations/{organization_id}/models", "listOrganizationModels", "List models an organization may use", "region.manage", reply="OrganizationModel", paged=True)
 op("put", "/region/organizations/{organization_id}/models", "replaceOrganizationModels", "Set the models an organization may use", "region.manage", body={"type": "array", "items": {"type": "string", "format": "uuid"}}, step_up=True, notes="Refused while a removed model is still connected or given to a project.")
 op("get", "/region/emergency-accounts", "listEmergencyAccounts", "Show the emergency accounts", "region.manage", status=200,
    reply={"type": "array", "items": obj(user_id="u", display_name="s", last_used_at={"type": ["string", "null"], "format": "date-time"}, has_second_factor="b")},
    notes="Name, last use and second step only.")
-op("post", "/region/organizations/{organization_id}/suspend", "suspendOrganization", "Suspend an organization", "region.manage", body=obj(reason=reason), step_up=True)
+op("post", "/region/organizations/{organization_id}/suspend", "suspendOrganization", "Suspend an organization", "region.manage", body=obj(reason=reason), reply="Organization", status=200, step_up=True, notes="At once, its people can no longer open it, and nobody signs in with Microsoft through its tenants. Their own accounts stay.")
 crud("/region/locations", "location", "locations", "Location", "region.manage", "region.manage", "lcd", step_up=True)
+paths["/region/locations"]["post"]["description"] = ("Only a code from the region file, which gives its description and source. 422 location_not_in_region_file otherwise. "
+                                                     + paths["/region/locations"]["post"]["description"])
 crud("/region/providers", "provider", "providers", "Provider", "region.manage", "region.manage", "lcu")
 op("post", "/region/models", "addCatalogModel", "Add a model to the catalog", "region.manage", body="ModelInput", reply="Model")
 op("patch", "/region/models/{model_id}", "changeCatalogModel", "Change a catalog model", "region.manage", body="ModelChange", reply="Model", etag=True)
@@ -473,6 +493,10 @@ class Plain(yaml.SafeDumper):
     ignore_aliases = lambda self, data: True
 
 
+# What each operation needs, for Control's one permission check. Control's image has no API file, so it reads this.
+needs = {o["operationId"]: {"permission": o["x-permission"], "second_factor": o.get("x-second-factor", False)}
+         for methods in paths.values() for o in methods.values()}
+(HERE.parent / "services/control/src/llm_control/data/operations.json").write_text(json.dumps(dict(sorted(needs.items())), indent=1) + "\n", newline="\n")
 (HERE / "control.openapi.yaml").write_text(yaml.dump(spec, Dumper=Plain, sort_keys=False, allow_unicode=True, width=120), newline="\n")
 
 # ---- The record the Gateway puts on the queue for the Worker ----------------------------------------
