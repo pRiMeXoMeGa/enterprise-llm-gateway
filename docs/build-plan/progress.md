@@ -13,7 +13,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 **Part B. People and customers**
 
-- [x] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password · December 30, 2026
+- [x] [1.05](release-1.md#105-accounts-with-email-and-password) Accounts with email and password · December 30, 2026 · [PR 5](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/5)
 - [ ] [1.06](release-1.md#106-sessions-renewal-and-devices) Sessions, renewal and devices
 - [ ] [1.07](release-1.md#107-second-step-recovery-codes-and-first-setup) Second step, recovery codes and first setup
 - [ ] [1.08](release-1.md#108-microsoft-company-sign-in) Microsoft company sign-in
