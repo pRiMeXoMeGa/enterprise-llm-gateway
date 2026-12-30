@@ -167,7 +167,11 @@ organization of the region, and `region.manage` for the region itself.
 
 Giving roles:
 
-- Nobody gives a role with more rights than their own, by role or by invitation.
+- Nobody gives a role with more rights than their own: by role, by invitation, or by linking a Microsoft role to it.
+- Inviting asks for a recent code from the authenticator app, like giving a role, as an invitation gives a role too.
 - The Prompt reader role is the one exception, because no other role holds `prompts.read`. An organization admin
-  may give it to someone else, never to themselves, with a reason and an end date at most 30 days ahead.
-- An organization always keeps one organization admin. The last one cannot be removed, suspended or lose the role.
+  of that organization may give it to someone else, never to themselves, with a reason and an end date at most
+  30 days ahead. A platform owner who is not such an admin there cannot: platform owners see totals, never prompts.
+- An organization always keeps one organization admin whose role has no end date. The last one cannot be removed,
+  suspended or lose the role, also not by Microsoft at sign-in.
+- A role that ran out gives nothing, and can be given again.

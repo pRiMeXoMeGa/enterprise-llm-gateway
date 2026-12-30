@@ -18,7 +18,7 @@ def texts(language: str) -> dict[str, dict[str, str]]:
 
 def mail(kind: str, language: str, to: str, **values: str) -> Mail:
     words = texts(language)[kind]
-    return Mail(to=to, subject=words["subject"], text=words["text"].strip().format(**values) + "\n")
+    return Mail(to=to, subject=words["subject"].format(**values), text=words["text"].strip().format(**values) + "\n")
 
 
 def languages() -> frozenset[str]:

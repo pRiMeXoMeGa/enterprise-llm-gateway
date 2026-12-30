@@ -22,7 +22,7 @@ from llm_control.database import Actor, Database, InUse, Taken, Transaction
 from llm_control.invitations import invite
 from llm_control.invitations import record as invitation_record
 from llm_control.organizations import organization_record
-from llm_control.permissions import NOT_FOUND
+from llm_control.permissions import NOT_FOUND, ROLE_ABOVE_YOURS
 from llm_shared.errors import ApiError
 from llm_shared.etag import require_match
 from llm_shared.pages import Page, decode_cursor, page
@@ -31,9 +31,6 @@ PROMPT_READER = "prompt_reader"
 PROMPT_READING_AT_MOST = timedelta(days=30)
 PROJECT_ROLES = frozenset({"project_admin", "developer"})
 
-ROLE_ABOVE_YOURS = ApiError(
-    403, "role_above_yours", "You cannot give a role with more rights than your own.", param="role_code"
-)
 LAST_ADMIN = ApiError(
     409,
     "last_admin",
@@ -93,13 +90,35 @@ MEMBERS = (
     " join identity.users u on u.id = m.user_id"
 )
 
-# Active organization admins, apart from one person. %s: that person.
-OTHER_ADMINS = (
-    "select count(*) as n from tenancy.role_assignments r join tenancy.organization_members m"
+# An organization admin role that never ends: only such a role keeps an organization going, as a role with an
+# end date would leave it without an admin once it runs out. %(org)s and %(user)s.
+LASTING_ADMIN = (
+    "select from tenancy.role_assignments r join tenancy.organization_members m"
     " on m.organization_id = r.organization_id and m.user_id = r.user_id"
-    " where r.role_code = 'organization_admin' and r.project_id is null and m.status = 'active'"
-    " and (r.expires_at is null or r.expires_at > now()) and r.user_id <> %s"
+    " where r.organization_id = %(org)s and r.role_code = 'organization_admin' and r.project_id is null"
+    " and r.expires_at is null and m.status = 'active'"
 )
+
+
+def keeps_an_admin_without(tx: Transaction, org: UUID, leaving: UUID) -> bool:
+    """Whether the organization still has a lasting admin if this person is no longer one."""
+    tx.execute("select pg_advisory_xact_lock(hashtextextended('organization_admins:' || %s, 0))", [str(org)])
+    found = tx.row(
+        "select exists (" + LASTING_ADMIN + " and r.user_id = %(user)s) as leaving,"
+        " exists (" + LASTING_ADMIN + " and r.user_id <> %(user)s) as others",
+        {"org": org, "user": leaving},
+    )
+    assert found is not None
+    return not found["leaving"] or found["others"]
+
+
+def clear_ran_out(tx: Transaction, org: UUID, user_id: UUID, role_code: str, project_id: UUID | None) -> None:
+    """A role that ran out gives nothing, so it must not stand in the way of the same role given again."""
+    tx.execute(
+        "delete from tenancy.role_assignments where organization_id = %s and user_id = %s and role_code = %s"
+        " and project_id is not distinct from %s and expires_at <= now()",
+        [org, user_id, role_code, project_id],
+    )
 
 
 class People:
@@ -206,15 +225,8 @@ class People:
 
     @staticmethod
     def _keep_an_admin(tx: Transaction, org: UUID, leaving: UUID) -> None:
-        """Refuses a change that would leave the organization without an organization admin."""
-        tx.execute("select pg_advisory_xact_lock(hashtextextended('organization_admins:' || %s, 0))", [str(org)])
-        is_admin = tx.row(
-            "select 1 from tenancy.role_assignments where user_id = %s and role_code = 'organization_admin'"
-            " and project_id is null and (expires_at is null or expires_at > now())",
-            [leaving],
-        )
-        others = tx.row(OTHER_ADMINS, [leaving])
-        if is_admin is not None and others is not None and others["n"] == 0:
+        """Refuses a change that would leave the organization without a lasting organization admin."""
+        if not keeps_an_admin_without(tx, org, leaving):
             raise LAST_ADMIN
 
     def change_member(
@@ -269,7 +281,15 @@ class People:
     def _may_give(tx: Transaction, giver: Giver, role: NewRole) -> None:
         if role.role_code == PROMPT_READER:
             # The one role nobody else holds: only an organization admin gives it, to someone else, for a while.
-            if "organization.manage" not in giver.permissions:
+            # A platform owner is not one, unless a member with that role: owners see totals, never prompts.
+            admin = tx.row(
+                "select from tenancy.role_assignments r join tenancy.organization_members m"
+                " on m.organization_id = r.organization_id and m.user_id = r.user_id"
+                " where r.user_id = %s and r.role_code = 'organization_admin' and r.project_id is null"
+                " and (r.expires_at is null or r.expires_at > now()) and m.status = 'active'",
+                [giver.actor.id],
+            )
+            if admin is None:
                 raise ROLE_ABOVE_YOURS
             if role.user_id == giver.actor.id:
                 raise NOT_FOR_YOURSELF
@@ -306,6 +326,7 @@ class People:
                 )
                 if member is None:
                     raise NOT_FOUND
+                clear_ran_out(tx, org, role.user_id, role.role_code, role.project_id)
                 row = tx.row(
                     "insert into tenancy.role_assignments"
                     " (organization_id, user_id, role_code, project_id, granted_by, expires_at)"
@@ -326,7 +347,8 @@ class People:
             old = tx.row("select * from tenancy.role_assignments where id = %s for update", [assignment_id])
             if old is None:
                 raise NOT_FOUND
-            if old["role_code"] == "organization_admin" and old["project_id"] is None:
+            lasting = old["expires_at"] is None
+            if old["role_code"] == "organization_admin" and old["project_id"] is None and lasting:
                 self._keep_an_admin(tx, org, old["user_id"])
             tx.execute("delete from tenancy.role_assignments where id = %s", [assignment_id])
             tx.audit("role.take", "role_assignment", assignment_id, before=_role_record(old))

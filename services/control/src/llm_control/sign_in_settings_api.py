@@ -147,7 +147,7 @@ def sign_in_settings_router(guard: Guard, sign_in: SignInSettings) -> APIRouter:
         acting: acting_as,
     ) -> Response:
         links = [RoleLink(x.tenant_id, x.entra_role, x.role_code) for x in body]
-        await asyncio.to_thread(sign_in.replace_roles, org(acting), acting.actor, links)
+        await asyncio.to_thread(sign_in.replace_roles, org(acting), acting.actor, links, acting.permissions)
         return Response(status_code=204)
 
     return router

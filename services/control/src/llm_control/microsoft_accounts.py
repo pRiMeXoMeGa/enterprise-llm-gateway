@@ -18,6 +18,7 @@ from uuid import UUID
 from llm_control.database import Actor, Database, Transaction
 from llm_control.invitations import join
 from llm_control.microsoft import MicrosoftPerson
+from llm_control.people import keeps_an_admin_without
 from llm_control.second_steps import has_second_step
 from llm_control.sessions import Opened, SessionLimits, open_session
 from llm_shared.errors import ApiError
@@ -110,6 +111,9 @@ def sync_roles(tx: Transaction, organization_id: UUID, user_id: UUID, person: Mi
         ):
             added.append(role)
     removed = sorted(held - wanted)
+    # Entra may take away the last lasting organization admin by mistake. That one stays until a person decides.
+    if "organization_admin" in removed and not keeps_an_admin_without(tx, organization_id, user_id):
+        removed.remove("organization_admin")
     if removed:
         tx.execute(
             "delete from tenancy.role_assignments where organization_id = %s and user_id = %s and from_microsoft"

@@ -664,9 +664,17 @@ def invite_directly(services: Services, database: tuple[str, Path], org: uuid.UU
     """An invitation written straight into the database, as an administrator would make it. Returns its token."""
     from llm_control.invitations import invite
 
-    class Tx:  # the one call that invite() makes, on a plain connection
+    class Tx:  # the calls that invite() makes, on a plain connection
         def __init__(self, c: Any) -> None:
             self.c = c
+
+        def rows(self, q: str, p: Any) -> list[dict[str, Any]]:
+            cur = self.c.execute(q, p)
+            names = [d.name for d in cur.description]
+            return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+
+        def audit(self, *_: Any, **__: Any) -> None:
+            pass  # nothing to replace here: the address is new
 
         def execute(self, q: str, p: Any) -> int:
             return int(self.c.execute(q, p).rowcount)
@@ -725,3 +733,21 @@ def test_a_microsoft_member_accepts_an_invitation_only_where_the_organization_vo
     r = ms.post("/api/v1/me/invitations/accept", json={"token": link})
     assert r.status_code == 200, r.text
     assert ("security_admin", False) in roles_of(services, database, org, user_of(services, database, person))
+
+
+def test_microsoft_never_takes_away_the_last_organization_admin(
+    ms: TestClient, microsoft: MicrosoftStandIn, services: Services, database: tuple[str, Path]
+) -> None:
+    org, tenant = approved_tenant(services, database)
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.microsoft_role_mappings (organization_id, tenant_id, entra_role, role_code)"
+            " values (%s, %s, 'Gateway.Admins', 'organization_admin')",
+            [org, tenant],
+        )
+    person = Person(tenant, roles=["Gateway.Admins"], amr=["pwd", "mfa"])
+    microsoft_sign_in(ms, microsoft, person)
+    ms.post("/api/v1/auth/sign-out")
+    person.roles = []
+    microsoft_sign_in(ms, microsoft, person)
+    assert roles_of(services, database, org, user_of(services, database, person)) == {("organization_admin", True)}

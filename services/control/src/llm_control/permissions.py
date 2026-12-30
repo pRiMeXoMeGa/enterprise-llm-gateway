@@ -17,6 +17,9 @@ from llm_control.database import Actor, Database
 from llm_shared.errors import ApiError
 
 NOT_FOUND = ApiError(404, "not_found", "Nothing was found at this address.")
+ROLE_ABOVE_YOURS = ApiError(
+    403, "role_above_yours", "You cannot give a role with more rights than your own.", param="role_code"
+)
 NOT_ALLOWED = ApiError(403, "not_allowed", "You do not have permission to do this here. Ask your administrator.")
 
 

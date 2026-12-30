@@ -306,11 +306,11 @@ crud(O + "/role-assignments", "role_assignment", "role_assignments", "RoleAssign
 op("post", O + "/role-assignments", "createRoleAssignment", "Give a role", "members.manage", body="RoleAssignmentInput", reply="RoleAssignment", step_up=True, notes="Nobody gives a role with more rights than their own: 403 role_above_yours. The one exception is prompt_reader, which an organization admin may give to someone else, with a reason and an end date at most 30 days ahead. project_admin and developer need project_id. 409 last_admin when this would leave no organization admin.")
 crud(O + "/invitations", "invitation", "invitations", "Invitation", "members.read", "members.manage", "ld")
 op("post", O + "/invitations", "createInvitation", "Invite people", "members.manage",
-   body=obj(emails={"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": True, "items": {"type": "string", "format": "email", "maxLength": 254}},
+   body=obj(emails={"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "string", "format": "email", "maxLength": 254}},
             role_code={"type": "string", "enum": [r for r in PERSON_ROLES if r != "prompt_reader"]},
             project_id_={"type": ["string", "null"], "format": "uuid"}, team_id_={"type": ["string", "null"], "format": "uuid"}),
-   reply={"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": ref("Invitation")}}}, status=201,
-   notes="One invitation for each address, sent by email. It works for 7 days, only for that address once confirmed. A new invitation for the same address replaces the open one. Nobody invites with a role above their own: 403 role_above_yours.")
+   reply={"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": ref("Invitation")}}}, status=201, step_up=True,
+   notes="One invitation for each address, sent by email. An address given twice counts once. It works for 7 days, only for that address once confirmed. A new invitation for the same address replaces the open one. Nobody invites with a role above their own: 403 role_above_yours.")
 
 group("Projects", "Projects, teams, applications and access.")
 crud(O + "/projects", "project", "projects", "Project", "projects.read", "projects.manage", "lcgu")
@@ -432,7 +432,8 @@ op("post", "/region/organizations", "createOrganization", "Create an organizatio
     model_ids_={"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Models it may use."}),
    reply="Organization", step_up=True, notes="The organization, its budget, its models and the invitation of its first administrator are saved together. The invitation works only for that address, for 7 days. 409 setup_not_finished until the region has an owner with a second step and an emergency account. 409 slug_taken.")
 op("get", "/region/organization-totals", "listOrganizationTotals", "Show requests and cost of each organization", "region.manage", filters=["from", "until"], status=200,
-   reply={"type": "array", "items": obj(organization_id="u", people="i", requests="i", requests_without_price="i", cost_usd={"type": "string", "description": "Decimal text."})},
+   reply={"type": "array", "items": obj(organization_id="u", people="i", requests="i", requests_without_price="i", cost_usd={"type": "string", "description": "Decimal text."},
+                                                 monthly_budget_usd={"type": ["string", "null"], "description": "Decimal text. The organization's own monthly budget, if it has one."})},
    notes="Totals only. Single requests, prompts and replies stay hidden.")
 op("get", "/region/organizations/{organization_id}/models", "listOrganizationModels", "List models an organization may use", "region.manage", reply="OrganizationModel", paged=True)
 op("put", "/region/organizations/{organization_id}/models", "replaceOrganizationModels", "Set the models an organization may use", "region.manage", body={"type": "array", "items": {"type": "string", "format": "uuid"}}, step_up=True, notes="Refused while a removed model is still connected or given to a project.")

@@ -357,6 +357,7 @@ def test_totals_count_people_but_show_no_requests(
         "people": 1,
         "requests": 0,
         "requests_without_price": 0,
+        "monthly_budget_usd": None,
         "cost_usd": "0",
     }
 
@@ -772,3 +773,153 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
     assert a_admin.delete(ORG.format(a) + f"/invitations/{names['invitation']}").status_code == 404
     r = a_admin.post(ORG.format(a) + "/role-assignments", json={"user_id": user, "role_code": "analyst"})
     assert r.status_code == 404
+
+
+# Found by the review of step 1.09 -----------------------------------------------------------------------------------
+
+
+def test_inviting_asks_for_a_recent_code_like_giving_a_role(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    admin, email = signed_in_member(control, services, database, org, "organization_admin")
+    with services.connect(database[0]) as c:
+        c.execute(
+            "update identity.sessions set second_factor_at = now() - interval '30 minutes'"
+            " where user_id = (select user_id from identity.password_logins where login_email = %s)",
+            [email],
+        )
+    r = admin.post(ORG.format(org) + "/invitations", json={"emails": [address()], "role_code": "organization_admin"})
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "confirm_it_is_you")
+
+
+def test_microsoft_role_links_give_no_role_above_your_own(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    admin, _ = signed_in_member(control, services, database, org, "organization_admin")
+    tenant = str(uuid.uuid4())
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.microsoft_tenants (organization_id, tenant_id, approved_at) values (%s, %s, now())",
+            [org, tenant],
+        )
+    links = ORG.format(org) + "/microsoft-roles"
+    r = admin.put(links, json=[{"tenant_id": tenant, "entra_role": "Gateway.Finance", "role_code": "finance_admin"}])
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "role_above_yours")
+    ok = [{"tenant_id": tenant, "entra_role": "Gateway.Security", "role_code": "security_admin"}]
+    assert admin.put(links, json=ok).status_code == 204
+
+
+def test_a_platform_owner_outside_the_organization_cannot_give_prompt_reading(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    _, email = signed_in_member(control, services, database, org, "organization_admin")
+    owner = platform_owner(control, services, database)
+    soon = (datetime.now(UTC) + timedelta(days=5)).isoformat()
+    body = {
+        "user_id": user_id_of(services, database, email),
+        "role_code": "prompt_reader",
+        "reason": "x",
+        "expires_at": soon,
+    }
+    r = owner.post(ORG.format(org) + "/role-assignments", json=body)
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "role_above_yours")
+
+
+def test_an_admin_role_that_will_end_does_not_keep_the_organization_going(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    admin, email = signed_in_member(control, services, database, org, "organization_admin")
+    _, other = signed_in_member(control, services, database, org, "analyst")
+    roles = ORG.format(org) + "/role-assignments"
+    soon = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    r = admin.post(
+        roles,
+        json={"user_id": user_id_of(services, database, other), "role_code": "organization_admin", "expires_at": soon},
+    )
+    assert r.status_code == 201, r.text
+    me = user_id_of(services, database, email)
+    mine = next(
+        x
+        for x in admin.get(ORG.format(org) + f"/members/{me}").json()["roles"]
+        if x["role_code"] == "organization_admin"
+    )
+    r = admin.delete(roles + f"/{mine['id']}")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "last_admin")
+
+
+def test_a_role_that_ran_out_can_be_given_again_by_hand_or_by_invitation(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    admin, _ = signed_in_member(control, services, database, org, "organization_admin")
+    person, email = signed_in_member(control, services, database, org, "analyst")
+    user = user_id_of(services, database, email)
+    roles = ORG.format(org) + "/role-assignments"
+
+    def ran_out() -> None:
+        with services.connect(database[0]) as c:
+            c.execute(
+                "update tenancy.role_assignments set expires_at = now() - interval '1 day'"
+                " where user_id = %s and role_code = 'auditor'",
+                [user],
+            )
+
+    assert admin.post(roles, json={"user_id": user, "role_code": "auditor"}).status_code == 201
+    ran_out()
+    r = admin.post(roles, json={"user_id": user, "role_code": "auditor"})
+    assert r.status_code == 201, r.text and r.json()["expires_at"] is None
+    ran_out()
+    admin.post(ORG.format(org) + "/invitations", json={"emails": [email], "role_code": "auditor"})
+    link = token([m for m in mails(services, email) if "invited" in m][-1])
+    assert person.post("/api/v1/me/invitations/accept", json={"token": link}).status_code == 200
+    (working,) = owner_row(
+        services,
+        database,
+        "select count(*) from tenancy.role_assignments where user_id = %s and role_code = 'auditor'"
+        " and (expires_at is null or expires_at > now())",
+        [user],
+    )
+    assert working == 1
+
+
+def test_the_invitation_mail_names_the_organization_in_its_subject() -> None:
+    from llm_control.mail_texts import mail
+
+    sent = mail("invitation", "en", "made-up@northwind.example", organization="Contoso", link="https://x", days="7")
+    assert sent.subject == "You are invited to Contoso"
+
+
+def test_totals_show_each_organizations_monthly_budget(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    owner = platform_owner(control, services, database)
+    body = {"name": "Contoso", "slug": slug(), "first_admin_email": address(), "monthly_budget_usd": "1200.00"}
+    org = owner.post(REGION + "/organizations", json=body).json()["id"]
+    without = new_org(services, database)
+    r = owner.get(
+        REGION + "/organization-totals", params={"from": "2026-01-01T00:00:00Z", "until": "2027-01-01T00:00:00Z"}
+    )
+    found = {t["organization_id"]: t for t in r.json()}
+    assert found[org]["monthly_budget_usd"] == "1200.00"
+    assert found[str(without)]["monthly_budget_usd"] is None
+
+
+def test_a_replaced_invitation_leaves_its_own_entry_in_the_log(
+    control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org = new_org(services, database)
+    admin, _ = signed_in_member(control, services, database, org, "organization_admin")
+    email = address()
+    first = admin.post(ORG.format(org) + "/invitations", json={"emails": [email], "role_code": "analyst"})
+    admin.post(ORG.format(org) + "/invitations", json={"emails": [email], "role_code": "auditor"})
+    (reason,) = owner_row(
+        services,
+        database,
+        "select reason from ops.audit_events where action = 'invitation.remove' and resource_id = %s",
+        [first.json()["items"][0]["id"]],
+    )
+    assert reason == "Replaced by a new invitation"

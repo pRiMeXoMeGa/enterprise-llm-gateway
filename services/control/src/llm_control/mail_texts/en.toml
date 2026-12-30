@@ -3,7 +3,8 @@
 # Keep every one.
 # Mails hold no name of the person they go to: anyone can sign up with an address that is not theirs, and choose
 # any name. The alert for an emergency account names that account, which a platform owner named. An invitation
-# names its organization, which a platform owner created.
+# names its organization: a platform owner names it, and its admins may rename it, in up to 100 plain characters.
+# Each address still gets only a few mails an hour.
 
 [verify_email]
 subject = "Confirm your email address"

@@ -1297,11 +1297,16 @@ create trigger keep_trial_while_used before update of is_trial on ops.region
 
 -- Requests and cost of each organization for a period. Cost without a known price is counted, not guessed.
 create function ops.organization_totals(from_time timestamptz, until_time timestamptz)
-returns table (organization_id uuid, people bigint, requests bigint, requests_without_price bigint, cost_usd numeric)
+returns table (organization_id uuid, people bigint, requests bigint, requests_without_price bigint, cost_usd numeric,
+               monthly_budget_usd numeric)
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select o.id,
          (select count(*) from tenancy.organization_members m where m.organization_id = o.id and m.status = 'active'),
-         count(r.id), count(r.id) filter (where r.cost_usd is null), coalesce(sum(r.cost_usd), 0)
+         count(r.id), count(r.id) filter (where r.cost_usd is null), coalesce(sum(r.cost_usd), 0),
+         -- The organization's own monthly budget: not one of a project, team, person or key.
+         (select b.amount_usd from gateway.budgets b where b.organization_id = o.id and b.period = 'month'
+            and b.status = 'active' and b.project_id is null and b.team_id is null and b.user_id is null
+            and b.api_key_id is null)
   from tenancy.organizations o
   left join usage.requests r on r.organization_id = o.id and r.started_at >= from_time and r.started_at < until_time
   group by o.id

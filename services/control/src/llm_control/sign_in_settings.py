@@ -19,6 +19,7 @@ from uuid import UUID
 
 from llm_control.database import Actor, Database, Taken, Transaction
 from llm_control.domain_proof import DomainProof, normal_domain, record_name
+from llm_control.permissions import ROLE_ABOVE_YOURS
 from llm_shared.errors import ApiError
 from llm_shared.etag import etag_of, require_match
 from llm_shared.pages import Page, decode_cursor, page
@@ -285,12 +286,20 @@ class SignInSettings:
             )
         return page(rows, limit, lambda r: [str(r["tenant_id"]), r["entra_role"], r["role_code"]])
 
-    def replace_roles(self, org: UUID, actor: Actor, links: list[RoleLink]) -> None:
+    def replace_roles(self, org: UUID, actor: Actor, links: list[RoleLink], rights: frozenset[str]) -> None:
+        """rights: what the person who sets the links may do. A link gives no role with more rights than that."""
         for i, link in enumerate(links):
             if link.role_code not in LINKABLE_ROLES:
                 raise _role_not_linkable(i)
         wanted = sorted({(str(x.tenant_id), x.entra_role, x.role_code) for x in links})
         with self._db.change(org, actor) as tx:
+            given = sorted({x.role_code for x in links})
+            needed = {
+                r["permission"]
+                for r in tx.rows("select permission from tenancy.role_permissions where role_code = any(%s)", [given])
+            }
+            if not needed <= rights:
+                raise ROLE_ABOVE_YOURS
             tenants = {r["tenant_id"] for r in tx.rows("select tenant_id from tenancy.microsoft_tenants for share")}
             for i, link in enumerate(links):
                 if link.tenant_id not in tenants:

@@ -181,6 +181,7 @@ class Organizations:
                 "requests": r["requests"],
                 "requests_without_price": r["requests_without_price"],
                 "cost_usd": str(r["cost_usd"]),
+                "monthly_budget_usd": None if r["monthly_budget_usd"] is None else str(r["monthly_budget_usd"]),
             }
             for r in rows
         ]

@@ -70,11 +70,18 @@ def invite(
     """A new invitation, and the token for its link. replace withdraws an open one for the same address."""
     token = secrets.token_urlsafe(32)
     if replace:
-        tx.execute(
+        for old in tx.rows(
             "update tenancy.invitations set cancelled_at = now() where organization_id = %s and email = %s"
-            " and accepted_at is null and cancelled_at is null",
+            " and accepted_at is null and cancelled_at is null returning id, cancelled_at",
             [organization_id, email],
-        )
+        ):
+            tx.audit(
+                "invitation.remove",
+                "invitation",
+                old["id"],
+                after={"cancelled_at": old["cancelled_at"]},
+                reason="Replaced by a new invitation",
+            )
     row = tx.row(
         "insert into tenancy.invitations"
         " (organization_id, email, role_code, project_id, team_id, token_hash, invited_by, expires_at)"
@@ -120,6 +127,12 @@ def join(tx: Transaction, invitation: dict[str, Any], user_id: UUID) -> None:
             " where organization_id = %s and user_id = %s",
             [org, user_id],
         )
+    # A role that ran out gives nothing, so it must not stand in the way of the same role from the invitation.
+    tx.execute(
+        "delete from tenancy.role_assignments where organization_id = %s and user_id = %s and role_code = %s"
+        " and project_id is not distinct from %s and expires_at <= now()",
+        [org, user_id, invitation["role_code"], invitation["project_id"]],
+    )
     tx.execute(
         "insert into tenancy.role_assignments (organization_id, user_id, role_code, project_id, granted_by)"
         " values (%s, %s, %s, %s, %s) on conflict do nothing",

@@ -1509,8 +1509,11 @@ paths:
       - Organization
       summary: Invite people
       x-permission: members.manage
-      description: 'One invitation for each address, sent by email. It works for 7 days, only for that address once confirmed.
-        A new invitation for the same address replaces the open one. Nobody invites with a role above their own: 403 role_above_yours.'
+      description: 'One invitation for each address, sent by email. An address given twice counts once. It works for 7 days,
+        only for that address once confirmed. A new invitation for the same address replaces the open one. Nobody invites
+        with a role above their own: 403 role_above_yours. Asks for the second factor again if the last check is more than
+        10 minutes old.'
+      x-second-factor: true
       parameters:
       - name: organization_id
         in: path
@@ -1532,7 +1535,6 @@ paths:
                   type: array
                   minItems: 1
                   maxItems: 100
-                  uniqueItems: true
                   items:
                     type: string
                     format: email
@@ -6542,6 +6544,7 @@ paths:
                   - requests
                   - requests_without_price
                   - cost_usd
+                  - monthly_budget_usd
                   properties:
                     organization_id:
                       type: string
@@ -6555,6 +6558,11 @@ paths:
                     cost_usd:
                       type: string
                       description: Decimal text.
+                    monthly_budget_usd:
+                      type:
+                      - string
+                      - 'null'
+                      description: Decimal text. The organization's own monthly budget, if it has one.
         default:
           $ref: '#/components/responses/Error'
   /region/organizations/{organization_id}/models:

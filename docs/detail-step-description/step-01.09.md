@@ -83,6 +83,22 @@ And above all, two companies side by side must never notice each other.
 - **New tests** for every part above, including every role against every permission, compared with the table in the documents.
 - **New database checks:** the platform owner may add only the first invitation, the sign-in part may add a person to a team but never remove one, and only a link that confirms an address can carry an invitation.
 
+## What the independent check found
+
+Before this step went in, a separate reviewer went through it as if someone else had built it, and tried to break it. It found eleven problems. A new test was written for each real one, it failed first, and then the problem was fixed:
+
+- **Inviting did not ask for a fresh code**, while giving a role did. Someone with a stolen session could have invited their own address as an administrator. Now inviting asks too.
+- **A Microsoft role link could give Finance admin**, getting round "nobody gives more than they have". Now links follow the same rule.
+- **A platform owner could give Prompt reader in any company.** Now only an administrator of that company can, as the owner decided.
+- **The last administrator could leave if someone else had the role "until tomorrow".** Now only an administrator role without an end date keeps a company going. Microsoft can't take away the last one either.
+- **A role that ran out could not be given again**, and an invitation for it did nothing. Now the old one makes way.
+- **The invitation email's subject said "{organization}"** instead of the name. Fixed.
+- **The platform owner's totals had no budget.** Now they do.
+- **A replaced invitation left no entry of its own in the change log.** Now it does.
+- **The API file said an address may not appear twice**, while the code quietly counted it once. The file now says what the code does.
+
+Two were notes, not faults. A comment about who chooses a company's name was corrected. And there is no way yet to bring back a suspended company: that is a question for the owner.
+
 ## Choices the owner made
 
 - **Prompt reader:** an organization admin may give it to someone else, with a reason, for at most 30 days.

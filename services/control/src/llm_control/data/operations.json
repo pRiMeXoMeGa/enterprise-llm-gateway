@@ -209,7 +209,7 @@
  },
  "createInvitation": {
   "permission": "members.manage",
-  "second_factor": false
+  "second_factor": true
  },
  "createLimit": {
   "permission": "limits.manage",
