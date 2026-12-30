@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 
 from llm_control.settings import MigrateSettings
 from llm_shared.logs import configure
+from llm_shared.region import TRIAL_LOCATION
 from llm_shared.settings import SettingsError, load
 
 log = logging.getLogger(__name__)
@@ -143,14 +144,12 @@ class Loader:
                 cur.executemany(f"insert into {table} ({cols}) values ({marks})", [list(r.values()) for r in rows])  # noqa: S608
 
     def region(self) -> None:
-        self.c.execute(
-            "insert into ops.region (code, web_address, time_zone, currency, is_trial)"
-            " values ('uae', 'localhost', 'Asia/Dubai', 'AED', true)"
-        )
+        # Control wrote the region row on its first start. The example data needs the test model, so trial mode.
+        self.c.execute("update ops.region set is_trial = true")
         self.insert(
             "ops.approved_locations",
             {
-                "code": "this-computer",
+                "code": TRIAL_LOCATION,
                 "description": "This computer, for trying the product only",
                 "checked_at": self.now,
                 "source_url": "docs/architecture/regions.md",
@@ -580,11 +579,11 @@ class Loader:
 
 def load_example_data(*, host: str, port: int, database: str, owner: str, owner_password: str) -> None:
     with psycopg.connect(host=host, port=port, dbname=database, user=owner, password=owner_password) as c:
-        row = c.execute(
-            "select exists (select from tenancy.organizations) or exists (select from ops.region)"
-        ).fetchone()
+        row = c.execute("select exists (select from tenancy.organizations), exists (select from ops.region)").fetchone()
         if row and row[0]:
             raise ExampleDataRefused("The database already holds data. Example data goes only into a new, empty copy.")
+        if row and not row[1]:
+            raise ExampleDataRefused("Start the product once first, so Control can set up the region.")
         loader = Loader(c, datetime.now(UTC))
         loader.region()
         loader.catalog()

@@ -11462,8 +11462,7 @@ components:
           properties:
             message:
               type: string
-              description: Plain words. Never contains prompts
-              secrets or internal addresses.: null
+              description: Plain words. Never contains prompts, secrets or internal addresses.
             type:
               type: string
             param:
@@ -11513,7 +11512,8 @@ components:
             type: object
   responses:
     Error:
-      description: The same shape as the Gateway API.
+      description: 'Like the Gateway''s errors: message, type, param and code, with the request ID and a message for each
+        field that needs fixing.'
       content:
         application/json:
           schema:

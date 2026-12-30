@@ -98,3 +98,54 @@ def write_secret(folder: Path, name: str, value: str) -> str:
     path = folder / name
     path.write_text(value, encoding="utf-8")
     return str(path)
+
+
+def migrated(services: Services, database: str, folder: Path) -> Path:
+    """Brings a fresh database up to date with made-up passwords for every login. Returns their folder."""
+    from llm_control.init_secrets import LOGINS
+    from llm_control.migrate import migrate
+
+    folder.mkdir(exist_ok=True)
+    for i, login in enumerate(LOGINS):
+        (folder / login).write_text(f"made-up-test-password-{i}", encoding="utf-8")
+    migrate(
+        host=services.postgres_host,
+        port=services.postgres_port,
+        database=database,
+        owner=services.owner,
+        owner_password=services.owner_password,
+        migrations=ROOT / "database" / "migrations",
+        logins=folder,
+    )
+    return folder
+
+
+def login_env(services: Services, database: str) -> dict[str, str]:
+    return {
+        "DATABASE_HOST": services.postgres_host,
+        "DATABASE_PORT": str(services.postgres_port),
+        "DATABASE_NAME": database,
+    }
+
+
+def control_env(folder: Path, **extra: str) -> dict[str, str]:
+    """Settings for Control in a test: made-up secrets, and the UAE file with the made-up mail server added."""
+    import base64
+
+    from llm_shared.region import REGIONS_DIR
+    from llm_shared.secret_store import new_key
+
+    folder.mkdir(exist_ok=True)
+    region = folder / "uae.toml"
+    uae = (REGIONS_DIR / "uae.toml").read_text(encoding="utf-8")
+    region.write_text(uae.replace("service_hosts = []", 'service_hosts = ["mail.example.com"]'), encoding="utf-8")
+    return {
+        "VALKEY_PASSWORD_FILE": write_secret(folder, "valkey_password", "made-up-x"),
+        "DATABASE_PASSWORD_FILE": write_secret(folder, "app_control", "made-up-y"),
+        "PLATFORM_DATABASE_PASSWORD_FILE": write_secret(folder, "app_platform", "made-up-z"),
+        "SECRET_STORE_KEY_FILE": write_secret(folder, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
+        "SECRET_STORE_PATH": str(folder / "secrets.json"),
+        "REGION_FILE": str(region),
+        "PUBLIC_URL": "https://uae.example.com",
+        **extra,
+    }

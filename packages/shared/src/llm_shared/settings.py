@@ -9,8 +9,17 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, SecretStr, ValidationError
+from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr, ValidationError, field_validator
 from pydantic_core import ErrorDetails
+
+from llm_shared.region import (
+    Region,
+    RegionFileError,
+    address_problems,
+    load_region,
+    same_origin,
+    service_addresses,
+)
 
 
 class Environment(StrEnum):
@@ -41,11 +50,37 @@ class ServiceSettings(BaseModel, frozen=True):
 
     environment: Environment = Environment.DEVELOPMENT
     region: Annotated[str, Field(pattern=r"^[a-z]{2,12}$")] = "uae"
+    # Empty means the region's own file in llm_shared/regions.
+    region_file: Path | None = None
     log_level: LogLevel = LogLevel.INFO
+
+    @field_validator("region_file", mode="before")
+    @classmethod
+    def empty_means_built_in(cls, value: object) -> object:
+        return None if value == "" else value
 
     def problems(self) -> list[str]:
         """Problems that only show when several settings are seen together. Each service adds its own."""
         return []
+
+    def region_settings(self) -> Region:
+        return load_region(self.region, self.region_file)
+
+    def region_problems(self) -> list[str]:
+        """The start check: every address this part uses must belong to its region."""
+        try:
+            region = self.region_settings()
+        except RegionFileError as e:
+            return [str(e)]
+        problems = address_problems(region, service_addresses(self))
+        public = getattr(self, "public_url", None)
+        production = self.environment is Environment.PRODUCTION
+        if production and isinstance(public, AnyHttpUrl) and not same_origin(public, region.web_address):
+            problems.append(
+                f"PUBLIC_URL is {public}, but the {region.name} region file gives {region.web_address} as its web"
+                " address. Set your own address in your own region file, named by REGION_FILE."
+            )
+        return problems
 
 
 class SettingsError(Exception):
@@ -122,9 +157,17 @@ def load[T: BaseModel](model: type[T], env: Mapping[str, str]) -> T:
             problems.setdefault(name, _plain(name.upper() + ("_FILE" if secret else ""), error, secret))
     if problems:
         raise SettingsError([problems[n] for n in model.model_fields if n in problems])
-    if isinstance(settings, ServiceSettings) and (together := settings.problems()):
+    if isinstance(settings, ServiceSettings) and (together := settings.region_problems() + settings.problems()):
         raise SettingsError(together)
     return settings
+
+
+class StartRefused(Exception):
+    """A check after the settings, such as the database's region row, stops the start."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = problems
+        super().__init__("\n".join(["The service cannot start:", *(f"- {p}" for p in problems)]))
 
 
 class TrialSettings(BaseModel, frozen=True):

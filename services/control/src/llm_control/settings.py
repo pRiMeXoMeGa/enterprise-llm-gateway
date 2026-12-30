@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel, field_validator
+from pydantic import AnyHttpUrl, BaseModel, SecretStr, field_validator
 
 from llm_control.mail import MailSettings
 from llm_shared.secret_store import SecretStoreSettings
@@ -14,6 +14,16 @@ class DatabaseSettings(BaseModel, frozen=True):
     database_host: str = "postgres"
     database_port: Port = 5432
     database_name: str = "gateway"
+
+    def login(self, user: str, password: SecretStr) -> LoginSettings:
+        """The same database, with another of the parts' own logins."""
+        return LoginSettings(
+            database_host=self.database_host,
+            database_port=self.database_port,
+            database_name=self.database_name,
+            database_user=user,
+            database_password=password,
+        )
 
 
 class LoginSettings(DatabaseSettings, frozen=True):
@@ -29,6 +39,8 @@ class ControlSettings(
     port: Port = 8001
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8080")
     database_user: str = "app_control"
+    # The platform login, for work across the whole region such as the start check.
+    platform_database_password: SecretFile
     # The built-in test model. Empty means it is not used.
     test_model_url: AnyHttpUrl | None = None
 

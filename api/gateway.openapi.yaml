@@ -348,7 +348,7 @@ components:
       additionalProperties: false
       required: [model, messages]
       properties:
-        model: &model_name {type: string, description: A route name such as `chat-default`, or a model name.}
+        model: &model_name {type: string, description: 'A route name such as `chat-default`, or a model name.'}
         messages:
           type: array
           minItems: 1
@@ -495,7 +495,7 @@ components:
           type: object
           required: [message, type, param, code, gateway]
           properties:
-            message: {type: string, description: Plain words. Never contains prompts, secrets or internal addresses.}
+            message: {type: string, description: 'Plain words. Never contains prompts, secrets or internal addresses.'}
             type: {type: string, enum: [invalid_request_error, authentication_error, permission_error, budget_error, rate_limit_error, provider_error, gateway_error]}
             param: {type: [string, 'null']}
             code: {type: string}

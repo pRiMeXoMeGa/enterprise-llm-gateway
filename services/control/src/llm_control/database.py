@@ -1,33 +1,229 @@
-"""Readiness of a part of Control: its own database login and Valkey both answer."""
+"""The only way into the database for Control, the Worker and Reporting.
+
+    with db.read(organization_id, actor) as tx:      # read only: the database refuses any change
+        projects = tx.rows("select id, name from tenancy.projects")
+    with db.change(organization_id, actor) as tx:    # saved only together with its audit entry
+        tx.execute("update tenancy.projects set name = %s where id = %s", [name, project_id])
+        tx.audit("project.change", "project", project_id, before=old, after=new)
+
+Every transaction sets app.organization_id and app.user_id for itself only, so row-level security shows one
+organization and a reused connection keeps nothing. There is no transaction without an organization, except
+work across the whole region, which must be named in REGION_WIDE together with the logins allowed to do it.
+
+The connections are normal ones, used from threads: psycopg's async mode does not work with the Windows
+event loop. FastAPI runs plain `def` endpoints in threads, so they can use this directly.
+"""
 
 import asyncio
+import json
+from collections.abc import Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
+from typing import Any, Literal, LiteralString, cast
+from uuid import UUID
 
 import psycopg
+from psycopg import sql
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from redis.asyncio import Redis
+from sqlalchemy.pool import QueuePool
 
 from llm_control.settings import LoginSettings
 from llm_shared import valkey
 from llm_shared.health import Check
+from llm_shared.logs import clean
+
+type Query = LiteralString | sql.SQL | sql.Composed
+type Params = Sequence[Any] | dict[str, Any]
+
+# Work across the whole region, by name, and the only logins that may do it.
+REGION_WIDE: dict[str, frozenset[str]] = {
+    # The start check: compares the region row, approved locations and provider addresses with the region file,
+    # and writes the region row on the first start.
+    "region.start_check": frozenset({"app_platform"}),
+}
 
 
-def login_check(s: LoginSettings) -> Check:
-    def connect() -> None:
-        with psycopg.connect(
-            host=s.database_host,
-            port=s.database_port,
-            dbname=s.database_name,
-            user=s.database_user,
-            password=s.database_password.get_secret_value(),
-            connect_timeout=2,
-        ) as connection:
-            connection.execute("select 1")
+@dataclass(frozen=True)
+class Actor:
+    """Who makes a change, and from where. It goes into every audit entry."""
 
+    kind: Literal["user", "service_account", "system"]
+    id: UUID | None = None
+    ip_address: str | None = None
+    session_id: UUID | None = None
+
+    def __post_init__(self) -> None:
+        if (self.kind == "system") != (self.id is None):
+            raise ValueError("A person or service account needs an ID; the system has none.")
+
+
+SYSTEM = Actor("system")
+
+
+# The database cannot be reached, or the connection broke. Other code catches this, never psycopg itself.
+Unreachable = psycopg.OperationalError
+
+
+class MissingAudit(Exception):
+    """A change without an audit entry. It is undone."""
+
+
+class Transaction:
+    def __init__(self, connection: psycopg.Connection, organization_id: UUID | None, actor: Actor, writable: bool):
+        self._connection = connection
+        self.organization_id = organization_id
+        self.actor = actor
+        self.writable = writable
+        self._audited = False
+
+    def rows(self, query: Query, params: Params = ()) -> list[dict[str, Any]]:
+        with self._connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(query, params)
+            return cursor.fetchall()
+
+    def row(self, query: Query, params: Params = ()) -> dict[str, Any] | None:
+        found = self.rows(query, params)
+        return found[0] if found else None
+
+    def execute(self, query: Query, params: Params = ()) -> int:
+        """Runs a statement without a result. Returns the number of rows it changed."""
+        with self._connection.cursor() as cursor:
+            cursor.execute(query, params)
+            return cursor.rowcount
+
+    def audit(
+        self,
+        action: str,
+        resource_kind: str,
+        resource_id: object = None,
+        *,
+        before: object = None,
+        after: object = None,
+        reason: str | None = None,
+        is_write: bool = True,
+    ) -> None:
+        """Writes the audit entry in this transaction, so it is saved together with the change or not at all.
+
+        Values whose name says they hold a secret or a prompt are removed, the same way the logs do it.
+        """
+        a = self.actor
+        self.execute(
+            "insert into ops.audit_events (organization_id, actor_kind, actor_id, action, is_write, resource_kind,"
+            " resource_id, before_value, after_value, reason, ip_address, session_id)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            [
+                self.organization_id,
+                a.kind,
+                a.id,
+                action,
+                is_write,
+                resource_kind,
+                None if resource_id is None else str(resource_id),
+                _json(before),
+                _json(after),
+                reason,
+                a.ip_address,
+                a.session_id,
+            ],
+        )
+        self._audited = True
+
+    def _finish(self) -> None:
+        # The database gives a transaction an ID the moment it writes or locks a row, so nothing escapes this.
+        wrote = self._connection.execute("select pg_current_xact_id_if_assigned() is not null").fetchone()
+        if wrote and wrote[0] and not self._audited:
+            raise MissingAudit("A change was made without an audit entry, so it was undone.")
+
+
+def _json(value: object) -> Jsonb | None:
+    if value is None:
+        return None
+    plain = json.loads(json.dumps(value, default=str))  # IDs, times and exact amounts become text
+    return Jsonb(clean(plain))
+
+
+class Database:
+    """A pool of connections for one login. Each part of Control uses its own login."""
+
+    def __init__(self, settings: LoginSettings, *, size: int = 5) -> None:
+        self.login = settings.database_user
+
+        def connect() -> psycopg.Connection:
+            return psycopg.connect(
+                host=settings.database_host,
+                port=settings.database_port,
+                dbname=settings.database_name,
+                user=settings.database_user,
+                password=settings.database_password.get_secret_value(),
+                autocommit=True,  # every transaction is opened on purpose, below
+                connect_timeout=5,
+                options="-c statement_timeout=30s",
+            )
+
+        self._pool = QueuePool(
+            cast(Any, connect), pool_size=size, max_overflow=size, timeout=10, recycle=1800, reset_on_return="rollback"
+        )
+
+    def read(self, organization_id: UUID, actor: Actor) -> AbstractContextManager[Transaction]:
+        return self._open(_needs(organization_id), actor, writable=False)
+
+    def change(self, organization_id: UUID, actor: Actor) -> AbstractContextManager[Transaction]:
+        return self._open(_needs(organization_id), actor, writable=True)
+
+    def region_wide(self, work: str, actor: Actor, *, writable: bool = False) -> AbstractContextManager[Transaction]:
+        if work not in REGION_WIDE:
+            raise ValueError(f"{work!r} is not named in REGION_WIDE, so it cannot run across the whole region.")
+        if self.login not in REGION_WIDE[work]:
+            raise PermissionError(f"The login {self.login} may not do {work!r}.")
+        return self._open(None, actor, writable=writable)
+
+    @contextmanager
+    def _open(self, organization_id: UUID | None, actor: Actor, *, writable: bool) -> Iterator[Transaction]:
+        pooled = self._pool.connect()
+        try:
+            connection = cast(psycopg.Connection, pooled.dbapi_connection)
+            with connection.transaction():
+                connection.execute("set transaction read write" if writable else "set transaction read only")
+                user = actor.id if actor.kind == "user" else None
+                # true: the values last only until this transaction ends.
+                connection.execute(
+                    "select set_config('app.organization_id', %s, true), set_config('app.user_id', %s, true)",
+                    [str(organization_id or ""), str(user or "")],
+                )
+                tx = Transaction(connection, organization_id, actor, writable)
+                yield tx
+                if writable:
+                    tx._finish()
+        except psycopg.OperationalError:
+            pooled.invalidate()  # a broken connection is never handed out again
+            raise
+        finally:
+            pooled.close()
+
+    def ping(self) -> None:
+        """For the readiness check: the login works. It touches no table."""
+        with self._open(None, SYSTEM, writable=False) as tx:
+            tx.rows("select 1")
+
+    def close(self) -> None:
+        self._pool.dispose()
+
+
+def _needs(organization_id: object) -> UUID:
+    if not isinstance(organization_id, UUID):
+        raise TypeError("A transaction needs the organization it works for.")
+    return organization_id
+
+
+def login_check(db: Database) -> Check:
     async def run() -> None:
-        # In a thread, because psycopg's async mode does not work with the Windows event loop.
-        await asyncio.to_thread(connect)
+        await asyncio.to_thread(db.ping)
 
     return run
 
 
-def readiness(settings: LoginSettings, store: Redis) -> dict[str, Check]:
-    return {"database": login_check(settings), "valkey": valkey.ping_check(store)}
+def readiness(db: Database, store: Redis) -> dict[str, Check]:
+    """A part of Control is ready when its own database login and Valkey both answer."""
+    return {"database": login_check(db), "valkey": valkey.ping_check(store)}

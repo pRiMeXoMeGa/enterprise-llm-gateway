@@ -1,0 +1,35 @@
+# The India region. One file describes each region; the code is the same everywhere.
+# Checked on 2026-12-28 against docs/architecture/regions.md. Step 1.35 checks it again before the region opens.
+# web_address is an example. A real deployment sets its own, through its own file named by REGION_FILE.
+
+name = "india"
+web_address = "https://india.example.com"
+time_zone = "Asia/Kolkata"
+currency = "INR"
+language = "en"
+
+service_hosts = []
+
+provider_hosts = [
+  "in.api.openai.com",                         # OpenAI's India address, for gpt-6-luna only
+  "bedrock-runtime.ap-south-1.amazonaws.com",  # Amazon Bedrock in Mumbai, for the "in." profile
+  "bedrock-runtime.ap-south-2.amazonaws.com",  # Amazon Bedrock in Hyderabad, for the "in." profile
+]
+
+[[approved_locations]]
+code = "openai-india"
+description = "OpenAI, processing in India, for gpt-6-luna only"
+checked_at = 2026-12-28
+source_url = "https://developers.openai.com/api/docs/guides/data-residency"
+
+[[approved_locations]]
+code = "aws-ap-south-1"
+description = "Amazon Bedrock in Mumbai"
+checked_at = 2026-12-28
+source_url = "https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html"
+
+[[approved_locations]]
+code = "aws-ap-south-2"
+description = "Amazon Bedrock in Hyderabad"
+checked_at = 2026-12-28
+source_url = "https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html"

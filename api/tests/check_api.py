@@ -47,6 +47,14 @@ for name, o in operations(gateway):
         if "example" in c: bad += [f"{name} {p}" for p in problems(c["schema"], c["example"])]
 check("Every example matches its own definition", not bad, bad[:3])
 
+def empty_values(s, at=""):
+    """A comma inside unquoted YAML text splits it, leaving a stray key with no value. Examples may hold null."""
+    if isinstance(s, dict):
+        return [f"{at}.{k}" for k, v in s.items() if v is None and k not in ("default", "const")] +                [x for k, v in s.items() if k not in ("example", "examples") for x in empty_values(v, f"{at}.{k}")]
+    return [x for i, v in enumerate(s) for x in empty_values(v, f"{at}[{i}]")] if isinstance(s, list) else []
+broken = empty_values(gateway, "gateway") + empty_values(control, "control")
+check("No definition holds a stray key from broken YAML", not broken, broken[:3])
+
 known = set(sql("select distinct permission from tenancy.role_permissions").split())
 used = {p for _, o in operations(control) for p in o["x-permission"].split(" or ")} - {"public", "signed_in", "refresh_cookie"}
 check("Every permission an address needs is held by some role", used <= known, used - known)

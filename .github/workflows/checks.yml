@@ -155,6 +155,12 @@ jobs:
           echo "$out"
           test "$code" = 2 && echo "$out" | grep -q "ALLOW_TRIAL_PARTS_IN_PRODUCTION=true"
           test "$(docker compose ps --format '{{.Health}}' | grep -cv healthy)" = 0
+      - name: A database of another region stops the start
+        run: |
+          set +e
+          out="$(docker compose run --rm --no-deps -e REGION=eu control 2>&1)"; code=$?
+          echo "$out"
+          test "$code" = 2 && echo "$out" | grep -q "A copy never moves to another region"
       - name: A wrong setting stops a service with a clear message
         run: |
           set +e

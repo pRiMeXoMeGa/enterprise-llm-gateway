@@ -26,6 +26,21 @@ docker compose down --volumes      # stop, and delete the data and the secrets
 
 All are open only to your own computer. To change a setting, copy `.env.example` to `.env`.
 
+### The region
+
+Each copy serves one region, set by `REGION` (`uae` to start). Its settings file in
+`packages/shared/src/llm_shared/regions` lists the time zone, currency, language, approved locations and the
+addresses of providers that process requests there. Every part checks its addresses against that file when it
+starts, and stops if one does not belong to the region. Names inside the copy's own network, such as
+`postgres` or `localhost`, are always allowed.
+
+A real deployment uses its own copy of the file, named by `REGION_FILE`, with its own web address and the exact
+addresses of its database, fast store and mail server in `service_hosts`. Cloud addresses rarely show their
+region, so the file lists each one by name.
+
+On its first start Control writes the region into the database. A later start with another region, time zone,
+currency or `PUBLIC_URL` is refused: a copy never moves to another region.
+
 ## Trying it without any account
 
 Three built-in stand-ins replace outside services, so nothing outside this computer is needed:
@@ -90,6 +105,25 @@ Change the database only through a new file in `database/migrations/versions`. N
 released. Change `database/schema.sql` in the same way: a test checks that both build the same database.
 After a change, rebuild the Control API file with `api/tools/build_control_api.py`, as
 [API](docs/architecture/api.md#run-the-tests) explains.
+
+## Reaching the database
+
+Code reaches the database only through `services/control/src/llm_control/database.py`. A test fails if
+anything else opens a connection, apart from the migration step and the example data.
+
+```python
+with db.read(organization_id, actor) as tx:  # read only
+    rows = tx.rows("select id, name from tenancy.projects")
+with db.change(organization_id, actor) as tx:  # saved only together with its audit entry
+    tx.execute("update tenancy.projects set name = %s where id = %s", [name, project_id])
+    tx.audit("project.change", "project", project_id, before=old, after=new)
+```
+
+- Each transaction is for one organization. Row-level security then shows only that organization's rows.
+- Work across the whole region must be named in `REGION_WIDE`, together with the logins allowed to do it.
+- A change without an audit entry is undone. A failed audit entry undoes the change.
+- The connections are normal ones, used from threads, because psycopg's async mode does not work on Windows.
+  Endpoints that use the database are plain `def` functions, which FastAPI runs in threads.
 
 ## Rules
 

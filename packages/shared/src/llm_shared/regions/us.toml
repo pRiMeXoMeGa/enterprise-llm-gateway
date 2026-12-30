@@ -1,0 +1,29 @@
+# The US region. One file describes each region; the code is the same everywhere.
+# Checked on 2026-12-28 against docs/architecture/regions.md. Step 1.35 checks it again before the region opens.
+# web_address is an example. A real deployment sets its own, through its own file named by REGION_FILE.
+
+name = "us"
+web_address = "https://us.example.com"
+time_zone = "America/New_York"
+currency = "USD"
+language = "en"
+
+service_hosts = []
+
+# Never a Bedrock profile that starts with "global.".
+provider_hosts = [
+  "us.api.openai.com",                        # OpenAI's US address
+  "bedrock-runtime.us-east-1.amazonaws.com",  # Amazon Bedrock in N. Virginia
+]
+
+[[approved_locations]]
+code = "openai-us"
+description = "OpenAI, processing in the US"
+checked_at = 2026-12-28
+source_url = "https://developers.openai.com/api/docs/guides/data-residency"
+
+[[approved_locations]]
+code = "aws-us-east-1"
+description = "Amazon Bedrock in N. Virginia"
+checked_at = 2026-12-28
+source_url = "https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html"
