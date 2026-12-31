@@ -1,6 +1,6 @@
 # Step 1.14: Provider accounts and secrets
 
-**Finished:** December 31, 2026 · **Pull request:** to come · **Plan:** [release 1, step 1.14](../build-plan/release-1.md#114-provider-accounts-and-secrets)
+**Finished:** January 1, 2027 · **Pull request:** [#111](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/111) · **Plan:** [release 1, step 1.14](../build-plan/release-1.md#114-provider-accounts-and-secrets)
 
 ## In one sentence
 
