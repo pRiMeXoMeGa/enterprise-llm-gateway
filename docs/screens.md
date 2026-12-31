@@ -297,11 +297,11 @@ Ways to sign in, second step, recovery codes and devices.
 
 ### First setup of a region
 
-Three steps: own account, second step, emergency account. The link works once, for one hour.
+Three steps: own account, second step, emergency account. The link works once, for one hour. The second step shows a QR code and the same key as text, for people who cannot scan. Adding an app later, on the account page, looks the same.
 
 ![First step with name, email and password](../diagrams/screens/first-setup.png)
 
-![Second step with the authenticator app](../diagrams/screens/first-setup-code.png)
+![Second step: a QR code to scan with the authenticator app, the same key to type, and the code field](../diagrams/screens/first-setup-code.png)
 
 ![Third step with the emergency account](../diagrams/screens/first-setup-emergency.png)
 
