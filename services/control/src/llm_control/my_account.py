@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from llm_control.database import Actor, Database
+from llm_control.first_setup import SETUP_FINISHED
 from llm_shared.errors import ApiError
 
 USER_FIELDS = (
@@ -37,6 +38,13 @@ class MyAccount:
                 " where a.user_id = %s and (a.expires_at is null or a.expires_at > now())",
                 [user_id],
             )
+            owner = tx.row(
+                "select exists (select from identity.platform_owners where user_id = %s) as found", [user_id]
+            )
+            is_owner = bool(owner and owner["found"])
+            # How far the region's first setup is, for platform owners only: an owner with an app, and an
+            # emergency account.
+            setup = tx.row(SETUP_FINISHED) if is_owner else None
         shown = []
         for org in organizations:
             mine = [g for g in granted if g["organization_id"] == org["id"]]
@@ -52,7 +60,29 @@ class MyAccount:
                     "project_permissions": {k: sorted(v) for k, v in per_project.items()},
                 }
             )
-        return {"user": user, "organizations": shown}
+        return {
+            "user": user,
+            "organizations": shown,
+            "platform_owner": is_owner,
+            "region_setup_finished": bool(setup and setup["done"]) if is_owner else None,
+        }
+
+    def is_administrator(self, user_id: UUID, session_id: UUID) -> bool:
+        """A platform owner, or someone who manages an active organization they are an active member of."""
+        with self._db.region_wide("me.read", Actor("user", user_id, session_id=session_id)) as tx:
+            found = tx.row(
+                "select exists (select from identity.platform_owners where user_id = %(user)s)"
+                " or exists (select from tenancy.role_assignments a"
+                " join tenancy.role_permissions p on p.role_code = a.role_code"
+                " join tenancy.organization_members m"
+                " on m.organization_id = a.organization_id and m.user_id = a.user_id"
+                " join tenancy.organizations o on o.id = a.organization_id"
+                " where a.user_id = %(user)s and a.project_id is null and p.permission = 'organization.manage'"
+                " and (a.expires_at is null or a.expires_at > now()) and m.status = 'active' and o.status = 'active')"
+                " as found",
+                {"user": user_id},
+            )
+        return bool(found and found["found"])
 
     def change(self, user_id: UUID, session_id: UUID, ip: str, changes: dict[str, Any]) -> dict[str, Any]:
         """changes holds only checked fields from CHANGEABLE. The audit entry keeps the values before and after."""

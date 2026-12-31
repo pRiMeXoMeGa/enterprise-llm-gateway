@@ -29,6 +29,8 @@ API field names, error codes, audit log codes and developer documentation.
 - A misspelled text name stops the build.
 - Every language file must have the same texts.
 - Every page is checked once from right to left, using a made-up test language, before Arabic exists.
+  The test language is `ar-XB`: English, with every text marked as right to left. Open any page with `?lang=ar-XB` to see it.
+- The checks live in `web/admin/src/rules.test.ts`. They run with every build: text written straight into a page, the words left and right in styles, and language files with missing texts each stop it.
 - Charts, arrows and progress bars turn around too. Logos, code and phone numbers do not.
 - Leave space for longer text, and choose a font that also covers Arabic.
 

@@ -103,7 +103,7 @@ paths:
       summary: List the ways to sign in
       x-permission: public
       description: The website shows the Microsoft button only when microsoft is true. email is sign-in with an email address
-        and password, always there.
+        and password, always there. region is this copy's region, such as uae, so the page can name it.
       security: []
       responses:
         '200':
@@ -116,11 +116,14 @@ paths:
                 required:
                 - microsoft
                 - email
+                - region
                 properties:
                   microsoft:
                     type: boolean
                   email:
                     type: boolean
+                  region:
+                    type: string
         default:
           $ref: '#/components/responses/Error'
   /auth/sign-up:
@@ -465,9 +468,6 @@ paths:
             application/json:
               schema:
                 type: object
-                required:
-                - user
-                - organizations
                 properties:
                   user:
                     $ref: '#/components/schemas/User'
@@ -493,6 +493,26 @@ paths:
                             type: string
                         project_permissions:
                           type: object
+                  platform_owner:
+                    type: boolean
+                  has_second_step:
+                    type: boolean
+                  second_step_needed:
+                    type: boolean
+                    description: The account must add an authenticator app before anything else.
+                  region_setup_finished:
+                    type:
+                    - boolean
+                    - 'null'
+                    description: 'For platform owners only: whether the first setup is finished, with an owner''s app and
+                      an emergency account. Null for everyone else.'
+                required:
+                - user
+                - organizations
+                - platform_owner
+                - has_second_step
+                - second_step_needed
+                - region_setup_finished
         default:
           $ref: '#/components/responses/Error'
     patch:
@@ -5613,10 +5633,9 @@ paths:
       tags:
       - Operations
       summary: Show which built-in stand-ins this copy uses
-      x-permission: public
-      description: Names only, never an address or a secret. Open to everyone until sign-in exists; step 1.12 limits it to
-        administrators.
-      security: []
+      x-permission: signed_in
+      description: 'Names only, never an address or a secret. Only for administrators: platform owners, and people who manage
+        an active organization. Others get 403.'
       responses:
         '200':
           description: Done.

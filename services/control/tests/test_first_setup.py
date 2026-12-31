@@ -91,16 +91,23 @@ def test_done_when_an_empty_copy_gets_a_working_platform_owner_without_a_default
     assert opened.status_code == 200 and opened.json()["region"] == "uae"
     owner_email, helper_email = address(), address()
     assert make_owner(owner, link, owner_email).status_code == 201
-    assert owner.get("/api/v1/me").json()["user"]["status"] == "active"
+    me = owner.get("/api/v1/me").json()
+    assert me["user"]["status"] == "active"
+    # What the website needs to know to lead the owner on: the app comes first, then the emergency account.
+    assert (me["platform_owner"], me["has_second_step"], me["second_step_needed"]) == (True, False, True)
+    assert me["region_setup_finished"] is False
 
     # Part 2: nothing but the second step, until it is added.
     early = owner.post(f"{SETUP}/emergency-account", json={"display_name": "Omar", "email": helper_email})
     assert early.status_code == 403 and early.json()["error"]["code"] == "second_step_setup_needed"
     secret, _ = with_app(owner)
+    me = owner.get("/api/v1/me").json()
+    assert (me["has_second_step"], me["second_step_needed"], me["region_setup_finished"]) == (True, False, False)
 
     # Part 3: the emergency account, held by another person.
     r = owner.post(f"{SETUP}/emergency-account", json={"display_name": "Omar", "email": helper_email})
     assert r.status_code == 202, r.text
+    assert owner.get("/api/v1/me").json()["region_setup_finished"] is True
     chosen = token(mails(services, helper_email)[-1])
     helper = control()
     assert helper.post("/api/v1/auth/password/reset", json={"token": chosen, "password": GOOD}).status_code == 204

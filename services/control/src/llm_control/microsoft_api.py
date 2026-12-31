@@ -180,9 +180,9 @@ def microsoft_router(
         return waiting, browser
 
     @router.get("/auth/methods", name="listSignInMethods")
-    async def methods() -> dict[str, bool]:
-        """So the website shows the Microsoft button only when Microsoft sign-in is set up."""
-        return {"microsoft": microsoft is not None, "email": True}
+    async def methods() -> dict[str, bool | str]:
+        """So the website shows the Microsoft button only when Microsoft sign-in is set up, and names the region."""
+        return {"microsoft": microsoft is not None, "email": True, "region": settings.region}
 
     @router.get("/auth/microsoft/start", status_code=302, name="startMicrosoftSignIn")
     async def start(request: Request, return_to: Annotated[str | None, Query(max_length=500)] = None) -> Response:

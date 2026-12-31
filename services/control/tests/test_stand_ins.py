@@ -73,10 +73,9 @@ def test_production_with_real_services_starts(tmp_path: Path) -> None:
     assert s.stand_ins() == ["local_secret_store"]
 
 
-def test_the_trial_notice_names_the_stand_ins_and_nothing_else(tmp_path: Path) -> None:
+def test_the_trial_notice_is_not_shown_to_someone_signed_out(tmp_path: Path) -> None:
     s = load(ControlSettings, env(tmp_path, TEST_MODEL_URL="http://test-model:8010"))
+    assert s.stand_ins() == ["test_model", "local_mailbox", "local_secret_store"]
     with TestClient(create_app(s)) as client:
         r = client.get("/api/v1/stand-ins")
-    assert r.status_code == 200
-    assert r.json() == {"stand_ins": ["test_model", "local_mailbox", "local_secret_store"]}
-    assert "test-model" not in r.text and "mailpit" not in r.text
+    assert r.status_code == 401  # administrators see it: test_website_api.py

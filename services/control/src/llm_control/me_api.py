@@ -115,7 +115,8 @@ def me_router(
 
     @router.get("", name="getMe")
     async def get_me(session: setting_up) -> dict[str, Any]:
-        return await asyncio.to_thread(my.show, session.user_id, session.session_id)
+        found = await asyncio.to_thread(my.show, session.user_id, session.session_id)
+        return {**found, "has_second_step": session.has_second_step, "second_step_needed": session.second_step_needed}
 
     @router.patch("", name="changeMe")
     async def change_me(body: MeChange, request: Request, session: me) -> dict[str, Any]:

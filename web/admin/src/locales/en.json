@@ -1,8 +1,246 @@
 {
-  "start": {
-    "title": "LLM Gateway",
-    "status": "The services are running.",
-    "next": "The admin website comes in a later step."
+  "product": "LLM Gateway",
+  "regions": {
+    "uae": "UAE region",
+    "eu": "EU region",
+    "india": "India region",
+    "us": "US region"
+  },
+  "regionPromise": {
+    "uae": "This is the UAE region. Accounts, prompts and records stay in the country.",
+    "eu": "This is the EU region. Accounts, prompts and records stay in the European Union.",
+    "india": "This is the India region. Accounts, prompts and records stay in the country.",
+    "us": "This is the US region. Accounts, prompts and records stay in the country."
+  },
+  "art": {
+    "title": "Every AI request goes through one gate."
+  },
+  "common": {
+    "continue": "Continue",
+    "save": "Save changes",
+    "cancel": "Cancel",
+    "close": "Close",
+    "back": "Back",
+    "tryAgain": "Try again",
+    "loading": "Loading…",
+    "noData": "No data",
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "or": "or",
+    "required": "Fill in this field.",
+    "notEmail": "Enter an email address such as name@example.com.",
+    "codeShape": "Enter the six digits from your app, or a recovery code.",
+    "passwordRules": "Use at least 15 characters, or 8 once you have an authenticator app. A few unusual words in a row are easy to remember. Avoid passwords from data leaks, and your own name or email.",
+    "showMenu": "Open the menu",
+    "hideMenu": "Close the menu"
+  },
+  "errors": {
+    "unknown": "Something went wrong. Try again in a moment.",
+    "offline": "The website cannot reach the server. Check your connection and try again.",
+    "invalid_request": "Some values need fixing.",
+    "password_not_accepted": "This password is not accepted. Use at least 15 characters, or 8 once you have an authenticator app, and avoid passwords from data leaks and your own name or email.",
+    "too_many_tries": "Too many tries. Wait a few minutes and try again.",
+    "account_suspended": "This account is suspended. Ask your administrator.",
+    "already_linked": "This Microsoft account is already linked to another account here.",
+    "already_renewed": "This session was just renewed in another tab. Nothing changed.",
+    "changed_by_someone_else": "The password was just changed. Sign in again.",
+    "code_wrong": "This code is not right. Codes change every 30 seconds.",
+    "confirm_it_is_you": "Enter a code from your authenticator app to confirm it is you, then try again.",
+    "current_password_wrong": "The current password is wrong.",
+    "email_not_confirmed": "Confirm your email address first. Look for our mail.",
+    "email_taken": "This email address already has an account. Use another one.",
+    "invitation_for_another_address": "This invitation is for another email address. Sign in with that address, or ask for a new invitation.",
+    "kind_not_available": "Passkeys come in a later release. Use an authenticator app.",
+    "link_not_valid": "This link has expired or was already used. Ask for a new one.",
+    "member_suspended": "Your access to this organization is suspended. Ask its administrator.",
+    "microsoft_not_set_up": "Microsoft sign-in is not set up in this region.",
+    "microsoft_refused": "Microsoft sign-in did not work. Try again.",
+    "microsoft_cancelled": "Microsoft sign-in was cancelled.",
+    "sign_in_expired": "This sign-in took too long. Try again.",
+    "no_account": "There is no account for you here yet. Ask your administrator for an invitation, or sign in another way and link Microsoft to your account.",
+    "no_password": "This account signs in with Microsoft, so it has no password here.",
+    "no_second_step": "Your account has no second step to confirm with.",
+    "not_allowed": "You do not have permission to do this here. Ask your administrator.",
+    "not_found": "Nothing was found at this address.",
+    "not_signed_in": "Sign in first.",
+    "password_too_short": "Your password is shorter than 15 characters, which is allowed only with a second step. Choose a longer password before removing your last app.",
+    "second_step_expired": "This sign-in took too long. Sign in with your password again.",
+    "second_step_required": "Your account must keep a second step. Add another app before removing this one.",
+    "second_step_setup_needed": "Your account needs a second step. Add an authenticator app first.",
+    "setup_not_finished": "Finish the first setup before this: a platform owner with a second step, and an emergency account.",
+    "sign_in_failed": "The email address or the password is wrong.",
+    "tenant_not_approved": "Your company's Microsoft account is not set up here. Ask your administrator.",
+    "use_microsoft": "Your company signs in with Microsoft here. Use the Microsoft button.",
+    "wrong_origin": "Changes are accepted only from this website's own address."
+  },
+  "states": {
+    "emptyTitle": "Nothing here yet",
+    "errorTitle": "This could not be loaded",
+    "comingTitle": "This page comes in a later step",
+    "comingText": "The menu already shows it, because your role allows it. It is built in one of the next steps.",
+    "notFoundTitle": "Page not found",
+    "notFoundText": "There is no page at this address.",
+    "goHome": "Go to the start page"
+  },
+  "signIn": {
+    "title": "Sign in to LLM Gateway",
+    "intro": "Use your company account, or an email and password.",
+    "microsoft": "Sign in with Microsoft",
+    "submit": "Sign in with email",
+    "createAccount": "Create an account",
+    "forgot": "Forgot password?"
+  },
+  "secondStep": {
+    "title": "Enter the code from your app",
+    "intro": "Open your authenticator app and enter the six-digit code for LLM Gateway.",
+    "code": "Six-digit code",
+    "recoveryHint": "No phone with you? Enter one of your recovery codes instead.",
+    "startAgain": "Sign in again"
+  },
+  "signUp": {
+    "title": "Create an account",
+    "intro": "You need an invitation from an organization to use the product.",
+    "submit": "Create account",
+    "haveAccount": "Already have an account? Sign in",
+    "sentTitle": "Check your email",
+    "sentText": "If the address can get a new account, we sent a link to confirm it. The link works for 24 hours.",
+    "withInvitation": "This account will join the organization that invited you."
+  },
+  "verifyEmail": {
+    "title": "Confirming your address",
+    "doneTitle": "Your address is confirmed",
+    "doneText": "You can sign in now.",
+    "signIn": "Sign in"
+  },
+  "waiting": {
+    "title": "You are signed in, but not part of an organization yet",
+    "text": "Ask an administrator of your organization to invite you. The invitation comes by email, and its link brings you straight in.",
+    "signOut": "Sign out"
+  },
+  "invitation": {
+    "title": "You are invited",
+    "text": "Sign in with the address the invitation was sent to, or create an account with it.",
+    "accepting": "Joining the organization…",
+    "signIn": "Sign in and join",
+    "signUp": "Create an account and join"
+  },
+  "forgot": {
+    "title": "Forgot password",
+    "intro": "Enter your email address. If it has an account, we send a link to choose a new password.",
+    "submit": "Send the link",
+    "sentTitle": "Check your email",
+    "sentText": "If the address has an account, a link is on its way. It works for 30 minutes.",
+    "back": "Back to sign-in"
+  },
+  "newPassword": {
+    "title": "Choose a new password",
+    "chooseTitle": "Choose your password",
+    "intro": "After this, you are signed out on every device.",
+    "chooseIntro": "Your account was made for you. Choose a password to start using it.",
+    "password": "New password",
+    "submit": "Save the password",
+    "doneTitle": "Your password is saved",
+    "doneText": "Sign in with it now.",
+    "signIn": "Sign in"
+  },
+  "setup": {
+    "steps": {
+      "account": "Your account",
+      "code": "Second step",
+      "emergency": "Emergency account",
+      "label": "Step {{current}} of {{total}}"
+    },
+    "account": {
+      "title": "Set up the {{region}}",
+      "intro": "You will be its platform owner. This link works once, until {{time}}.",
+      "submit": "Continue",
+      "checking": "Checking the link…"
+    },
+    "code": {
+      "title": "Protect your account",
+      "intro": "Add LLM Gateway to your authenticator app with this key.",
+      "key": "Key for your authenticator app",
+      "openApp": "Open in an authenticator app on this device",
+      "code": "Six-digit code from the app",
+      "next": "Next you get ten recovery codes. Print them and keep them in a safe place."
+    },
+    "recovery": {
+      "title": "Keep your recovery codes",
+      "intro": "Each code works once, when your phone is not with you. They are shown only now.",
+      "copy": "Copy the codes",
+      "copied": "Copied",
+      "print": "Print",
+      "kept": "I have kept them"
+    },
+    "emergency": {
+      "title": "Add an emergency account",
+      "intro": "It opens the door when yours does not work. Give it to another person you trust.",
+      "displayName": "Name of the other person",
+      "email": "Their email",
+      "submit": "Finish the setup",
+      "sentTitle": "Setup is finished",
+      "sentText": "{{email}} gets a link, for 7 days, to choose a password. This region is ready.",
+      "start": "Go to the start page",
+      "hint": "They get a link to choose a password and a second step.",
+      "note": "This step cannot be skipped. Every use of the account sends an alert."
+    }
+  },
+  "protect": {
+    "title": "Add a second step",
+    "intro": "Your account needs an authenticator app before you can go on."
+  },
+  "frame": {
+    "search": "Find a page",
+    "searchShortcut": "Ctrl K",
+    "searchTitle": "Go to a page",
+    "searchEmpty": "No page has this name.",
+    "notifications": "Notifications",
+    "noNotifications": "No notifications yet.",
+    "account": "Your account",
+    "myAccount": "My account",
+    "signOut": "Sign out",
+    "organization": "Organization",
+    "switchOrganization": "Switch organization",
+    "theme": "Look",
+    "themes": {
+      "system": "Like this device",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "skip": "Skip to the content",
+    "mainMenu": "Main menu"
+  },
+  "menu": {
+    "home": "Start",
+    "usage": "Usage",
+    "access": "Access",
+    "control": "Control",
+    "region": "Region",
+    "overview": "Overview",
+    "requests": "Requests",
+    "reliability": "Reliability",
+    "cost": "Cost",
+    "playground": "Playground",
+    "people": "People",
+    "projects": "Projects",
+    "keys": "API keys",
+    "accessRequests": "Access requests",
+    "models": "Models",
+    "budgets": "Budgets",
+    "alerts": "Alerts",
+    "stop": "Emergency stop",
+    "audit": "Audit log",
+    "settings": "Settings",
+    "organizations": "Organizations",
+    "regionModels": "Models and prices"
+  },
+  "home": {
+    "title": "Hello, {{name}}",
+    "intro": "This is the start page of {{organization}}. Choose a page in the menu.",
+    "ownerIntro": "You are a platform owner of the {{region}}.",
+    "finishSetup": "Finish the first setup of this region",
+    "finishSetupText": "An emergency account is still missing. Platform work waits until it is added."
   },
   "trial": {
     "title": "This copy is for trying the product",
@@ -10,5 +248,50 @@
     "test_model": "Test model: answers are made up.",
     "local_mailbox": "Local mailbox: mail stays on this computer and is never sent.",
     "local_secret_store": "Local secret store: secrets are kept in an encrypted file on this computer."
+  },
+  "account": {
+    "title": "My account",
+    "about": "About you",
+    "aboutText": "Your administrator decides your role.",
+    "language": "Language",
+    "languages": {
+      "en": "English"
+    },
+    "role": "Role",
+    "saved": "Saved",
+    "ways": "Ways to sign in",
+    "waysText": "You can use both. We never connect them without asking you.",
+    "microsoft": "Microsoft",
+    "linkMicrosoft": "Link Microsoft",
+    "emailPassword": "Email and password",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "passwordChanged": "Your password is changed. Other devices are signed out.",
+    "secondStep": "Second step",
+    "secondStepText": "Administrators cannot switch it off.",
+    "app": "Authenticator app",
+    "appOnSince": "On since {{date}}",
+    "noApp": "No app yet",
+    "addApp": "Add an app",
+    "removeApp": "Remove",
+    "appLabel": "Name for this app",
+    "appLabelDefault": "Phone",
+    "confirmTitle": "Confirm it is you",
+    "confirmText": "Enter a code from your authenticator app or a recovery code. Then try again.",
+    "devices": "Your devices",
+    "devicesText": "Sign out a device that you do not know.",
+    "device": "Device",
+    "signedInWith": "Signed in with",
+    "methods": {
+      "microsoft": "Microsoft",
+      "password": "Password"
+    },
+    "lastUsed": "Last used",
+    "thisDevice": "This device",
+    "unknownDevice": "Unknown device",
+    "signOutDevice": "Sign out",
+    "signOutEverywhere": "Sign out everywhere",
+    "confirmMicrosoft": "Signed in with Microsoft? Confirm with Microsoft instead"
   }
 }

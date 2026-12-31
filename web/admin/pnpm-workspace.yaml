@@ -1,2 +1,6 @@
 # A new version is installed only after it has been out for a week (in minutes), as CLAUDE.md asks.
 minimumReleaseAge: 10080
+# The API type generator is a package of its own: openapi-typescript does not accept TypeScript 7 yet, so it uses
+# 5.9 there. Its output works with 7.
+packages:
+  - tools/api-types

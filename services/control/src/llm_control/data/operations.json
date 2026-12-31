@@ -592,7 +592,7 @@
   "second_factor": false
  },
  "listStandIns": {
-  "permission": "public",
+  "permission": "signed_in",
   "second_factor": false
  },
  "listStops": {

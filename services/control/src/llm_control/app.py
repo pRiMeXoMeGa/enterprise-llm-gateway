@@ -4,9 +4,11 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
+from llm_control.access import SignedIn, signed_in
 from llm_control.accounts import Accounts
 from llm_control.audit_api import audit_router
 from llm_control.audit_log import AuditLog, FingerprintFolder
@@ -28,7 +30,7 @@ from llm_control.origin import SameOriginOnly
 from llm_control.passwords import leaked, stand_in_hash
 from llm_control.pending_sign_in import PendingSignIns
 from llm_control.people import People
-from llm_control.permissions import Permissions
+from llm_control.permissions import NOT_ALLOWED, Permissions
 from llm_control.projects import Projects
 from llm_control.projects_api import projects_router
 from llm_control.second_steps import SecondSteps
@@ -109,7 +111,8 @@ def create_app(settings: ControlSettings) -> FastAPI:
             guard,
         )
     )
-    app.include_router(me_router(settings, accounts, sessions, MyAccount(sign_in_db), throttle, second_steps))
+    my = MyAccount(sign_in_db)
+    app.include_router(me_router(settings, accounts, sessions, my, throttle, second_steps))
     app.include_router(setup_router(settings, sessions, setup, throttle, mails))
     app.include_router(sign_in_settings_router(guard, sign_in_settings))
     organizations = Organizations(platform_db, settings.region_settings())
@@ -123,8 +126,12 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app.include_router(projects_router(guard, Projects(db, settings.region_settings(), str(settings.public_url))))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
-    async def list_stand_ins() -> dict[str, list[str]]:
-        # Open to everyone until sign-in exists. Step 1.12 limits it to administrators.
+    async def list_stand_ins(
+        session: Annotated[SignedIn, Depends(signed_in(settings.session_key, sessions))],
+    ) -> dict[str, list[str]]:
+        """Only for administrators: platform owners and those who manage an organization."""
+        if not await asyncio.to_thread(my.is_administrator, session.user_id, session.session_id):
+            raise NOT_ALLOWED
         return {"stand_ins": settings.stand_ins()}
 
     check_routes(api_routes(app))  # every route of an organization or the region has its permission check
