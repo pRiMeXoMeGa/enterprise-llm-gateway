@@ -41,6 +41,16 @@ def _email_taken(tx: Transaction, email: str) -> bool:
     return bool(found and found["found"])
 
 
+# Whether the region's first setup is finished: a platform owner with a working second step, and an emergency
+# account. The one place this is decided.
+SETUP_FINISHED = (
+    "select exists (select from identity.platform_owners o where not o.is_emergency_account"
+    " and exists (select from identity.second_factors f where f.user_id = o.user_id"
+    " and f.confirmed_at is not null))"
+    " and exists (select from identity.platform_owners where is_emergency_account) as done"
+)
+
+
 class FirstSetup:
     def __init__(self, db: Database, accounts: Accounts, limits: SessionLimits, region: str) -> None:
         self._db = db
@@ -154,10 +164,5 @@ class FirstSetup:
     def finished(self) -> bool:
         """A platform owner with a working second step, and an emergency account. Platform work waits for it."""
         with self._db.region_wide("setup.link", SYSTEM) as tx:
-            found = tx.row(
-                "select exists (select from identity.platform_owners o where not o.is_emergency_account"
-                " and exists (select from identity.second_factors f where f.user_id = o.user_id"
-                " and f.confirmed_at is not null))"
-                " and exists (select from identity.platform_owners where is_emergency_account) as done"
-            )
+            found = tx.row(SETUP_FINISHED)
         return bool(found and found["done"])

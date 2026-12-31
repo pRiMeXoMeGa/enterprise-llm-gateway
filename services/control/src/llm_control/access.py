@@ -36,6 +36,7 @@ class SignedIn:
     session_id: UUID
     user_id: UUID
     has_second_step: bool
+    second_step_needed: bool = False  # the account must add an app before anything else
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,8 @@ class SignInCheck:
             checked = state.second_step_at
             if checked is None or checked < datetime.now(UTC) - CONFIRM_EVERY:
                 raise CONFIRM_FIRST
-        return SignedIn(found.session_id, found.user_id, state.has_second_step)
+        needed = state.needs_second_step and not state.has_second_step
+        return SignedIn(found.session_id, found.user_id, state.has_second_step, needed)
 
 
 def signed_in(

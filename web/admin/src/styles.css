@@ -1,56 +1,102 @@
-/* Colors from docs/screens.md. The dark version uses other values, not a second design. */
+/* The look from docs/screens.md: black, white and grey for the frame; color belongs to the data. The dark version
+   uses other values, not a second design. Fonts are served by this website itself, never from another address. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/red-hat-mono";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --text: #0a0d14;
-  --quiet: #5b6270;
-  --line: #e6e8ec;
-  --page: #ffffff;
-  color-scheme: light dark;
+  --background: #ffffff;
+  --foreground: #0a0d14;
+  --muted: #f4f5f7;
+  --muted-foreground: #5b6270;
+  --border: #e6e8ec;
+  --input: #d4d7dd;
+  --ring: #0a0d14;
+  --primary: #0a0d14;
+  --primary-foreground: #ffffff;
+  --destructive: #c4321b;
+  --destructive-foreground: #ffffff;
+  --sidebar: #fafafb;
+  --link: #2f4fe0;
+  --data-blue: #2f4fe0;
+  --data-teal: #0e9f95;
+  --data-gold: #e9a100;
+  --data-coral: #e4573d;
+  --art: #0a0d14;
+  --art-quiet: #2b303d;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #f3f4f6;
-    --quiet: #a3a9b5;
-    --line: #2a2f3a;
-    --page: #0a0d14;
+.dark {
+  --background: #0a0d14;
+  --foreground: #f3f4f6;
+  --muted: #151924;
+  --muted-foreground: #a3a9b5;
+  --border: #2a2f3a;
+  --input: #3a404d;
+  --ring: #f3f4f6;
+  --primary: #f3f4f6;
+  --primary-foreground: #0a0d14;
+  --destructive: #f0735c;
+  --destructive-foreground: #0a0d14;
+  --sidebar: #0f131c;
+  --link: #8ea2ff;
+  --art: #05070b;
+  --art-quiet: #222733;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-link: var(--link);
+  --color-data-blue: var(--data-blue);
+  --color-data-teal: var(--data-teal);
+  --color-data-gold: var(--data-gold);
+  --color-data-coral: var(--data-coral);
+  --color-art: var(--art);
+  --color-art-quiet: var(--art-quiet);
+  --font-sans: "Hanken Grotesk Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono Variable", ui-monospace, monospace;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
   }
-}
-
-body {
-  margin: 0;
-  background: var(--page);
-  color: var(--text);
-  font-family: "Hanken Grotesk", system-ui, sans-serif;
-  line-height: 1.5;
-}
-
-.start {
-  max-inline-size: 40rem;
-  margin-inline: auto;
-  padding-block: 4rem;
-  padding-inline: 1rem;
-  border-block-end: 1px solid var(--line);
-}
-
-.quiet {
-  color: var(--quiet);
-}
-
-/* The trial notice: a word and a frame, never color alone. */
-.trial {
-  margin-block-end: 2rem;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-inline-start: 4px solid var(--text);
-  border-radius: 6px;
-}
-
-.trial h2 {
-  margin-block: 0 0.5rem;
-  font-size: 1rem;
-}
-
-.trial ul {
-  margin-block: 0.5rem 0;
-  padding-inline-start: 1.25rem;
+  html {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+  /* Arabic, and the made-up right-to-left test language, take the font made for Arabic first. */
+  html[dir="rtl"] {
+    font-family: "IBM Plex Sans Arabic", "Hanken Grotesk Variable", system-ui, sans-serif;
+  }
+  body {
+    margin: 0;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }

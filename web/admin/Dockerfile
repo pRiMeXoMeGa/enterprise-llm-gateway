@@ -3,6 +3,8 @@ FROM node:24.24.0-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f
 WORKDIR /src
 RUN corepack enable pnpm
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+# The workspace also holds the small tool that makes the API types; pnpm needs its list to install.
+COPY tools/api-types/package.json tools/api-types/
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build

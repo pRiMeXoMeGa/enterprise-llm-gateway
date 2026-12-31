@@ -508,8 +508,8 @@ def test_a_proved_microsoft_only_domain_keeps_password_sign_in_away(
 
 
 def test_the_website_can_ask_whether_microsoft_is_set_up(control: Client, ms: TestClient) -> None:
-    assert control().get("/api/v1/auth/methods").json() == {"microsoft": False, "email": True}
-    assert ms.get("/api/v1/auth/methods").json() == {"microsoft": True, "email": True}
+    assert control().get("/api/v1/auth/methods").json() == {"microsoft": False, "email": True, "region": "uae"}
+    assert ms.get("/api/v1/auth/methods").json() == {"microsoft": True, "email": True, "region": "uae"}
 
 
 def test_what_a_microsoft_sign_in_changes_is_in_the_organizations_own_log(

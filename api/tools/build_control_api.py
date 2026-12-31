@@ -259,7 +259,7 @@ O = "/organizations/{organization_id}"
 group("Sign-in", "Microsoft company sign-in, or email and password. Replies never reveal whether an email address has an account.")
 op("get", "/auth/microsoft/start", "startMicrosoftSignIn", "Go to Microsoft sign-in", "public", status=302, filters=["return_to"], notes="return_to accepts only addresses inside this website. Sets the cookie __Host-microsoft, which ties the sign-in to this browser for 10 minutes. Without Microsoft sign-in set up, goes to /sign-in#error=microsoft_not_set_up.")
 op("get", "/auth/microsoft/callback", "finishMicrosoftSignIn", "Return from Microsoft sign-in", "public", status=302, filters=["code", "state", "error"], notes="Microsoft sends the browser here. The ID token is checked: signature, issuer, audience, nonce and times, and the tenant must be approved by an organization. People are known by tenant and object ID, never by email. Goes on to return_to, to /sign-in/second-step when a code from the person's app is still needed, or to /sign-in#error=<code> (tenant_not_approved, no_account, account_suspended, microsoft_refused, microsoft_cancelled, sign_in_expired). Also ends the trips of linkMicrosoft and createMicrosoftTenant.")
-op("get", "/auth/methods", "listSignInMethods", "List the ways to sign in", "public", reply=obj(microsoft="b", email="b"), notes="The website shows the Microsoft button only when microsoft is true. email is sign-in with an email address and password, always there.")
+op("get", "/auth/methods", "listSignInMethods", "List the ways to sign in", "public", reply=obj(microsoft="b", email="b", region="s"), notes="The website shows the Microsoft button only when microsoft is true. email is sign-in with an email address and password, always there. region is this copy's region, such as uae, so the page can name it.")
 op("post", "/auth/sign-up", "signUp", "Create an account with email and password", "public", body=obj(email="s", password="secret", display_name="s", invitation_token_="secret"), status=202)
 op("post", "/auth/verify-email", "verifyEmail", "Confirm an email address", "public", body=obj(token="secret"))
 op("post", "/auth/sign-in", "signIn", "Sign in with email and password", "public", body=obj(email="s", password="secret"), reply=obj(status={"type": "string", "enum": ["signed_in", "second_factor_needed"]}), notes="With an authenticator app, the answer is second_factor_needed and no session starts yet: finishSecondFactor follows within 5 minutes.")
@@ -275,8 +275,11 @@ op("post", "/setup/owner", "createFirstOwner", "Create the first platform owner"
 op("post", "/setup/emergency-account", "createEmergencyAccount", "Add an emergency account", "region.manage", body=obj(display_name="s", email="s"), status=202, step_up=True, notes="Platform owners only. The other person gets a link, for 7 days, to choose a password, and then must add a second step. Setup is finished only after this step. Every sign-in of the account alerts all platform owners by email.")
 
 group("My account", "What a signed-in person can do for themselves.")
-op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "required": ["user", "organizations"], "properties": {
-    "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}}})
+op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "properties": {
+    "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}, "platform_owner": {"type": "boolean"},
+    "has_second_step": {"type": "boolean"}, "second_step_needed": {"type": "boolean", "description": "The account must add an authenticator app before anything else."},
+    "region_setup_finished": {"type": ["boolean", "null"], "description": "For platform owners only: whether the first setup is finished, with an owner's app and an emergency account. Null for everyone else."}},
+    "required": ["user", "organizations", "platform_owner", "has_second_step", "second_step_needed", "region_setup_finished"]})
 op("patch", "/me", "changeMe", "Change my name, language, time zone or release notes choice", "signed_in", body="UserChange", reply="User", notes="An empty language or time zone means the organization's.")
 op("post", "/me/confirm", "confirmSecondFactor", "Repeat the second factor before a sensitive action", "signed_in", body=obj(code="secret"), notes="A code from the app or a recovery code. Operations marked x-second-factor then work for 10 minutes; before that they answer 403 confirm_it_is_you.")
 op("post", "/me/password", "changePassword", "Change my password", "signed_in", body=obj(current_password="secret", new_password="secret"), step_up=True, notes="Ends every other session; this one stays. Wrong current passwords count like wrong sign-ins.")
@@ -425,9 +428,9 @@ op("post", O + "/playground/conversations/{conversation_id}/messages", "sendMess
 op("post", O + "/playground/embeddings", "tryEmbeddings", "Try an embedding model", "playground.use", body=obj(model="s", input="l"), reply=obj(result="o"), status=200)
 
 group("Operations", "Health, alerts, settings history and the audit log.")
-op("get", "/stand-ins", "listStandIns", "Show which built-in stand-ins this copy uses", "public",
+op("get", "/stand-ins", "listStandIns", "Show which built-in stand-ins this copy uses", "signed_in",
    reply=obj(stand_ins={"type": "array", "items": {"type": "string", "enum": ["test_model", "local_mailbox", "local_secret_store"]}}),
-   notes="Names only, never an address or a secret. Open to everyone until sign-in exists; step 1.12 limits it to administrators.")
+   notes="Names only, never an address or a secret. Only for administrators: platform owners, and people who manage an active organization. Others get 403.")
 op("get", O + "/health", "getHealth", "Show the health of each deployment", "usage.read", reply="HealthCheck", paged=True)
 crud(O + "/notification-channels", "channel", "channels", "Channel", "alerts.read", "alerts.manage", "lud")
 op("post", O + "/notification-channels", "createChannel", "Add a notification channel", "alerts.manage", body=obj(kind="s", name="s", address_="secret"), reply="Channel", notes="A webhook address is saved in the vault and never returned.")

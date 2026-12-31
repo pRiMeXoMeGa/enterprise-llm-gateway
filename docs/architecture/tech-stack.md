@@ -108,9 +108,27 @@ From step 1.02, the lock files `uv.lock` and `web/admin/pnpm-lock.yaml` hold the
 
 Added in step 1.08, on December 30, 2026: joserfc 1.8.0 (BSD 3-Clause) to check Microsoft's tokens, httpx 0.29.0 to call Microsoft, and dnspython 2.9.2 (ISC) to look up the DNS record that proves a company domain.
 
+Added in step 1.12, on December 31, 2026, for the website:
+
+| Library | Version | License | Why |
+| --- | --- | --- | --- |
+| @tanstack/react-router | 1.172.1 | MIT | Pages and addresses, with typed links |
+| @tanstack/react-query | 5.108.9 | MIT | Loads and caches what the API answers |
+| openapi-fetch | 0.17.0 | MIT | Calls the API with the types made from the API file |
+| @base-ui/react | 1.10.0 | MIT | Menus, dialogs and popovers that work with a keyboard and a screen reader |
+| class-variance-authority, clsx, tailwind-merge | 0.7.1, 2.1.1, 3.7.3 | Apache 2.0, MIT, MIT | The small helpers shadcn/ui parts are written with |
+| lucide-react | 1.96.0 | ISC | Icons |
+| zod | 4.6.7 | MIT | Checks form values before they are sent |
+| tailwindcss, @tailwindcss/vite, tw-animate-css | 4.3.5, 4.3.5, 1.5.0 | MIT | Styles |
+| Hanken Grotesk, Red Hat Mono, IBM Plex Sans Arabic (Fontsource) | 5.3.1 | SIL Open Font License | The fonts from Screens, served by the product itself, so no page calls a font service |
+| @axe-core/playwright | 4.14.1 | MPL 2.0 | Tests only: the accessibility check. MPL 2.0 asks that changes to its own files are shared; we use it unchanged |
+| openapi-typescript | 7.13.0 | MIT | Makes `src/api/schema.d.ts` from the API file. It lives in its own small package, `web/admin/tools/api-types`, with TypeScript 5.9, because it does not accept TypeScript 7 yet |
+
+The shadcn/ui parts are written into `web/admin/src/components/ui` in shadcn's form, with its settings in `components.json`. They are ours to change, as shadcn/ui intends.
+
 Images: PostgreSQL 18.7, Valkey 9.2.2, Mailpit 1.35.1, Python 3.14.11 slim and nginx 1.31.11 Alpine, each pinned to its exact digest.
 
-psycopg uses the LGPL 3.0 license. That is fine here, because the product uses the library without changing it. Every other library uses MIT, BSD, ISC or Apache 2.0. ISC says the same as MIT in fewer words.
+psycopg uses the LGPL 3.0 license. That is fine here, because the product uses the library without changing it. The accessibility check, used in tests only, uses MPL 2.0 and the fonts use the SIL Open Font License. Every other library uses MIT, BSD, ISC or Apache 2.0. ISC says the same as MIT in fewer words.
 
 ## Versions tested
 
@@ -129,7 +147,7 @@ The stack check of December 28, 2026 used these:
 | authlib | 1.10.0 | zod | 4.6.7 |
 | argon2-cffi | 25.1.0 | vitest | 5.1.2 |
 
-shadcn/ui was chosen after this test and has not been tried with the other pieces yet.
+shadcn/ui was chosen after this test. Step 1.12 tried it with the other pieces, on Base UI.
 
 Releases use a lock file with exact versions. Updates are proposed automatically and merged only after the tests pass.
 
