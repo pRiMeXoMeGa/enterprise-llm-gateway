@@ -1251,6 +1251,16 @@ language sql stable as $$
   where altered or unlinked or gap order by position limit 1
 $$;
 
+-- The newest position and fingerprint of each log, for the Worker to copy to a separate place every hour.
+create function ops.audit_heads()
+returns table (organization_id uuid, last_position bigint, entry_hash bytea)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select distinct on (e.organization_id) e.organization_id, e.position, e.entry_hash
+  from ops.audit_events e order by e.organization_id, e.position desc
+$$;
+revoke execute on function ops.audit_heads() from public;
+grant execute on function ops.audit_heads() to app_worker;
+
 -- ---------------------------------------------------------------------------
 -- Trial mode: the built-in test model works only while the region is a trial
 -- ---------------------------------------------------------------------------

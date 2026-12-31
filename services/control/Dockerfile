@@ -17,7 +17,8 @@ COPY --from=build /app/.venv /app/.venv
 # The database changes, and an empty folder for the first-start secrets owned by the service user.
 COPY database/migrations /app/database/migrations
 RUN mkdir /secrets && chown 10001:10001 /secrets
-# The secret store's folder, owned by the service user so a new volume starts with the right owner.
-RUN mkdir -p /var/lib/llm-vault && chown 10001:10001 /var/lib/llm-vault
+# The folders of the secret store and the audit fingerprints, owned by the service user so a new volume starts
+# with the right owner.
+RUN mkdir -p /var/lib/llm-vault /var/lib/llm-audit && chown 10001:10001 /var/lib/llm-vault /var/lib/llm-audit
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001

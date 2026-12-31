@@ -445,8 +445,11 @@ op("post", O + "/settings-releases/{version}/restore", "askRestore", "Ask to ret
 op("post", O + "/settings-releases/{version}/approve", "approveRestore", "Approve a restore", "settings.restore", reply="SettingsRelease", status=200, step_up=True, notes="Refused for the person who asked.")
 op("post", O + "/settings-check", "checkSettings", "Find missing or broken settings", "settings.read", reply=obj(problems={"type": "array", "items": obj(area="s", message="s")}), status=200)
 op("get", O + "/gateway-instances", "listInstances", "Show which settings each Gateway copy uses", "settings.read", reply="GatewayInstance", paged=True)
-op("get", O + "/audit-events", "listAuditEvents", "Search the audit log", "audit.read", reply="AuditEvent", paged=True, filters=["from", "until", "actor_id", "action", "resource_kind", "include_reads"], csv=True)
-op("post", O + "/audit-events/verify", "verifyAudit", "Check that the audit log is intact", "audit.read", reply=obj(is_intact="b", first_broken_position={"type": ["integer", "null"]}), status=200)
+op("get", O + "/audit-events", "listAuditEvents", "Search the audit log", "audit.read", reply="AuditEvent", paged=True, filters=["from", "until", "actor_id", "action", "resource_kind", "succeeded", "include_reads"], csv=True,
+   notes="Newest first. Changes only, unless include_reads is true: reads, checks, exports and refused tries are kept too. succeeded false finds what failed or was refused. Values whose name says they hold a secret show as [removed]. With Accept: text/csv, every entry found, up to 100000, as a file; a cell that a spreadsheet would run as a formula starts with '. Each export is written down as a read.")
+op("post", O + "/audit-events/verify", "verifyAudit", "Check that the audit log is intact", "audit.read",
+   reply=obj(is_intact="b", first_broken_position={"type": ["integer", "null"]}, entries="i", last_copied_at={"type": ["string", "null"], "format": "date-time"}), status=200,
+   notes="Checks that no entry was changed or removed, and that every newest fingerprint copied to the separate place, every hour, is still there unchanged: so an end cut off is found too. first_broken_position is the first entry that is wrong or missing. last_copied_at is null until the first copy. The check is written down as a read.")
 
 group("Region", "For platform owners only. Applies to this region and no other.")
 op("get", "/region/organizations", "listOrganizations", "List organizations", "region.manage", reply="Organization", paged=True)

@@ -155,10 +155,10 @@ def test_first_sign_in_creates_the_person_in_the_organization(
         services,
         database,
         "select count(*) from ops.audit_events where resource_id = %s"
-        " and action in ('account.microsoft_first_sign_in', 'account.microsoft_sign_in')",
+        " and action = 'account.microsoft_sign_in' and (after_value->>'first_sign_in')::boolean",
         [str(user)],
     )
-    assert audits == 2
+    assert audits == 1  # one entry: the account is made and the person signed in, saved together
 
 
 def test_return_to_stays_inside_this_website(
@@ -532,7 +532,7 @@ def test_what_a_microsoft_sign_in_changes_is_in_the_organizations_own_log(
         " where organization_id = %s and resource_id = %s",
         [org, user],
     )
-    assert actions == ["account.microsoft_first_sign_in", "account.microsoft_sign_in"]
+    assert actions == ["account.microsoft_sign_in"]
     (roles,) = owner_row(
         services,
         database,

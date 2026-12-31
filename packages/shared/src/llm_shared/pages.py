@@ -55,6 +55,12 @@ def cursor_id(value: str | int | None) -> str:
         raise INVALID_CURSOR from None
 
 
+def cursor_number(value: str | int | None) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise INVALID_CURSOR
+    return value
+
+
 def cursor_text(value: str | int | None) -> str:
     if not isinstance(value, str):
         raise INVALID_CURSOR

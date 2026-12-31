@@ -722,6 +722,8 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
         {"json": {"issuer": "https://sts.example.com", "subject": "x"}},
     ),
     "removeWorkloadIdentity": ("DELETE", "/service-accounts/{account}/workload-identities/{workload}", {}),
+    "listAuditEvents": ("GET", "/audit-events", {"headers": {"Accept": "text/csv"}}),
+    "verifyAudit": ("POST", "/audit-events/verify", {}),
 }
 
 

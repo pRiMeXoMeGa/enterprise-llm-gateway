@@ -129,6 +129,7 @@ services:
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: control } }
       - { type: volume, source: vault, target: /var/lib/llm-vault }
+      - { type: volume, source: audit-fingerprints, target: /var/lib/llm-audit, read_only: true }  # to check the log
     healthcheck:
       <<: *ready
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready', timeout=3)"]
@@ -148,6 +149,7 @@ services:
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: worker } }
+      - { type: volume, source: audit-fingerprints, target: /var/lib/llm-audit }  # copies of the newest fingerprints
     healthcheck:
       <<: *ready
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health/ready', timeout=3)"]
@@ -204,5 +206,8 @@ services:
 volumes:
   secrets:
   vault:  # the local secret store: an encrypted file. Control writes it; the Gateway can only read it.
+  # The newest fingerprint of each audit log, copied every hour, apart from the database. The Worker writes it;
+  # Control only reads it, to find an end of the log that was cut off.
+  audit-fingerprints:
   postgres-data:
   valkey-data:
