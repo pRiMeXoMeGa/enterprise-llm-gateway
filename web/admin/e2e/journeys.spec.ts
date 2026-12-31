@@ -336,3 +336,24 @@ for (const path of ["/verify-email", "/reset-password", "/choose-password", "/in
     await expect(page.getByRole("alert")).toContainText(en.errors.link_not_valid);
   });
 }
+
+test("each place that adds an app shows a QR code to scan, beside the key", async ({ page }) => {
+  const qr = page.getByRole("img", { name: en.setup.code.qr });
+  const api = new FakeApi();
+  api.who = "new-owner";
+  await api.install(page);
+  await page.goto("/setup/code");
+  await expect(qr).toBeVisible();
+  await expect(page.getByTestId("app-key")).toBeVisible();
+
+  api.who = "member";
+  api.needsSecondStep = true;
+  await page.goto("/protect-account");
+  await expect(qr).toBeVisible();
+
+  api.who = "admin";
+  api.needsSecondStep = false;
+  await page.goto("/account");
+  await page.getByRole("button", { name: en.account.addApp }).click();
+  await expect(qr).toBeVisible();
+});

@@ -159,11 +159,12 @@
     },
     "code": {
       "title": "Protect your account",
-      "intro": "Add LLM Gateway to your authenticator app with this key.",
+      "intro": "Scan this code with your authenticator app, or type the key below.",
       "key": "Key for your authenticator app",
       "openApp": "Open in an authenticator app on this device",
       "code": "Six-digit code from the app",
-      "next": "Next you get ten recovery codes. Print them and keep them in a safe place."
+      "next": "Next you get ten recovery codes. Print them and keep them in a safe place.",
+      "qr": "QR code to add LLM Gateway to your authenticator app"
     },
     "recovery": {
       "title": "Keep your recovery codes",

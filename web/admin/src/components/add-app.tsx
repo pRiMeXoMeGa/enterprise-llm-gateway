@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useConfirmed } from "./confirm";
 import { CODE } from "./forms";
+import { QrCode } from "./qr-code";
 import { Failed, FormMessage, Loading } from "./states";
 
 /** The secret from the app's setup address, in groups of four so it is easy to type. */
@@ -126,6 +127,9 @@ function AddAppSteps({
 
   return (
     <form onSubmit={submit} className="grid gap-4" noValidate>
+      <div className="flex justify-center">
+        <QrCode text={added.setup_address} label={t("setup.code.qr")} />
+      </div>
       <div className="grid gap-1.5">
         <p className="text-sm font-medium">{t("setup.code.key")}</p>
         <p
