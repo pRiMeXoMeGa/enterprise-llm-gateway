@@ -93,7 +93,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
     permissions = Permissions(sign_in_db)
     sign_in_settings = SignInSettings(db, DomainProof(secrets))
     microsoft_accounts = MicrosoftAccounts(sign_in_db, sessions.limits)
-    audit = AuditLog(db, FingerprintFolder(settings.audit_fingerprint_folder))
+    audit = AuditLog(db, FingerprintFolder(settings.audit_fingerprint_folder), settings.audit_copy_seconds)
     guard = Guard(settings, sessions, permissions, audit.refused)
     app.include_router(
         microsoft_router(

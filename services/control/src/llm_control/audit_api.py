@@ -35,12 +35,11 @@ def audit_router(guard: Guard, audit: AuditLog) -> APIRouter:
     ) -> dict[str, Any] | Response:
         search = Search(since, until, actor_id, action, resource_kind, succeeded, include_reads)
         if "text/csv" in accept:
-            text = await asyncio.to_thread(audit.export, org_of(acting), acting.actor, search)
-            return Response(
-                text,
-                media_type="text/csv; charset=utf-8",
-                headers={"Content-Disposition": 'attachment; filename="audit-log.csv"'},
-            )
+            text, more = await asyncio.to_thread(audit.export, org_of(acting), acting.actor, search, cursor)
+            headers = {"Content-Disposition": 'attachment; filename="audit-log.csv"'}
+            if more is not None:
+                headers["X-Next-Cursor"] = more  # the file holds part of what was found
+            return Response(text, media_type="text/csv; charset=utf-8", headers=headers)
         found = await asyncio.to_thread(audit.search, org_of(acting), acting.actor, search, limit, cursor)
         return found.body()
 

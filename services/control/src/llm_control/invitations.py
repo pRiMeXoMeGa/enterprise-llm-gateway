@@ -108,8 +108,9 @@ def address_is_theirs(tx: Transaction, user_id: UUID, invitation: dict[str, Any]
     return bool(found and found["theirs"])
 
 
-def join(tx: Transaction, invitation: dict[str, Any], user_id: UUID) -> None:
-    """Makes the person a member with the invitation's role, and marks it accepted. Saved with its audit entry."""
+def join(tx: Transaction, invitation: dict[str, Any], user_id: UUID, by: Actor | None = None) -> None:
+    """Makes the person a member with the invitation's role, and marks it accepted. Saved with its audit entry,
+    which names `by` when the transaction's own actor is not the person, such as at the first sign-in."""
     org = invitation["organization_id"]
     member = tx.row(
         "select status from tenancy.organization_members where organization_id = %s and user_id = %s for update",
@@ -154,6 +155,7 @@ def join(tx: Transaction, invitation: dict[str, Any], user_id: UUID) -> None:
         invitation["id"],
         after={"user_id": user_id, "role_code": invitation["role_code"], "project_id": invitation["project_id"]},
         organization_id=org,
+        actor=by,
     )
 
 

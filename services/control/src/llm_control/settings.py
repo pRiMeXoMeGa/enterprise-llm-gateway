@@ -70,6 +70,8 @@ class AuditSettings(BaseModel, frozen=True):
     # The separate place that the newest fingerprint of each audit log is copied to every hour. A folder by default:
     # its own volume, which the Worker writes and Control only reads.
     audit_fingerprint_folder: Path = Path("/var/lib/llm-audit")
+    # How often the Worker copies them. A check finds the copies late after twice this time.
+    audit_copy_seconds: Annotated[int, Field(ge=60, le=86400)] = 3600
 
 
 class ControlSettings(
@@ -152,7 +154,6 @@ class ControlSettings(
 class WorkerSettings(ServiceSettings, LoginSettings, ValkeySettings, AuditSettings, frozen=True):
     port: Port = 8002
     database_user: str = "app_worker"
-    audit_copy_seconds: Annotated[int, Field(ge=60, le=86400)] = 3600
 
 
 class MigrateSettings(ServiceSettings, DatabaseSettings, frozen=True):

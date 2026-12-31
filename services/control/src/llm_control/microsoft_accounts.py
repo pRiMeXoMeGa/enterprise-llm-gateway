@@ -158,7 +158,7 @@ class MicrosoftAccounts:
                     raise NO_EMAIL
                 user_id = self._create(tx, organization_id, person)
                 if invited is not None:
-                    join(tx, invited, user_id)
+                    join(tx, invited, user_id, Actor("user", user_id, ip or None))
             else:
                 user_id = found["user_id"]
                 if found["status"] != "active":

@@ -240,7 +240,7 @@ class Accounts:
                     [user_id, link.invitation_id],
                 )
                 if invitation is not None:
-                    join(tx, invitation, user_id)
+                    join(tx, invitation, user_id, Actor("user", user_id, ip or None))
 
     def sign_in(self, email: str, password: str, ip: str, device: str | None) -> Opened | SecondStepNeeded | WrongTry:
         """A wrong try for a real account, an unknown and an erased address all do the same work here.

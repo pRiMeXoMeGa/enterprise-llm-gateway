@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import secrets
 import uuid
 from pathlib import Path
@@ -234,6 +235,8 @@ def test_an_untouched_log_is_intact_and_its_newest_fingerprint_is_copied_every_h
         "first_broken_position": None,
         "entries": 3,
         "last_copied_at": None,
+        "copies_late": False,
+        "damaged_copies": 0,
     }
     assert copy_fingerprints(services, database, folder) >= 1
     copied = (folder / f"{org}.jsonl").read_text(encoding="utf-8").splitlines()
@@ -267,7 +270,7 @@ def test_a_removed_entry_is_found(
         services, database, "delete from ops.audit_events where organization_id = %s and position = 2", [org]
     )
     found = verify(admin, org)
-    assert (found["is_intact"], found["first_broken_position"]) == (False, 3)
+    assert (found["is_intact"], found["first_broken_position"]) == (False, 2)  # the entry that is missing
 
 
 def test_a_cut_off_end_is_found_through_the_copied_fingerprint(
@@ -328,3 +331,160 @@ def test_the_worker_copies_into_a_folder_that_control_only_reads() -> None:
     assert not mount("worker").get("read_only", False)
     assert mount("control")["read_only"] is True
     assert mount("worker")["target"] == mount("control")["target"]
+
+
+# Found by the review of step 1.11 ----------------------------------------------------------------------------------
+
+
+def test_a_changed_entry_is_found_even_when_the_database_checks_lie(
+    busy: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path], folder: Path
+) -> None:
+    """Someone in full control of the database changes an entry, keeps its fingerprint, and rewrites the checks."""
+    org, admin, _ = busy
+    copy_fingerprints(services, database, folder)
+    with services.connect(database[0]) as c:
+        honest = c.execute("select pg_get_functiondef('ops.first_broken_audit_entry(uuid)'::regprocedure)").fetchone()
+    assert honest is not None
+    try:
+        with services.connect(database[0]) as c:
+            c.execute(
+                "create or replace function ops.first_broken_audit_entry(org uuid) returns table"
+                " (broken_position bigint) language sql stable as $$ select 1::bigint where false $$"
+            )
+        without_protection(
+            services,
+            database,
+            'update ops.audit_events set after_value = \'{"name": "Other"}\''
+            " where organization_id = %s and position = 1",
+            [org],
+        )
+        found = verify(admin, org)
+        assert (found["is_intact"], found["first_broken_position"]) == (False, 1)
+    finally:
+        with services.connect(database[0]) as c:
+            c.execute(honest[0])
+
+
+def test_a_damaged_copy_neither_breaks_the_check_nor_stops_other_copies(
+    control: Client, services: Services, database: tuple[str, Path], folder: Path
+) -> None:
+    orgs = sorted([new_org(services, database), new_org(services, database)], key=str)
+    admins = []
+    for org in orgs:
+        admin, email = signed_in_member(control, services, database, org, "organization_admin")
+        admin.post(
+            ORG.format(org) + "/projects", json={"name": "Search", "owner_id": user_id_of(services, database, email)}
+        )
+        admins.append(admin)
+    copy_fingerprints(services, database, folder)
+    with (folder / f"{orgs[0]}.jsonl").open("a", encoding="utf-8") as f:
+        f.write('{"position": 9')  # a copy cut off halfway, by a crash or a full disk
+    for org, admin in zip(orgs, admins, strict=True):
+        admin.post(ORG.format(org) + "/projects", json={"name": "Maps", "owner_id": str(uuid.uuid4())})
+        verify(admin, org)
+    assert copy_fingerprints(services, database, folder) >= 2
+    for org in orgs:
+        lines = (folder / f"{org}.jsonl").read_text(encoding="utf-8").splitlines()
+        assert json.loads(lines[-1])["position"] > 1, org  # the next copy starts on a line of its own
+    found = verify(admins[0], orgs[0])
+    assert found["is_intact"] is True and found["damaged_copies"] == 1
+
+
+def test_a_cursor_with_a_number_too_large_is_refused_plainly(busy: tuple[uuid.UUID, TestClient, str]) -> None:
+    import base64
+
+    org, admin, _ = busy
+    for number in (2**70, 2**63, -1, 0):
+        made_up = base64.urlsafe_b64encode(f"[{number}]".encode()).decode().rstrip("=")
+        r = admin.get(ORG.format(org) + "/audit-events", params={"cursor": made_up})
+        assert (r.status_code, r.json()["error"]["param"]) == (400, "cursor"), number
+
+
+def test_a_large_export_comes_in_parts_and_says_where_the_next_starts(
+    busy: tuple[uuid.UUID, TestClient, str],
+    services: Services,
+    database: tuple[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import llm_control.audit_log
+
+    monkeypatch.setattr(llm_control.audit_log, "MOST_EXPORTED", 2)
+    org, admin, _ = busy
+    csv_only = {"Accept": "text/csv"}
+    first = admin.get(ORG.format(org) + "/audit-events", headers=csv_only)
+    assert [row["action"] for row in csv.DictReader(io.StringIO(first.text))] == [
+        "service_account.create",
+        "team.create",
+    ]
+    cursor = first.headers["x-next-cursor"]
+    rest = admin.get(ORG.format(org) + "/audit-events", params={"cursor": cursor}, headers=csv_only)
+    assert [row["action"] for row in csv.DictReader(io.StringIO(rest.text))] == ["project.create"]
+    assert "x-next-cursor" not in rest.headers
+
+
+def test_the_same_refused_try_is_written_down_once_a_minute(
+    busy: tuple[uuid.UUID, TestClient, str], control: Client, services: Services, database: tuple[str, Path]
+) -> None:
+    org, admin, _ = busy
+    analyst, _ = signed_in_member(control, services, database, org, "analyst")
+    for _ in range(5):
+        assert analyst.post(ORG.format(org) + "/audit-events/verify").status_code == 403
+    assert (
+        analyst.post(
+            ORG.format(org) + "/projects", json={"name": "Not mine", "owner_id": str(uuid.uuid4())}
+        ).status_code
+        == 403
+    )
+    refused = entries(admin, org, action="access.refused", include_reads="true")
+    assert sorted(e["resource_id"] for e in refused) == ["createProject", "verifyAudit"]
+
+
+def test_the_check_says_when_the_copies_are_late(
+    busy: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path], folder: Path
+) -> None:
+    org, admin, me = busy
+    assert verify(admin, org)["copies_late"] is False  # every entry is new: the first copy is not due yet
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into ops.audit_events (organization_id, happened_at, actor_kind, actor_id, action, is_write,"
+            " resource_kind) values (%s, now() - interval '3 hours', 'user', %s, 'made_up.old', true, 'made_up')",
+            [org, me],
+        )
+    assert verify(admin, org)["copies_late"] is True  # nothing copied for 3 hours
+    copy_fingerprints(services, database, folder)
+    assert verify(admin, org)["copies_late"] is False
+
+
+def test_writing_an_entry_and_finding_the_newest_ones_do_not_read_the_whole_log(
+    busy: tuple[uuid.UUID, TestClient, str], services: Services, database: tuple[str, Path]
+) -> None:
+    """Each new entry finds the one before it through the index, or writing N entries would take N * N work."""
+    org, _, me = busy
+    with services.connect(database[0]) as c, c.transaction():
+        c.execute("set local enable_seqscan = off")  # only a lookup that can use no index still reads everything
+        for kind in (org, None):
+            c.execute(
+                "insert into ops.audit_events (organization_id, actor_kind, actor_id, action, is_write, resource_kind)"
+                " values (%s, 'user', %s, 'made_up.fast', true, 'made_up')",
+                [kind, me],
+            )
+        c.execute("select * from ops.audit_heads()").fetchall()
+        row = c.execute(
+            "select seq_scan from pg_stat_xact_user_tables where relid = 'ops.audit_events'::regclass"
+        ).fetchone()
+        assert row is not None and row[0] == 0
+
+
+def test_one_log_that_cannot_be_copied_does_not_stop_the_others(
+    control: Client, services: Services, database: tuple[str, Path], folder: Path
+) -> None:
+    orgs = sorted([new_org(services, database), new_org(services, database)], key=str)
+    for org in orgs:
+        admin, email = signed_in_member(control, services, database, org, "organization_admin")
+        admin.post(
+            ORG.format(org) + "/projects", json={"name": "Search", "owner_id": user_id_of(services, database, email)}
+        )
+    (folder / f"{orgs[0]}.jsonl").mkdir()  # its copy cannot be written: the first log in the round fails
+    assert copy_fingerprints(services, database, folder) >= 1
+    assert (folder / f"{orgs[1]}.jsonl").read_text(encoding="utf-8").count("\n") == 1
+    assert (folder / "region.jsonl").exists()
