@@ -57,7 +57,7 @@
  },
  "changeAccount": {
   "permission": "providers.manage",
-  "second_factor": false
+  "second_factor": true
  },
  "changeAlertRule": {
   "permission": "alerts.manage",
@@ -169,7 +169,7 @@
  },
  "createAccount": {
   "permission": "providers.manage",
-  "second_factor": false
+  "second_factor": true
  },
  "createAlertRule": {
   "permission": "alerts.manage",
@@ -563,6 +563,10 @@
   "permission": "projects.read",
   "second_factor": false
  },
+ "listProviderChoices": {
+  "permission": "providers.read",
+  "second_factor": false
+ },
  "listProviders": {
   "permission": "region.manage",
   "second_factor": false
@@ -669,7 +673,7 @@
  },
  "removeAccount": {
   "permission": "providers.manage",
-  "second_factor": false
+  "second_factor": true
  },
  "removeAlertRule": {
   "permission": "alerts.manage",

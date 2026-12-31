@@ -86,6 +86,9 @@ services:
       <<: *settings
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
       SECRET_STORE_KEY_FILE: /run/secrets/llm/vault_key
+      SECRET_STORE: ${SECRET_STORE:-local}
+      AZURE_KEY_VAULT_URL: ${AZURE_KEY_VAULT_URL:-}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: gateway } }
       - { type: volume, source: vault, target: /var/lib/llm-vault, read_only: true }  # it can only read secrets
@@ -118,6 +121,9 @@ services:
       MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
       SECRET_STORE_KEY_FILE: /run/secrets/llm/vault_key
+      SECRET_STORE: ${SECRET_STORE:-local}
+      AZURE_KEY_VAULT_URL: ${AZURE_KEY_VAULT_URL:-}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
       TEST_MODEL_URL: ${TEST_MODEL_URL-http://test-model:8010}
       MAIL_SERVICE: ${MAIL_SERVICE:-local}
       MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@localhost}

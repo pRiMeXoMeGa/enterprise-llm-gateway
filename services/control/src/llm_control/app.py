@@ -1,6 +1,8 @@
 """The Control application: the API behind the admin website."""
 
 import asyncio
+import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -13,6 +15,7 @@ from llm_control.accounts import Accounts
 from llm_control.audit_api import audit_router
 from llm_control.audit_log import AuditLog, FingerprintFolder
 from llm_control.auth_api import MailSender, auth_router
+from llm_control.connection import ProviderCalls
 from llm_control.database import Database, readiness
 from llm_control.domain_proof import DomainProof
 from llm_control.first_setup import FirstSetup
@@ -33,6 +36,8 @@ from llm_control.people import People
 from llm_control.permissions import NOT_ALLOWED, Permissions
 from llm_control.projects import Projects
 from llm_control.projects_api import projects_router
+from llm_control.providers import Providers
+from llm_control.providers_api import providers_router
 from llm_control.second_steps import SecondSteps
 from llm_control.sessions import SessionLimits, Sessions
 from llm_control.settings import ControlSettings
@@ -45,6 +50,8 @@ from llm_shared.errors import install_error_handlers
 from llm_shared.health import health_router
 from llm_shared.logs import RequestIdMiddleware
 from llm_shared.secret_store import open_store, readiness_check
+
+log = logging.getLogger(__name__)
 
 
 def create_app(settings: ControlSettings) -> FastAPI:
@@ -75,12 +82,27 @@ def create_app(settings: ControlSettings) -> FastAPI:
             str(settings.public_url).rstrip("/") + "/api/v1/auth/microsoft/callback",
         )
 
+    providers = Providers(db, secrets, ProviderCalls(settings.region_settings()), settings.region_settings())
+
+    async def revoke_old_secrets() -> None:
+        """Move 3 of a change of secret: once a minute, old secrets whose ten minutes are over are switched off."""
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await asyncio.to_thread(providers.revoke_due)
+            except Exception:
+                log.exception("Old provider secrets could not be switched off; trying again in a minute")
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # Ready before the first sign-in, so the first answer is not slower than the others.
         await asyncio.to_thread(stand_in_hash)
         await asyncio.to_thread(leaked, settings.leaked_passwords_file)
+        revoking = asyncio.create_task(revoke_old_secrets())
         yield
+        revoking.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await revoking
         if microsoft is not None:
             await microsoft.aclose()
         await store.aclose()
@@ -124,6 +146,8 @@ def create_app(settings: ControlSettings) -> FastAPI:
     )
     app.include_router(audit_router(guard, audit))
     app.include_router(projects_router(guard, Projects(db, settings.region_settings(), str(settings.public_url))))
+    app.include_router(providers_router(guard, providers))
+    app.state.providers = providers  # for the clean-up loop's test
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins(

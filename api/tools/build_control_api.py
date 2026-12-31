@@ -69,7 +69,7 @@ R = {
     "ExchangeRate": ("catalog.exchange_rates", "currency rate_date units_per_usd source"),
     "Price": ("catalog.price_versions", "model_id service_tier valid_during basis source"),
     "Subscription": ("gateway.provider_subscriptions", "provider_id name renews_on"),
-    "Account": ("gateway.provider_accounts", "subscription_id name connection_type sign_in_method is_self_hosted endpoint_host base_path owner_id status requests_per_minute tokens_per_minute"),
+    "Account": ("gateway.provider_accounts", "subscription_id name connection_type sign_in_method is_self_hosted endpoint_host base_path owner_id status requests_per_minute tokens_per_minute plain_http"),
     "Credential": ("gateway.credential_versions", "rotate_by"),
     "Deployment": ("gateway.deployments", "account_id model_id provider_model_name service_tier accepts_formats processing_location status"),
     "ProjectModel": ("gateway.project_models", "model_id expires_at"),
@@ -142,6 +142,18 @@ schemas["RoleAssignmentInput"]["properties"]["reason"] = {"type": "string", "min
 schemas["Member"]["required"] += ["display_name", "contact_email", "last_seen_at", "roles"]
 schemas["MemberChange"]["properties"]["status"]["enum"] = ["active", "suspended"]
 schemas["Location"]["description"] = "A place where models may process requests for this region. Only codes in the region file can be added."
+# Provider accounts carry what the page shows of their secret, never the secret: only its last four characters.
+schemas["Account"]["properties"]["allowed_here"] = {"type": "boolean", "description": "The region lists the account's address, or it is our own server on the private network."}
+schemas["Account"]["properties"]["current_secret"] = {"type": ["object", "null"], "description": "The active secret, without the secret. Null when there is none.",
+    "required": ["id", "last_four", "created_at", "rotate_by", "last_test_ok"], "properties": {
+        "id": {"type": "string", "format": "uuid"}, "last_four": {"type": ["string", "null"]}, "created_at": {"type": "string", "format": "date-time"},
+        "rotate_by": {"type": ["string", "null"], "format": "date"}, "last_test_ok": {"type": ["boolean", "null"]}}}
+schemas["Account"]["required"] += ["allowed_here", "current_secret"]
+schemas["AccountInput"]["properties"].pop("status")  # the first test decides whether it starts switched on
+schemas["AccountInput"]["properties"]["secret"] = {"type": "string", "minLength": 1, "maxLength": 4096, "writeOnly": True,
+    "description": "Goes straight to the vault and is never returned. Leave it out only for our own server on the private network."}
+schemas["Subscription"]["properties"]["etag"] = {"type": "string", "description": "Send it back in If-Match when changing the record."}
+schemas["Subscription"]["required"].append("etag")
 schemas["Price"]["properties"]["lines"] = {"type": "array", "items": ref("PriceLine")}
 schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, "items": ref("PriceLine")}
 schemas["PriceInput"]["required"].append("lines")
@@ -372,13 +384,35 @@ op("post", O + "/access-reviews/{access_review_id}/decisions", "decideReviewItem
 op("post", O + "/access-reviews/{access_review_id}/reviewer", "assignOtherReviewer", "Let another administrator decide one item", "access_reviews.manage", body=obj(subject_kind="s", subject_id="u", reviewer_id="u"), reply="AccessReviewItem", status=200, notes="Used when the reviewer is the person being reviewed. The other reviewer is told.")
 
 group("Providers and models", "Provider accounts, secrets, models and prices.")
+op("get", O + "/providers", "listProviderChoices", "List the providers an account can be for", "providers.read", reply="Provider", paged=True)
 crud(O + "/subscriptions", "subscription", "subscriptions", "Subscription", "providers.read", "providers.manage", "lcud")
-crud(O + "/accounts", "account", "accounts", "Account", "providers.read", "providers.manage", "lcgud", filters=["subscription_id"])
-op("post", O + "/accounts/{account_id}/test", "testAccount", "Test the connection", "providers.manage", reply=obj(is_working="b", message="s"), status=200)
+crud(O + "/accounts", "account", "accounts", "Account", "providers.read", "providers.manage", "lcgud", filters=["subscription_id"], step_up=True)
+paths[O + "/accounts"]["post"]["description"] = (
+    "Saves the account, and its secret straight in the vault. One small call first: an account that does not answer, or whose address "
+    "the region does not list, is saved but switched off. An address inside a private network is refused unless is_self_hosted, and the "
+    "cloud machine's own key service always is. In this release accounts connect to the test model, OpenAI and servers of our own; "
+    "the others come in step 1.21 and are refused with 422 not_ready_yet. " + paths[O + "/accounts"]["post"]["description"])
+paths[O + "/accounts/{account_id}"]["patch"]["description"] = (
+    "Switching an account on is refused with 409 not_allowed_here while the region does not list its address, and with 409 no_secret "
+    "while it needs one and has none. A new address switches the account off until it is tested again. "
+    + paths[O + "/accounts/{account_id}"]["patch"]["description"])
+paths[O + "/accounts/{account_id}"]["delete"]["description"] = (
+    "Refused with 409 in_use while models are connected through it. Its secrets are switched off in the vault. "
+    + paths[O + "/accounts/{account_id}"]["delete"]["description"])
+paths[O + "/subscriptions/{subscription_id}"]["delete"] = {**paths[O + "/subscriptions/{subscription_id}"]["delete"],
+    "description": "Refused with 409 in_use while it has accounts."}
+op("post", O + "/accounts/{account_id}/test", "testAccount", "Test the connection", "providers.manage", reply=obj(is_working="b", message="s"), status=200,
+   notes="One small call with the current secret, through the region check. An account that fails the region check is switched off.")
 op("post", O + "/accounts/{account_id}/discover", "discoverModels", "Look for models in an account", "providers.manage", status=202)
 op("get", O + "/accounts/{account_id}/credentials", "listCredentials", "List secret versions, never the secrets", "providers.read", reply="Credential", paged=True)
-op("post", O + "/accounts/{account_id}/credentials", "saveCredential", "Save or rotate a secret", "credentials.manage", body=obj(secret="secret", rotate_by_={"type": "string", "format": "date"}), reply="Credential", step_up=True, notes="The secret goes straight to the vault and is never returned. It is tested before it replaces the old one.")
-op("post", O + "/accounts/{account_id}/credentials/{credential_id}/restore", "restoreCredential", "Return to an earlier secret", "credentials.manage", body=obj(reason=reason), reply="Credential", status=200, step_up=True, notes="Refused for the person who created it.")
+op("post", O + "/accounts/{account_id}/credentials", "saveCredential", "Save or rotate a secret", "credentials.manage", body=obj(secret="secret", rotate_by_={"type": "string", "format": "date"}), reply="Credential", step_up=True,
+   notes="The change of a secret in three moves. 1: the new secret is tested with one small call, and refused with 422 secret_not_working if it does not work. "
+         "2: it goes straight to the vault and becomes the active one; the old one becomes previous, so calls already running keep it. "
+         "3: ten minutes later the old one is switched off in the vault and becomes revoked. The secret is never returned: only its last four characters. "
+         "rotate_by is when to change it again, at most 90 days ahead; the list shows the account as due from then.")
+op("post", O + "/accounts/{account_id}/credentials/{credential_id}/restore", "restoreCredential", "Return to an earlier secret", "credentials.manage", body=obj(reason=reason), reply="Credential", status=200, step_up=True,
+   notes="Needs a second person: refused with 403 second_person_needed for the person who saved that secret. It is tested first, as a new one is, "
+         "and then becomes the active one again; the one it replaces becomes previous.")
 crud(O + "/deployments", "deployment", "deployments", "Deployment", "models.read", "models.manage", "lcgud", filters=["account_id", "status"])
 op("get", O + "/deployments/{deployment_id}/ability-tests", "listAbilityTests", "Show what a model could do when tested", "models.read", reply="AbilityTest", paged=True)
 op("post", O + "/deployments/{deployment_id}/ability-tests", "testAbilities", "Test what a model can do", "models.manage", status=202, notes="Runs short test calls for each ability. They are recorded as test calls, not as usage.")

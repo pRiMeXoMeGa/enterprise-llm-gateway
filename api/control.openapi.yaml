@@ -3001,6 +3001,42 @@ paths:
                 $ref: '#/components/schemas/AccessReviewItem'
         default:
           $ref: '#/components/responses/Error'
+  /organizations/{organization_id}/providers:
+    get:
+      operationId: listProviderChoices
+      tags:
+      - Providers and models
+      summary: List the providers an account can be for
+      x-permission: providers.read
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Provider'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        default:
+          $ref: '#/components/responses/Error'
   /organizations/{organization_id}/subscriptions:
     get:
       operationId: listSubscriptions
@@ -3120,6 +3156,7 @@ paths:
           description: Done.
         default:
           $ref: '#/components/responses/Error'
+      description: Refused with 409 in_use while it has accounts.
   /organizations/{organization_id}/accounts:
     get:
       operationId: listAccounts
@@ -3166,6 +3203,12 @@ paths:
       - Providers and models
       summary: Add an account
       x-permission: providers.manage
+      description: 'Saves the account, and its secret straight in the vault. One small call first: an account that does not
+        answer, or whose address the region does not list, is saved but switched off. An address inside a private network
+        is refused unless is_self_hosted, and the cloud machine''s own key service always is. In this release accounts connect
+        to the test model, OpenAI and servers of our own; the others come in step 1.21 and are refused with 422 not_ready_yet.
+        Asks for the second factor again if the last check is more than 10 minutes old.'
+      x-second-factor: true
       parameters:
       - name: organization_id
         in: path
@@ -3225,6 +3268,10 @@ paths:
       - Providers and models
       summary: Change an account
       x-permission: providers.manage
+      description: Switching an account on is refused with 409 not_allowed_here while the region does not list its address,
+        and with 409 no_secret while it needs one and has none. A new address switches the account off until it is tested
+        again. Asks for the second factor again if the last check is more than 10 minutes old.
+      x-second-factor: true
       parameters:
       - name: organization_id
         in: path
@@ -3258,6 +3305,9 @@ paths:
       - Providers and models
       summary: Remove an account
       x-permission: providers.manage
+      description: Refused with 409 in_use while models are connected through it. Its secrets are switched off in the vault.
+        Asks for the second factor again if the last check is more than 10 minutes old.
+      x-second-factor: true
       parameters:
       - name: organization_id
         in: path
@@ -3281,6 +3331,8 @@ paths:
       - Providers and models
       summary: Test the connection
       x-permission: providers.manage
+      description: One small call with the current secret, through the region check. An account that fails the region check
+        is switched off.
       parameters:
       - name: organization_id
         in: path
@@ -3380,8 +3432,12 @@ paths:
       - Providers and models
       summary: Save or rotate a secret
       x-permission: credentials.manage
-      description: The secret goes straight to the vault and is never returned. It is tested before it replaces the old one.
-        Asks for the second factor again if the last check is more than 10 minutes old.
+      description: 'The change of a secret in three moves. 1: the new secret is tested with one small call, and refused with
+        422 secret_not_working if it does not work. 2: it goes straight to the vault and becomes the active one; the old one
+        becomes previous, so calls already running keep it. 3: ten minutes later the old one is switched off in the vault
+        and becomes revoked. The secret is never returned: only its last four characters. rotate_by is when to change it again,
+        at most 90 days ahead; the list shows the account as due from then. Asks for the second factor again if the last check
+        is more than 10 minutes old.'
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -3426,8 +3482,9 @@ paths:
       - Providers and models
       summary: Return to an earlier secret
       x-permission: credentials.manage
-      description: Refused for the person who created it. Asks for the second factor again if the last check is more than
-        10 minutes old.
+      description: 'Needs a second person: refused with 403 second_person_needed for the person who saved that secret. It
+        is tested first, as a new one is, and then becomes the active one again; the one it replaces becomes previous. Asks
+        for the second factor again if the last check is more than 10 minutes old.'
       x-second-factor: true
       parameters:
       - name: organization_id
@@ -9269,6 +9326,7 @@ components:
       - id
       - provider_id
       - name
+      - etag
       properties:
         organization_id:
           type: string
@@ -9286,6 +9344,9 @@ components:
           - string
           - 'null'
           format: date
+        etag:
+          type: string
+          description: Send it back in If-Match when changing the record.
     SubscriptionInput:
       type: object
       additionalProperties: false
@@ -9332,6 +9393,9 @@ components:
       - base_path
       - owner_id
       - status
+      - plain_http
+      - allowed_here
+      - current_secret
       properties:
         organization_id:
           type: string
@@ -9383,6 +9447,42 @@ components:
           type:
           - integer
           - 'null'
+        plain_http:
+          type: boolean
+        allowed_here:
+          type: boolean
+          description: The region lists the account's address, or it is our own server on the private network.
+        current_secret:
+          type:
+          - object
+          - 'null'
+          description: The active secret, without the secret. Null when there is none.
+          required:
+          - id
+          - last_four
+          - created_at
+          - rotate_by
+          - last_test_ok
+          properties:
+            id:
+              type: string
+              format: uuid
+            last_four:
+              type:
+              - string
+              - 'null'
+            created_at:
+              type: string
+              format: date-time
+            rotate_by:
+              type:
+              - string
+              - 'null'
+              format: date
+            last_test_ok:
+              type:
+              - boolean
+              - 'null'
     AccountInput:
       type: object
       additionalProperties: false
@@ -9424,11 +9524,6 @@ components:
         owner_id:
           type: string
           format: uuid
-        status:
-          type: string
-          enum:
-          - active
-          - disabled
         requests_per_minute:
           type:
           - integer
@@ -9437,6 +9532,15 @@ components:
           type:
           - integer
           - 'null'
+        plain_http:
+          type: boolean
+        secret:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
+          description: Goes straight to the vault and is never returned. Leave it out only for our own server on the private
+            network.
     AccountChange:
       type: object
       additionalProperties: false
@@ -9486,6 +9590,8 @@ components:
           type:
           - integer
           - 'null'
+        plain_http:
+          type: boolean
     Credential:
       type: object
       required:
@@ -9540,6 +9646,11 @@ components:
           - string
           - 'null'
           format: uuid
+        replaced_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     Deployment:
       type: object
       required:

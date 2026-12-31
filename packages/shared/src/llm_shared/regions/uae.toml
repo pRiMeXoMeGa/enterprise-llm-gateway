@@ -18,6 +18,10 @@ provider_hosts = [
   "*.uaenorth.inference.ml.azure.com",  # open models on our own Azure servers in UAE North
 ]
 
+# Model servers of our own inside the private network. Accounts marked as our own server may point only at these.
+# The built-in test model is one; production refuses it anyway. Add each real one by its name, such as "ollama".
+own_server_hosts = ["test-model"]
+
 # Company sign-in. Microsoft has one worldwide address for it and none inside a region. Only who a person is goes
 # there, to sign them in: never a prompt, an answer or usage. Approved by the project owner on 2026-12-30.
 sign_in_hosts = ["login.microsoftonline.com"]

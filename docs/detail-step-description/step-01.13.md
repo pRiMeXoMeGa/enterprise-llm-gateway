@@ -1,6 +1,6 @@
 # Step 1.13: Pages for people, projects and settings
 
-**Finished:** December 31, 2026 · **Pull request:** to come · **Plan:** [release 1, step 1.13](../build-plan/release-1.md#113-pages-for-people-projects-and-settings)
+**Finished:** December 31, 2026 · **Pull request:** [#16](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/16) · **Plan:** [release 1, step 1.13](../build-plan/release-1.md#113-pages-for-people-projects-and-settings)
 
 ## In one sentence
 

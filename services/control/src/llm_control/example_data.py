@@ -158,8 +158,10 @@ class Loader:
         )
 
     def catalog(self) -> None:
-        provider = new_id()
-        self.insert("catalog.providers", {"id": provider, "code": "test-model", "name": "Test model"})
+        # The test model is in the starting list of providers since step 1.14: the example data uses that one.
+        found = self.c.execute("select id from catalog.providers where code = 'test-model'").fetchone()
+        assert found is not None
+        provider = found[0]
         for m in MODELS.values():
             m.id, m.price_id = new_id(), new_id()
             self.insert(
@@ -280,6 +282,7 @@ class Loader:
                 "is_self_hosted": True,
                 "endpoint_host": "test-model:8010",
                 "base_path": "/v1",
+                "plain_http": True,  # the built-in test model has no TLS, and needs no key
                 "owner_id": admin,
             },
         )

@@ -564,11 +564,14 @@ create table gateway.provider_accounts (
   status         text not null default 'active' check (status in ('active','disabled')),
   requests_per_minute int,
   tokens_per_minute int,
+  plain_http     boolean not null default false,   -- without TLS: only our own server that needs no key
   unique (organization_id, id),
   unique (organization_id, subscription_id, name),
   foreign key (organization_id, subscription_id) references gateway.provider_subscriptions (organization_id, id),
   -- Only our own server may work without a key, because the private network protects it.
-  constraint no_key_only_when_self_hosted check (sign_in_method <> 'private_network' or is_self_hosted)
+  constraint no_key_only_when_self_hosted check (sign_in_method <> 'private_network' or is_self_hosted),
+  -- A key never travels unencrypted.
+  constraint plain_http_only_without_a_key check (not plain_http or (is_self_hosted and sign_in_method = 'private_network'))
 );
 
 -- Holds the address of a secret in the vault, never the secret.
@@ -585,8 +588,10 @@ create table gateway.credential_versions (
   last_test_at   timestamptz,
   last_test_ok   boolean,
   restore_approved_by uuid references identity.users,
+  replaced_at    timestamptz,                      -- when it became previous: it stays readable for ten minutes
   foreign key (organization_id, account_id) references gateway.provider_accounts (organization_id, id),
-  constraint restore_needs_a_second_person check (restore_approved_by is null or restore_approved_by <> created_by)
+  constraint restore_needs_a_second_person check (restore_approved_by is null or restore_approved_by <> created_by),
+  constraint previous_says_since_when check (status <> 'previous' or replaced_at is not null)
 );
 create unique index on gateway.credential_versions (account_id) where status = 'active';
 
@@ -1424,6 +1429,16 @@ grant insert on tenancy.invitations to app_platform;
 revoke execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() from public;
 grant execute on function ops.organization_totals(timestamptz, timestamptz), ops.emergency_accounts() to app_platform;
 
+-- Replaced secrets whose ten minutes are over, so Control can switch them off in the vault. Where they are, nothing else.
+create function gateway.credentials_due(cutoff timestamptz)
+returns table (organization_id uuid, id uuid)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select c.organization_id, c.id from gateway.credential_versions c
+  where c.status = 'previous' and c.replaced_at <= cutoff
+$$;
+revoke execute on function gateway.credentials_due(timestamptz) from public;
+grant execute on function gateway.credentials_due(timestamptz) to app_control;
+
 -- Proving a domain removes other organizations' unproved claims to it. Only the organization that proved it may.
 create function tenancy.remove_unproved_claims(claimed citext) returns int
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
@@ -1530,6 +1545,16 @@ insert into tenancy.roles (code, name, traffic_scope, assignable_to) values
   ('service_account',    'Service account',    'none',              'service_account'),
   -- An extra role, held beside another one and given for a limited time.
   ('prompt_reader',      'Prompt reader',      'none',              'user');
+
+-- The providers an account can be for. The website shows each by its code, in the person's language.
+insert into catalog.providers (code, name) values
+  ('test-model',       'Test model'),
+  ('openai',           'OpenAI'),
+  ('anthropic',        'Anthropic'),
+  ('azure-foundry',    'Azure Foundry'),
+  ('amazon-bedrock',   'Amazon Bedrock'),
+  ('amazon-sagemaker', 'Amazon SageMaker'),
+  ('own-server',       'Our own server');
 
 -- What each role may do. The API checks these names. Project admins and developers are limited to their own projects.
 insert into tenancy.role_permissions (role_code, permission)

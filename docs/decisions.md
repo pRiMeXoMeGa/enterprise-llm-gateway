@@ -76,6 +76,10 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Early test scripts | Stay in the repository, because they check the database and API designs | [Test plan](test-plan.md) |
 | Deployment | Planned separately by the project owner | |
 | Building | The project owner builds with Claude Code, one step at a time | [Build plan](build-plan/README.md) |
+| First cloud secret store | Azure Key Vault, through Microsoft's own libraries. Only the machine's managed identity signs in, so no vault password exists and no sign-in call leaves the region | [Contributing](../CONTRIBUTING.md#keeping-secrets-in-azure-key-vault) |
+| A provider account at an address the region does not list | Saved, but switched off, and it cannot be switched on while the address is not listed. An address inside a private network is refused, unless the account is marked as a server of our own and the region file names that server in `own_server_hosts`; the cloud machine's own key service is always refused | [Build plan](build-plan/release-1.md#114-provider-accounts-and-secrets) |
+| Changing a provider secret | The new one is tested first, then used. The old one stays readable for 10 minutes for calls already running, then Control switches it off in the vault, because only Control may write there | [Build plan](build-plan/release-1.md#114-provider-accounts-and-secrets) |
+| Providers that connect in release 1.14 | The test model, OpenAI and servers of our own that speak OpenAI's format. Anthropic, Azure Foundry, Amazon Bedrock and SageMaker are shown, but refused until step 1.21 | [Build plan](build-plan/release-1.md#121-the-other-providers) |
 | Ideas for later | 14 ideas recorded, none approved yet | [Feature enhancements](feature-enhancements.md) |
 
 ## Still open

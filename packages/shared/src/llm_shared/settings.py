@@ -5,6 +5,7 @@ A field called `port` is read from PORT. A secret is never read from the environ
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
@@ -37,6 +38,15 @@ class LogLevel(StrEnum):
 
 class _FromFile:
     """Marks a setting whose value comes from a file, so it never sits in the environment or in logs."""
+
+
+@dataclass(frozen=True)
+class NeededUnless:
+    """Marks an optional secret that is needed unless another setting has this value: the local store's key is
+    needed unless the secrets are in a cloud vault."""
+
+    setting: str
+    value: str
 
 
 Port = Annotated[int, Field(ge=1, le=65535)]
@@ -139,7 +149,9 @@ def load[T: BaseModel](model: type[T], env: Mapping[str, str]) -> T:
     for name, field in model.model_fields.items():
         variable = name.upper() + ("_FILE" if _is_secret(field) else "")
         if _is_secret(field) and not env.get(variable) and not field.is_required():
-            continue
+            unless = [m for m in field.metadata if isinstance(m, NeededUnless)]
+            if not unless or any(env.get(m.setting.upper()) == m.value for m in unless):
+                continue
         if _is_secret(field):
             value, problem = _read_secret(variable, env)
             if problem:
@@ -152,11 +164,14 @@ def load[T: BaseModel](model: type[T], env: Mapping[str, str]) -> T:
         settings = model.model_validate(values)
     except ValidationError as e:
         for error in e.errors():
+            if not error["loc"]:  # a check of the settings together: its message names the settings
+                problems.setdefault("", str(error["msg"]).removeprefix("Value error, "))
+                continue
             name = str(error["loc"][0])
             secret = _is_secret(model.model_fields[name])
             problems.setdefault(name, _plain(name.upper() + ("_FILE" if secret else ""), error, secret))
     if problems:
-        raise SettingsError([problems[n] for n in model.model_fields if n in problems])
+        raise SettingsError([problems[n] for n in [*model.model_fields, ""] if n in problems])
     if isinstance(settings, ServiceSettings) and (together := settings.region_problems() + settings.problems()):
         raise SettingsError(together)
     return settings

@@ -22,6 +22,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 - Every part refuses to start if a provider address or data store does not match its region. Control also refuses if the database belongs to another region, or holds an approved location or provider address that the region file does not list.
 - The database accepts a model only if its processing location is on the approved list. See [Database](database.md).
 - Network rules block calls to any address outside the approved list.
+- A provider account whose address the region file does not list is saved, but switched off, and it cannot be switched on. Its test call never goes out.
 - Email, alerts and error tracking follow the same rule, or carry no customer data.
 - Staff who support several regions sign in to each one separately.
 
@@ -29,7 +30,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 
 One settings file describes each region. The code is identical everywhere. The files are in [`packages/shared/src/llm_shared/regions`](../../packages/shared/src/llm_shared/regions), one each for `uae`, `eu`, `india` and `us`. A deployment uses its own copy, named by `REGION_FILE`, with its own web address and the exact addresses of its data stores.
 
-The file is the outer limit. The platform owner can switch on only the approved locations it lists, and an address counts as inside the region only if the file names it, or if it is a name inside the copy's own private network. A name made only of a number, such as `134744072` or `0x8080808`, is an IP address in disguise and is checked as one.
+The file is the outer limit. The platform owner can switch on only the approved locations it lists, and an address counts as inside the region only if the file names it, or if it is a name inside the copy's own private network. A provider account is stricter: it may use only a name the file lists, in `provider_hosts`, or, for a model server of our own, in `own_server_hosts`. No other name in the private network, so no customer can point the product at the database or another internal service. A name made only of a number, such as `134744072` or `0x8080808`, is an IP address in disguise and is checked as one.
 
 | Setting | Example for the UAE |
 | --- | --- |

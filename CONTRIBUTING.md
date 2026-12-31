@@ -49,7 +49,7 @@ Three built-in stand-ins replace outside services, so nothing outside this compu
 | --- | --- |
 | Test model: made-up answers in OpenAI's formats | A real provider account, in the admin website |
 | Local mailbox | Any mail service, with `MAIL_SERVICE=smtp` |
-| Local secret store: an encrypted file | Azure Key Vault and others, from step 1.14 |
+| Local secret store: an encrypted file | Azure Key Vault, with `SECRET_STORE=azure_key_vault` (see below) |
 
 Ask the test model directly:
 
@@ -67,6 +67,38 @@ docker compose run --rm example-data
 ```
 
 It runs only once. Nobody in the example data has a password.
+
+### Connecting a provider
+
+In the admin website, open **Models**, then **Provider accounts**, then **Add an account**. The test model is
+already reachable at `http://test-model:8010/v1` and needs no secret. For OpenAI, use the address the region file
+lists, such as `https://ae.api.openai.com/v1` in the UAE, and a key from an OpenAI project. An address the region
+does not list is saved, but switched off. The secret goes straight into the secret store and is never shown again:
+only its last four characters.
+
+A model server of your own, such as Ollama, must first be named in `own_server_hosts` in the region file, for
+example `own_server_hosts = ["test-model", "ollama"]`. Only accounts marked as our own server may use those names,
+and no other name inside the network, so nobody can point the product at its database. Calls go over https; only a
+server of our own that needs no key may be reached with plain `http://`, and a key is never sent that way.
+
+Changing an account's address takes its saved secrets away, so a key is never sent somewhere its owner did not
+choose. Type the secret again for the new address.
+
+### Keeping secrets in Azure Key Vault
+
+1. Create a key vault in the region, with Azure role-based access.
+2. Give Control's managed identity the role *Key Vault Secrets Officer* on it, and the Gateway's the role
+   *Key Vault Secrets User*, which can only read.
+3. Add the vault's name, such as `made-up-vault.vault.azure.net`, to `service_hosts` in the region file.
+4. Set `SECRET_STORE=azure_key_vault` and `AZURE_KEY_VAULT_URL=https://made-up-vault.vault.azure.net`, and
+   `AZURE_CLIENT_ID` if the machine has more than one managed identity.
+
+Only the machine's managed identity signs in, so no password for the vault exists, and no sign-in call leaves the
+machine's own cloud.
+
+Choose the store before the first start. The keys that protect authenticator apps and prove company domains are made
+in the store on first use. A copy already in use that switches stores loses them: people would have to add their
+authenticator app again. A tool that moves everything over is not built yet.
 
 ### Setting up a new region
 

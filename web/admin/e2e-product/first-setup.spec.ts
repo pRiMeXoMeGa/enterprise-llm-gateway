@@ -216,6 +216,18 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   const entry = admin.getByRole("region", { name: `${ADMIN.name}: ${en.audit.actions.role_give}` });
   await expect(entry).toContainText("analyst");
 
+  // The test model is connected in the website, with no change to code, and answers its test call.
+  await admin.getByRole("link", { name: en.menu.models }).first().click();
+  await admin.getByRole("button", { name: en.models.addAccount }).click();
+  const add = admin.getByRole("dialog", { name: en.models.addTitle });
+  await add.getByRole("radio", { name: en.models.providers.testModel }).check();
+  await add.getByLabel(en.common.name, { exact: true }).fill("Test model");
+  adminUsed = await withCode(admin, adminApp, adminUsed, () =>
+    add.getByRole("button", { name: en.models.testAndSave }).click(),
+  );
+  await expect(add).toBeHidden();
+  await expect(admin.getByText(en.models.states.working).filter({ visible: true }).first()).toBeVisible();
+
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);
   expect(blocked).toEqual([]);

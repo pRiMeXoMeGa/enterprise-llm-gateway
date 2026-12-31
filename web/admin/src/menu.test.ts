@@ -15,6 +15,12 @@ describe("the menu shows only what a person may use", () => {
     expect(keys(project, [])).toEqual(expect.arrayContaining(["people", "projects", "audit", "settings"]));
   });
 
+  it("opens Models for those who read models or provider accounts", () => {
+    expect(keys(["providers.read"], [])).toContain("models");
+    expect(keys(["models.read"], [])).toContain("models");
+    expect(keys(["usage.read"], [])).not.toContain("models");
+  });
+
   it("shows nothing for no permission", () => {
     expect(keys([], [])).toEqual([]);
   });
