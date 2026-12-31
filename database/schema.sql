@@ -564,11 +564,14 @@ create table gateway.provider_accounts (
   status         text not null default 'active' check (status in ('active','disabled')),
   requests_per_minute int,
   tokens_per_minute int,
+  plain_http     boolean not null default false,   -- without TLS: only our own server that needs no key
   unique (organization_id, id),
   unique (organization_id, subscription_id, name),
   foreign key (organization_id, subscription_id) references gateway.provider_subscriptions (organization_id, id),
   -- Only our own server may work without a key, because the private network protects it.
-  constraint no_key_only_when_self_hosted check (sign_in_method <> 'private_network' or is_self_hosted)
+  constraint no_key_only_when_self_hosted check (sign_in_method <> 'private_network' or is_self_hosted),
+  -- A key never travels unencrypted.
+  constraint plain_http_only_without_a_key check (not plain_http or (is_self_hosted and sign_in_method = 'private_network'))
 );
 
 -- Holds the address of a secret in the vault, never the secret.

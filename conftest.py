@@ -155,6 +155,9 @@ def control_env(folder: Path, **extra: str) -> dict[str, str]:
     region = folder / "uae.toml"
     uae = (REGIONS_DIR / "uae.toml").read_text(encoding="utf-8")
     uae = uae.replace("service_hosts = []", 'service_hosts = ["mail.example.com"]')
+    uae = uae.replace(
+        'own_server_hosts = ["test-model"]', 'own_server_hosts = ["test-model", "127.0.0.1", "localhost"]'
+    )
     region.write_text(
         uae.replace("token_issuer_hosts = []", 'token_issuer_hosts = ["sts.example.com"]'), encoding="utf-8"
     )
@@ -516,19 +519,74 @@ def microsoft_settings(stand_in: MicrosoftStandIn, folder: Path) -> dict[str, st
 # A provider for the connection test -------------------------------------------------------------------------------
 
 
+def made_up_tls(folder: Path) -> tuple[Path, Path, Path]:
+    """A made-up authority and a certificate it signed for 127.0.0.1 and localhost: (authority, certificate, key)."""
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    now = dt.datetime.now(dt.UTC)
+
+    def name(text: str) -> x509.Name:
+        return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])
+
+    ca_key, key = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
+    ca = (
+        x509.CertificateBuilder()
+        .subject_name(name("Made-up test authority"))
+        .issuer_name(name("Made-up test authority"))
+        .public_key(ca_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_after(now + dt.timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
+        .sign(ca_key, hashes.SHA256())
+    )
+    leaf = (
+        x509.CertificateBuilder()
+        .subject_name(name("localhost"))
+        .issuer_name(ca.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_after(now + dt.timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            critical=False,
+        )
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
+        .sign(ca_key, hashes.SHA256())
+    )
+    pem = serialization.Encoding.PEM
+    paths = folder / "authority.pem", folder / "server.pem", folder / "server-key.pem"
+    paths[0].write_bytes(ca.public_bytes(pem))
+    paths[1].write_bytes(leaf.public_bytes(pem))
+    paths[2].write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return paths
+
+
 class OpenAIStandIn:
-    """Plays an OpenAI-style server: it lists models for a key it knows, and refuses any other."""
+    """Plays an OpenAI-style server over TLS: it lists models for a key it knows, and refuses any other.
+    It remembers what each call sent as its key, so a test can see where a secret went."""
 
     def __init__(self) -> None:
         from fastapi import FastAPI, Header, HTTPException
 
         self.keys: set[str] = set()
         self.calls = 0
+        self.sent: list[str] = []
         app = FastAPI()
 
         @app.get("/v1/models")
         def models(authorization: str = Header("")) -> dict[str, Any]:
             self.calls += 1
+            self.sent.append(authorization.removeprefix("Bearer "))
             if authorization.removeprefix("Bearer ") not in self.keys:
                 raise HTTPException(401, "Incorrect API key provided.")
             return {"object": "list", "data": [{"id": "made-up-chat", "object": "model"}]}
@@ -536,19 +594,39 @@ class OpenAIStandIn:
         self.app = app
         self.port = _free_port()
         self.host = f"127.0.0.1:{self.port}"
+        self.trust: Any = None  # the ssl context that trusts its made-up authority, once it runs
 
     def answers(self, key: str) -> int:
         """What a running call does: it sends the key and gets the model list."""
-        return httpx.get(f"http://{self.host}/v1/models", headers={"authorization": f"Bearer {key}"}).status_code
+        r = httpx.get(f"https://{self.host}/v1/models", headers={"authorization": f"Bearer {key}"}, verify=self.trust)
+        return r.status_code
 
 
 @pytest.fixture(scope="session")
-def openai() -> Iterator[OpenAIStandIn]:
+def openai(tmp_path_factory: pytest.TempPathFactory) -> Iterator[OpenAIStandIn]:
+    """The stand-in, and Control set to trust its made-up authority as well as the usual ones."""
+    import functools
+    import ssl
+
     import uvicorn
 
+    import llm_control.app
+    from llm_control.connection import ProviderCalls
+
+    authority, certificate, key = made_up_tls(tmp_path_factory.mktemp("tls"))
     stand_in = OpenAIStandIn()
+    stand_in.trust = ssl.create_default_context()
+    stand_in.trust.load_verify_locations(authority)
     server = uvicorn.Server(
-        uvicorn.Config(stand_in.app, host="127.0.0.1", port=stand_in.port, log_config=None, access_log=False)
+        uvicorn.Config(
+            stand_in.app,
+            host="127.0.0.1",
+            port=stand_in.port,
+            log_config=None,
+            access_log=False,
+            ssl_certfile=str(certificate),
+            ssl_keyfile=str(key),
+        )
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -556,7 +634,10 @@ def openai() -> Iterator[OpenAIStandIn]:
     while not server.started and time.monotonic() < deadline:
         time.sleep(0.05)
     assert server.started, "the stand-in for OpenAI did not start"
-    yield stand_in
+    trusting = functools.partial(ProviderCalls, verify=stand_in.trust)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(llm_control.app, "ProviderCalls", trusting)
+        yield stand_in
     server.should_exit = True
     thread.join(5)
 

@@ -3555,6 +3555,7 @@ export interface components {
             status: "active" | "disabled";
             requests_per_minute?: number | null;
             tokens_per_minute?: number | null;
+            plain_http: boolean;
             /** @description The region lists the account's address, or it is our own server on the private network. */
             allowed_here: boolean;
             /** @description The active secret, without the secret. Null when there is none. */
@@ -3584,6 +3585,7 @@ export interface components {
             owner_id: string;
             requests_per_minute?: number | null;
             tokens_per_minute?: number | null;
+            plain_http?: boolean;
             /** @description Goes straight to the vault and is never returned. Leave it out only for our own server on the private network. */
             secret?: string;
         };
@@ -3604,6 +3606,7 @@ export interface components {
             status?: "active" | "disabled";
             requests_per_minute?: number | null;
             tokens_per_minute?: number | null;
+            plain_http?: boolean;
         };
         Credential: {
             /** Format: uuid */

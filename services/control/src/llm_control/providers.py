@@ -51,6 +51,9 @@ NO_OWNER = _invalid("owner_id", "Choose an active person of this organization.")
 NEEDS_SECRET = _invalid("secret", "This account signs in with a key: add the key.")
 NO_SECRET_HERE = _invalid("secret", "An account on the private network signs in without a key. Leave it out.")
 PRIVATE_NEEDS_OWN = _invalid("sign_in_method", "Only an account marked as our own server may sign in without a key.")
+PLAIN_NEEDS_KEYLESS = _invalid(
+    "plain_http", "Only our own server that signs in without a key may be called without encryption."
+)
 NOT_READY = ApiError(
     422,
     "not_ready_yet",
@@ -100,8 +103,13 @@ ACCOUNT_COLUMNS = (
     "status",
     "requests_per_minute",
     "tokens_per_minute",
+    "plain_http",
 )
-ADDRESS_FIELDS = frozenset({"connection_type", "sign_in_method", "is_self_hosted", "endpoint_host", "base_path"})
+# A change to any of these sends calls somewhere else: the account is switched off, and its secrets are taken away,
+# so a saved secret is never sent to a place the person who saved it did not choose.
+ADDRESS_FIELDS = frozenset(
+    {"connection_type", "sign_in_method", "is_self_hosted", "endpoint_host", "base_path", "plain_http"}
+)
 CREDENTIAL_KEYS = (
     "organization_id",
     "id",
@@ -129,8 +137,12 @@ UPDATE_ACCOUNT = (
     " connection_type = %(connection_type)s, sign_in_method = %(sign_in_method)s,"
     " is_self_hosted = %(is_self_hosted)s, endpoint_host = %(endpoint_host)s, base_path = %(base_path)s,"
     " owner_id = %(owner_id)s, status = %(status)s, requests_per_minute = %(requests_per_minute)s,"
-    " tokens_per_minute = %(tokens_per_minute)s where id = %(id)s"
+    " tokens_per_minute = %(tokens_per_minute)s, plain_http = %(plain_http)s where id = %(id)s"
 )
+
+
+# Stands for an active secret that the vault refuses, so the test says so instead of calling without it.
+SWITCHED_OFF = SecretStr("")
 
 
 def secret_name(account_id: UUID) -> str:
@@ -157,7 +169,9 @@ def _after_id(cursor: str | None) -> str | None:
 
 
 def _target(row: dict[str, Any]) -> Target:
-    return Target(row["connection_type"], row["endpoint_host"], row["base_path"], row["is_self_hosted"])
+    return Target(
+        row["connection_type"], row["endpoint_host"], row["base_path"], row["is_self_hosted"], row["plain_http"]
+    )
 
 
 class Providers:
@@ -311,6 +325,8 @@ class Providers:
             raise NOT_READY
         if fields["sign_in_method"] == "private_network" and not fields["is_self_hosted"]:
             raise PRIVATE_NEEDS_OWN
+        if fields["plain_http"] and not (fields["is_self_hosted"] and fields["sign_in_method"] == "private_network"):
+            raise PLAIN_NEEDS_KEYLESS
         if (
             refusal := provider_address_refusal(fields["endpoint_host"], own_server=fields["is_self_hosted"])
         ) is not None:
@@ -344,9 +360,7 @@ class Providers:
             raise NO_SECRET_HERE
         if fields["sign_in_method"] != "private_network" and secret is None:
             raise NEEDS_SECRET
-        target = Target(
-            fields["connection_type"], fields["endpoint_host"], fields["base_path"], fields["is_self_hosted"]
-        )
+        target = _target(fields)
         answer = await self._calls.test(target, secret)
         return await asyncio.to_thread(self._save_new_account, org, actor, fields, secret, answer)
 
@@ -362,7 +376,8 @@ class Providers:
                 row = tx.row(
                     "insert into gateway.provider_accounts (organization_id, subscription_id, name, connection_type,"
                     " sign_in_method, is_self_hosted, endpoint_host, base_path, owner_id, status, requests_per_minute,"
-                    " tokens_per_minute) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+                    " tokens_per_minute, plain_http) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                    " returning id",
                     [
                         org,
                         fields["subscription_id"],
@@ -376,6 +391,7 @@ class Providers:
                         status,
                         fields.get("requests_per_minute"),
                         fields.get("tokens_per_minute"),
+                        fields["plain_http"],
                     ],
                 )
                 assert row is not None
@@ -421,6 +437,7 @@ class Providers:
     def change_account(
         self, org: UUID, actor: Actor, account_id: UUID, if_match: str | None, changes: dict[str, Any]
     ) -> dict[str, Any]:
+        taken: list[str] = []
         try:
             with self._db.change(org, actor) as tx:
                 row = self._account(tx, account_id, lock=True)
@@ -433,6 +450,7 @@ class Providers:
                     if changes.get("status") == "active":
                         raise TEST_FIRST
                     new["status"] = "disabled"
+                    taken = self._take_secrets(tx, account_id)
                 if "owner_id" in changes:
                     self._owner(tx, new["owner_id"])
                 if new["status"] == "active" and before["status"] != "active":
@@ -450,46 +468,63 @@ class Providers:
                     "provider_account",
                     account_id,
                     before={k: before[k] for k in shown},
-                    after={k: after[k] for k in shown},
+                    after={**{k: after[k] for k in shown}, **({"secrets_removed": len(taken)} if taken else {})},
                 )
         except Taken:
             raise _name_taken("account in this subscription") from None
+        self._switch_off(taken)
         return after
+
+    @staticmethod
+    def _take_secrets(tx: Transaction, account_id: UUID) -> list[str]:
+        """Removes every secret of the account. Returns where those still working are in the vault, to switch them
+        off once the change is saved."""
+        rows = tx.rows(
+            "delete from gateway.credential_versions where account_id = %s returning vault_ref, status", [account_id]
+        )
+        return [r["vault_ref"] for r in rows if r["status"] != "revoked"]
+
+    def _switch_off(self, refs: list[str]) -> None:
+        """After the change is saved: a vault that does not answer leaves a secret that nothing points to any more,
+        which no call can find, rather than a change half done. It is logged for the region's operators."""
+        for ref in refs:
+            try:
+                self._withdraw(SecretRef.parse(ref))
+            except Exception:
+                log.exception("A provider secret could not be switched off in the vault", extra={"secret": ref})
 
     def remove_account(self, org: UUID, actor: Actor, account_id: UUID) -> None:
         try:
             with self._db.change(org, actor) as tx:
                 row = self._account(tx, account_id, lock=True)
-                refs = [
-                    r["vault_ref"]
-                    for r in tx.rows(
-                        "delete from gateway.credential_versions where account_id = %s returning vault_ref, status",
-                        [account_id],
-                    )
-                    if r["status"] != "revoked"
-                ]
+                refs = self._take_secrets(tx, account_id)
                 tx.execute("delete from gateway.provider_accounts where id = %s", [account_id])
                 tx.audit("provider_account.remove", "provider_account", account_id, before={"name": row["name"]})
-                # Last, so a refusal above leaves the secrets working. Inside the transaction, so a vault that
-                # does not answer undoes the removal.
-                for ref in refs:
-                    self._withdraw(SecretRef.parse(ref))
         except InUse:
             raise ACCOUNT_IN_USE from None
+        self._switch_off(refs)
 
     # The connection test ----------------------------------------------------------------------------------------
 
     async def test_account(self, org: UUID, actor: Actor, account_id: UUID) -> Answer:
         target, secret = await asyncio.to_thread(self._for_test, org, actor, account_id)
-        answer = await self._calls.test(target, secret)
+        if secret is SWITCHED_OFF:
+            answer = Answer(False, "The secret is switched off in the vault. Save a new one.")
+        else:
+            answer = await self._calls.test(target, secret)
         await asyncio.to_thread(self._save_test, org, actor, account_id, answer)
         return answer
 
     def _for_test(self, org: UUID, actor: Actor, account_id: UUID) -> tuple[Target, SecretStr | None]:
+        """The account's address and its active secret; SWITCHED_OFF when the vault refuses that secret."""
         with self._db.read(org, actor) as tx:
             row = self._account(tx, account_id)
-        secret = None if row["vault_ref"] is None else self._store.get(SecretRef.parse(row["vault_ref"]))
-        return _target(row), secret
+        if row["vault_ref"] is None:
+            return _target(row), None
+        try:
+            return _target(row), self._store.get(SecretRef.parse(row["vault_ref"]))
+        except SecretNotFound:  # also SecretDisabled
+            return _target(row), SWITCHED_OFF
 
     def _save_test(self, org: UUID, actor: Actor, account_id: UUID, answer: Answer) -> None:
         with self._db.change(org, actor) as tx:
@@ -632,6 +667,10 @@ class Providers:
                 raise NOT_FOUND
             if row["status"] == "active":
                 raise ALREADY_ACTIVE
+            if row["status"] == "revoked":
+                # The clean-up loop may have switched it off while it was being tested. The row is locked now,
+                # so it cannot happen again before this is saved.
+                self._store.enable(SecretRef.parse(row["vault_ref"]))
             old = self._retire_active(tx, account_id)
             restored = tx.row(
                 "update gateway.credential_versions set status = 'active', replaced_at = null,"
@@ -651,6 +690,27 @@ class Providers:
 
     # Move 3: the old secret is switched off ---------------------------------------------------------------------
 
+    def _revoke(self, org: UUID, credential_id: UUID, cutoff: datetime) -> int:
+        with self._db.change(org, SYSTEM) as tx:
+            row = tx.row(
+                "select * from gateway.credential_versions where id = %s and status = 'previous'"
+                " and replaced_at <= %s for update skip locked",
+                [credential_id, cutoff],
+            )
+            if row is None:
+                return 0  # restored meanwhile, or another copy of Control is on it
+            self._withdraw(SecretRef.parse(row["vault_ref"]))
+            tx.execute("update gateway.credential_versions set status = 'revoked' where id = %s", [row["id"]])
+            tx.audit(
+                "credential.revoke",
+                "credential",
+                row["id"],
+                before={"status": "previous"},
+                after={"status": "revoked"},
+                reason="The old secret was switched off ten minutes after it was replaced.",
+            )
+        return 1
+
     def revoke_due(self, now: datetime | None = None) -> int:
         """Switches off, in the vault, every replaced secret whose ten minutes are over. Returns how many."""
         cutoff = (now or datetime.now(UTC)) - OLD_SECRET_STAYS
@@ -658,25 +718,11 @@ class Providers:
             due = tx.rows("select organization_id, id from gateway.credentials_due(%s)", [cutoff])
         done = 0
         for found in due:
-            with self._db.change(found["organization_id"], SYSTEM) as tx:
-                row = tx.row(
-                    "select * from gateway.credential_versions where id = %s and status = 'previous'"
-                    " and replaced_at <= %s for update skip locked",
-                    [found["id"], cutoff],
-                )
-                if row is None:
-                    continue  # restored meanwhile, or another copy of Control is on it
-                self._withdraw(SecretRef.parse(row["vault_ref"]))
-                tx.execute("update gateway.credential_versions set status = 'revoked' where id = %s", [row["id"]])
-                tx.audit(
-                    "credential.revoke",
-                    "credential",
-                    row["id"],
-                    before={"status": "previous"},
-                    after={"status": "revoked"},
-                    reason="The old secret was switched off ten minutes after it was replaced.",
-                )
-                done += 1
+            # One secret the vault cannot switch off is tried again next minute; it never holds up the others.
+            try:
+                done += self._revoke(found["organization_id"], found["id"], cutoff)
+            except Exception:
+                log.exception("An old provider secret could not be switched off", extra={"credential": found["id"]})
         if done:
             log.info("Old provider secrets switched off", extra={"count": done})
         return done

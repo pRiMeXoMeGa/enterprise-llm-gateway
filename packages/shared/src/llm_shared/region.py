@@ -44,6 +44,10 @@ class Region(BaseModel, frozen=True, extra="forbid"):
     service_hosts: list[Host] = []
     # AI providers that process requests inside this region.
     provider_hosts: list[Host]
+    # Model servers of our own inside the private network, such as the built-in test model. A provider account marked
+    # as our own server may point only at these, so no customer can point the product at its database or other
+    # internal services. A name here matches with any port.
+    own_server_hosts: list[Host] = []
     # Company sign-in services that may be called, only to sign people in: no prompt or usage ever goes there.
     sign_in_hosts: list[Host] = []
     # Services whose short-lived tokens applications sign in with (workload identities). The Gateway fetches only
@@ -230,11 +234,19 @@ _NEVER_NAMES = {"metadata", "metadata.google.internal", "instance-data", "instan
 _ADDRESS = re.compile(r"^(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<name>[^\s/@:\[\]?#]+))(?::(?P<port>\d{1,5}))?$")
 
 
+# What the system would read as an IPv4 address: up to four parts, each a decimal, octal or hexadecimal number.
+_NUMBERS = re.compile(r"^(0x[0-9a-f]*|[0-9]+)(\.(0x[0-9a-f]*|[0-9]+)){0,3}$", re.IGNORECASE)
+
+
+def _looks_like_number(text: str) -> bool:
+    return _NUMBERS.fullmatch(text) is not None
+
+
 def _ip(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
         found = ipaddress.ip_address(text)
     except ValueError:
-        return _as_ipv4(text) if _NUMBER.fullmatch(text) or text.lower().startswith("0x") else None
+        return _as_ipv4(text) if _looks_like_number(text) else None
     if isinstance(found, ipaddress.IPv6Address) and found.ipv4_mapped is not None:
         return found.ipv4_mapped
     return found
@@ -265,11 +277,17 @@ def provider_address_refusal(address: str, *, own_server: bool) -> str | None:
     if found is None or (found["port"] and not 0 < int(found["port"]) < 65536):
         return "Write only the server's name, with a port if it needs one, such as api.example.com:443."
     host = (found["v6"] or found["name"]).lower().rstrip(".")
+    if len(host) > 253 or any(len(label) > 63 for label in host.split(".")):
+        return "This name is too long to be a server's name."
     ip = _ip(host)
+    if ip is None and _looks_like_number(host):
+        return "This is not a valid address."
     if (ip is not None and _never(ip)) or host in _NEVER_NAMES:
         return "This address belongs to the cloud machine itself, not to a provider."
     if ip is not None and not own_server:
         return "Use the provider's name, not a number: a number hides where the calls go."
+    if ip is not None and str(ip) != host and not found["v6"]:
+        return "Write the address in full, such as 10.0.0.5."
     if not own_server and (_private_network_name(host) or (ip is not None and not ip.is_global)):
         return "This address is inside a private network. Only an account marked as our own server may use one."
     return None
@@ -284,13 +302,13 @@ def split_address(address: str) -> tuple[str, int | None]:
 
 
 def provider_allowed_here(address: str, region: Region, *, own_server: bool) -> bool:
-    """Whether calls may go to this address in this region: a provider address the region file lists, or our own
-    server on the private network. Assumes provider_address_refusal found nothing."""
+    """Whether calls may go to this address in this region: a provider address the region file lists, or, for an
+    account marked as our own server, one of the region's own servers. Assumes provider_address_refusal found
+    nothing."""
     host = without_port(address.strip().lower()).rstrip(".")
-    ip = _ip(host)
-    if own_server and (_private_network_name(host) or (ip is not None and not ip.is_global)):
+    if own_server and listed_exactly(host, region.own_server_hosts):
         return True
-    return ip is None and listed_exactly(host, region.provider_hosts)
+    return _ip(host) is None and listed_exactly(host, region.provider_hosts)
 
 
 def looked_up_address_refusal(ip_text: str, *, own_server: bool) -> str | None:

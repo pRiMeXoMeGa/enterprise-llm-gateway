@@ -7,7 +7,7 @@ an approved location or the address of a provider account does not belong to the
 from pydantic import AnyHttpUrl
 
 from llm_control.database import SYSTEM, Database
-from llm_shared.region import TRIAL_LOCATION, Region, host_allowed
+from llm_shared.region import TRIAL_LOCATION, Region, provider_allowed_here
 from llm_shared.settings import StartRefused
 
 
@@ -51,10 +51,11 @@ def check_region(db: Database, region: Region, public_url: AnyHttpUrl, *, trial:
                     " Add it there only if models really process requests inside the region."
                 )
         hosts = tx.rows(
-            "select distinct endpoint_host from gateway.provider_accounts where status = 'active' order by 1"
+            "select distinct endpoint_host, is_self_hosted from gateway.provider_accounts where status = 'active'"
+            " order by 1"
         )
         for account in hosts:
-            if not host_allowed(account["endpoint_host"], region.provider_hosts):
+            if not provider_allowed_here(account["endpoint_host"], region, own_server=account["is_self_hosted"]):
                 problems.append(
                     f"A provider account uses the address {account['endpoint_host']!r}, which is not a provider"
                     f" address of the {region.name} region. Switch the account off, or fix the address."

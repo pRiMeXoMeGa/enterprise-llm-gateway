@@ -7,9 +7,10 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, SecretStr, StringConstraints, model_validator
 
 from llm_control.auth_api import Name
+from llm_control.connection import sendable
 from llm_control.operations import Acting, Guard
 from llm_control.organizations_api import IfMatch, org_of, path_id, with_etag
 from llm_control.providers import Providers
@@ -23,7 +24,16 @@ SignInMethod = Literal["api_key", "cloud_identity", "private_network"]
 Host = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 BasePath = Annotated[str, StringConstraints(max_length=200, pattern=r"^(/[A-Za-z0-9._~-]+)*$")]
 PerMinute = Annotated[int, Field(ge=1, le=100_000_000)]
-Secret = Annotated[SecretStr, Field(min_length=1, max_length=4096)]
+
+
+def _sendable(secret: SecretStr) -> SecretStr:
+    if not sendable(secret):
+        # Never the value itself: only what is wrong with it.
+        raise ValueError("A secret holds only letters, digits and signs, without spaces or letters with accents.")
+    return secret
+
+
+Secret = Annotated[SecretStr, Field(min_length=1, max_length=4096), AfterValidator(_sendable)]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
@@ -59,6 +69,7 @@ class AccountInput(BaseModel, extra="forbid"):
     owner_id: UUID
     requests_per_minute: PerMinute | None = None
     tokens_per_minute: PerMinute | None = None
+    plain_http: bool = False
     secret: Secret | None = None
 
 
@@ -74,6 +85,7 @@ class AccountChange(BaseModel, extra="forbid"):
     status: Literal["active", "disabled"] | None = None
     requests_per_minute: PerMinute | None = None  # may be emptied: no limit of our own
     tokens_per_minute: PerMinute | None = None
+    plain_http: bool | None = None
 
     @model_validator(mode="after")
     def something_and_nothing_empty(self) -> AccountChange:

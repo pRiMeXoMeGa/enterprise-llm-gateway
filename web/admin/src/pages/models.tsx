@@ -426,12 +426,15 @@ function AddAccount({
       return refreshOrg(org.id, "accounts");
     },
   });
+  const refusedParam = create.error instanceof ApiFailure ? create.error.param : undefined;
   const addressError =
-    create.error instanceof ApiFailure && create.error.param === "endpoint_host"
+    refusedParam === "endpoint_host"
       ? t("models.addressRefused")
-      : tried && !address
-        ? t("models.addressNeeded")
-        : undefined;
+      : refusedParam === "plain_http"
+        ? t("models.plainRefused")
+        : tried && !address
+          ? t("models.addressNeeded")
+          : undefined;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);

@@ -59,6 +59,9 @@ An address field that the product then calls is a classic way to attack a compan
 - A provider must be named, not given as a bare number, because a number hides where the calls go.
 - Just before every call, the product looks up the name and checks **every** address it leads to. Then it calls exactly the address it checked, so the name cannot be switched to an internal address in the moment between the check and the call.
 - The product never follows a redirect, so a provider cannot send it on somewhere else.
+- A model server of our own, such as Ollama, must be named in the region file first. No other name inside the network is allowed, so nobody can point the product at its own database.
+- When someone changes an account's address, its saved keys are taken away. They must type the key again for the new address, so nobody can move an account and make the product send its key to a machine of theirs.
+- Calls always go over an encrypted connection. Only a server of our own that needs no key may be reached without one, and a key is never sent that way.
 
 ### Azure Key Vault
 
@@ -74,10 +77,21 @@ On a test computer, keys sit in an encrypted file. A real deployment can now kee
 
 Every new operation is tested with company A trying to read, change or remove something of company B. Every try fails, as if B's records did not exist. Company A cannot even name B's subscription when adding its own account.
 
+## What the review found
+
+A separate reviewer checked the step and tried to break it. It found these, and each was fixed with a test that failed first:
+
+- A customer administrator could mark an address inside the network as "our own server" and use the test button to probe the product's internal services. Now our own servers must be listed in the region file.
+- Moving an account to a new address kept its key, so pressing Test would send the key there. Now the move takes the keys away.
+- A server of our own was always called without encryption, even when typed with https. Now it is encrypted unless marked otherwise, and never with a key.
+- Going back to an earlier key at the same moment the clean-up loop switched it off could leave the account with a switched-off key. Now the restore switches it on again.
+- A key with an accented letter, or a very long name, caused a server error. Now each gets a plain message.
+- One key the vault could not switch off stopped the clean-up for everyone. Now the others go on, and that one is tried again.
+
 ## How we know it works
 
-- 615 Python tests pass, including 26 new ones for accounts and keys, 17 for the connection test and its address rules, and the check that every change leaves exactly one audit entry.
-- Website: 136 unit tests, 7 new browser tests at computer and phone sizes, and accessibility checks of the new page, its dialog and its panel, in light and dark.
+- 644 Python tests pass, including 33 new ones for accounts and keys, 20 for the connection test and its address rules, and the check that every change leaves exactly one audit entry.
+- Website: 136 unit tests, 8 new browser tests at computer and phone sizes, and accessibility checks of the new page, its dialog and its panel, in light and dark.
 - The full product journey, on a fresh copy, now ends with the administrator connecting the test model in the website. It shows **Working**, with no change to code.
 
 ## Left for later steps

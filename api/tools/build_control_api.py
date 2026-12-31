@@ -69,7 +69,7 @@ R = {
     "ExchangeRate": ("catalog.exchange_rates", "currency rate_date units_per_usd source"),
     "Price": ("catalog.price_versions", "model_id service_tier valid_during basis source"),
     "Subscription": ("gateway.provider_subscriptions", "provider_id name renews_on"),
-    "Account": ("gateway.provider_accounts", "subscription_id name connection_type sign_in_method is_self_hosted endpoint_host base_path owner_id status requests_per_minute tokens_per_minute"),
+    "Account": ("gateway.provider_accounts", "subscription_id name connection_type sign_in_method is_self_hosted endpoint_host base_path owner_id status requests_per_minute tokens_per_minute plain_http"),
     "Credential": ("gateway.credential_versions", "rotate_by"),
     "Deployment": ("gateway.deployments", "account_id model_id provider_model_name service_tier accepts_formats processing_location status"),
     "ProjectModel": ("gateway.project_models", "model_id expires_at"),

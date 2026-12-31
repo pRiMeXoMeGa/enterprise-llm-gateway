@@ -282,6 +282,7 @@ class Loader:
                 "is_self_hosted": True,
                 "endpoint_host": "test-model:8010",
                 "base_path": "/v1",
+                "plain_http": True,  # the built-in test model has no TLS, and needs no key
                 "owner_id": admin,
             },
         )

@@ -76,6 +76,14 @@ lists, such as `https://ae.api.openai.com/v1` in the UAE, and a key from an Open
 does not list is saved, but switched off. The secret goes straight into the secret store and is never shown again:
 only its last four characters.
 
+A model server of your own, such as Ollama, must first be named in `own_server_hosts` in the region file, for
+example `own_server_hosts = ["test-model", "ollama"]`. Only accounts marked as our own server may use those names,
+and no other name inside the network, so nobody can point the product at its database. Calls go over https; only a
+server of our own that needs no key may be reached with plain `http://`, and a key is never sent that way.
+
+Changing an account's address takes its saved secrets away, so a key is never sent somewhere its owner did not
+choose. Type the secret again for the new address.
+
 ### Keeping secrets in Azure Key Vault
 
 1. Create a key vault in the region, with Azure role-based access.

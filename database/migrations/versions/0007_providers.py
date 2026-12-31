@@ -3,6 +3,8 @@
 The catalog of models comes in step 1.15. Accounts need their provider first, so the list starts here. A copy that
 already has one of these, such as the test model from the example data, keeps its own.
 
+Calls go over TLS; plain_http is only for our own server that signs in without a key.
+
 A replaced secret stays readable for ten minutes, for the calls still running with it. replaced_at says when that
 started, and Control finds the ones that are due through one function, which shows no more than where they are.
 
@@ -34,6 +36,13 @@ down_revision = "0006"
 
 def upgrade() -> None:
     op.execute(PROVIDERS)
+    # Calls go over TLS. Only our own server that signs in without a key may be called without it, so a key never
+    # travels unencrypted.
+    op.execute("alter table gateway.provider_accounts add column plain_http boolean not null default false")
+    op.execute(
+        "alter table gateway.provider_accounts add constraint plain_http_only_without_a_key"
+        " check (not plain_http or (is_self_hosted and sign_in_method = 'private_network'))"
+    )
     op.execute("alter table gateway.credential_versions add column replaced_at timestamptz")
     op.execute(
         "alter table gateway.credential_versions add constraint previous_says_since_when"
@@ -45,6 +54,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("alter table gateway.provider_accounts drop column plain_http")
     op.execute("drop function gateway.credentials_due(timestamptz)")
     op.execute("alter table gateway.credential_versions drop constraint previous_says_since_when")
     op.execute("alter table gateway.credential_versions drop column replaced_at")

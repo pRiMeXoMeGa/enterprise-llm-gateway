@@ -16,6 +16,10 @@ provider_hosts = [
   "bedrock-runtime.us-east-1.amazonaws.com",  # Amazon Bedrock in N. Virginia
 ]
 
+# Model servers of our own inside the private network. Accounts marked as our own server may point only at these.
+# The built-in test model is one; production refuses it anyway. Add each real one by its name, such as "ollama".
+own_server_hosts = ["test-model"]
+
 # Company sign-in services, only to sign people in. Empty until the project owner approves one for this region,
 # as for the UAE: Microsoft has one worldwide address, login.microsoftonline.com.
 sign_in_hosts = []

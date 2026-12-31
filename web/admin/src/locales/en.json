@@ -801,6 +801,7 @@
     "ownAddressHint": "The address of the server inside your network, such as http://our-server:8000/v1.",
     "addressNeeded": "Write the web address of the server.",
     "addressRefused": "This address cannot be used. Use the provider's name, not a number, and an address inside your network only for a server of your own.",
+    "plainRefused": "A key is never sent without encryption. Use an address that starts with https.",
     "secret": "Secret",
     "secretOptional": "Secret, if the server needs one",
     "secretHintShort": "It goes straight into the vault. Nobody can read it again.",

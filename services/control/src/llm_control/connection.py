@@ -10,9 +10,9 @@ sent, and that could be the secret. The answer says only what went wrong, in pla
 """
 
 import asyncio
-import ipaddress
 import logging
 import socket
+import ssl
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -41,6 +41,7 @@ class Target:
     endpoint_host: str
     base_path: str
     is_self_hosted: bool
+    plain_http: bool  # only our own server without a key: a key never travels unencrypted
 
 
 @dataclass(frozen=True)
@@ -55,12 +56,11 @@ async def look_up(host: str, port: int) -> list[str]:
     return list(dict.fromkeys(str(f[4][0]) for f in found))
 
 
-def _private(host: str) -> bool:
-    """Our own server inside the private network, which may be called without TLS."""
-    try:
-        return not ipaddress.ip_address(host).is_global
-    except ValueError:
-        return "." not in host or host.endswith((".internal", ".local", ".localhost", ".lan", ".home.arpa"))
+def sendable(secret: SecretStr) -> bool:
+    """A secret that fits in a header: printable ASCII only. Anything else is refused before it is used, because
+    the error an HTTP library raises for it names a character of the secret."""
+    text = secret.get_secret_value()
+    return text.isascii() and text.isprintable() and " " not in text
 
 
 class ProviderCalls:
@@ -71,7 +71,9 @@ class ProviderCalls:
         transport: httpx.AsyncBaseTransport | None = None,
         look_up: LookUp = look_up,
         seconds: float = 10.0,
+        verify: ssl.SSLContext | bool = True,
     ) -> None:
+        self._verify = verify  # the usual authorities; a test adds its made-up one
         self._region, self._transport, self._look_up, self._seconds = region, transport, look_up, seconds
 
     async def test(self, target: Target, secret: SecretStr | None) -> Answer:
@@ -82,12 +84,16 @@ class ProviderCalls:
             return Answer(False, refusal)
         if not provider_allowed_here(target.endpoint_host, self._region, own_server=own):
             return Answer(False, "The region does not list this address, so no call goes there.")
+        if secret is not None and not sendable(secret):
+            return Answer(False, "The secret has characters a provider cannot accept.")
+        plain = own and target.plain_http
+        if plain and secret is not None:
+            return Answer(False, "A secret is never sent without encryption. Use an https address.")
         host, port = split_address(target.endpoint_host)
-        plain = own and _private(host)
         port = port or (80 if plain else 443)
         try:
             addresses = await self._look_up(host, port)
-        except OSError:
+        except OSError, UnicodeError:  # UnicodeError: a name the system cannot even write down
             return Answer(False, "The name of the server could not be found.")
         if not addresses:
             return Answer(False, "The name of the server could not be found.")
@@ -101,7 +107,11 @@ class ProviderCalls:
             headers["authorization"] = f"Bearer {secret.get_secret_value()}"
         extensions = {} if plain else {"sni_hostname": host}
         async with httpx.AsyncClient(
-            transport=self._transport, timeout=self._seconds, follow_redirects=False, trust_env=False
+            transport=self._transport,
+            timeout=self._seconds,
+            follow_redirects=False,
+            trust_env=False,
+            verify=self._verify,
         ) as client:
             # Every address was checked, so each may be tried in turn: a name often leads to an IPv6 address
             # first, which not every network or server answers on.

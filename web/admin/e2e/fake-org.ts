@@ -477,6 +477,8 @@ export class FakeOrganization {
         const host = String(fields.endpoint_host);
         if (/^(10\.|127\.|169\.254\.)/.test(host) && !fields.is_self_hosted)
           return { status: 422, json: { error: { code: "validation_failed", param: "endpoint_host" } } };
+        if (fields.plain_http && fields.sign_in_method !== "private_network")
+          return { status: 422, json: { error: { code: "validation_failed", param: "plain_http" } } };
         const allowed = fields.is_self_hosted === true || host === "ae.api.openai.com";
         const working =
           allowed && (fields.sign_in_method === "private_network" || FakeOrganization.works(secret));
@@ -486,6 +488,7 @@ export class FakeOrganization {
           base_path: "",
           requests_per_minute: null,
           tokens_per_minute: null,
+          plain_http: false,
           ...fields,
           status: working ? "active" : "disabled",
           allowed_here: allowed,

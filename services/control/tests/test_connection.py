@@ -14,7 +14,7 @@ from pydantic import SecretStr
 from llm_control.connection import Answer, LookUp, ProviderCalls, Target
 from llm_shared.region import load_region
 
-UAE = load_region("uae")
+UAE = load_region("uae").model_copy(update={"own_server_hosts": ["ollama", "llm.internal"]})
 SECRET = SecretStr("made-up-key-" + "4f2a" * 6)
 PUBLIC = "20.233.10.5"  # a public address, as a provider's name leads to
 
@@ -39,7 +39,7 @@ def calls(answer: Callable[[httpx.Request], httpx.Response]) -> tuple[list[httpx
 
 
 def openai(host: str = "ae.api.openai.com") -> Target:
-    return Target("openai", host, "/v1", is_self_hosted=False)
+    return Target("openai", host, "/v1", is_self_hosted=False, plain_http=False)
 
 
 def run(provider: ProviderCalls, target: Target, secret: SecretStr | None = SECRET) -> Answer:
@@ -113,7 +113,7 @@ def test_a_name_that_cannot_be_found() -> None:
 def test_our_own_server_on_the_private_network_is_called_without_tls_and_without_a_key() -> None:
     seen, transport = calls(lambda _: httpx.Response(200, json={"data": []}))
     provider = ProviderCalls(UAE, transport=transport, look_up=names({"ollama": ["10.0.0.7"]}))
-    target = Target("openai_compatible", "ollama:11434", "/v1", is_self_hosted=True)
+    target = Target("openai_compatible", "ollama:11434", "/v1", is_self_hosted=True, plain_http=True)
     assert run(provider, target, None).is_working
     (request,) = seen
     assert str(request.url) == "http://10.0.0.7:11434/v1/models" and "authorization" not in request.headers
@@ -123,7 +123,7 @@ def test_our_own_server_on_the_private_network_is_called_without_tls_and_without
 def test_a_provider_whose_connection_comes_later_is_not_called() -> None:
     seen, transport = calls(lambda _: httpx.Response(200))
     provider = ProviderCalls(UAE, transport=transport, look_up=names({}))
-    answer = run(provider, Target("anthropic", "api.anthropic.com", "", is_self_hosted=False))
+    answer = run(provider, Target("anthropic", "api.anthropic.com", "", is_self_hosted=False, plain_http=False))
     assert answer == Answer(False, "Connections to this provider come in a later step.")
     assert seen == []
 
@@ -138,3 +138,29 @@ def test_when_one_checked_address_does_not_connect_the_next_one_is_tried() -> No
     provider = ProviderCalls(UAE, transport=transport, look_up=names({"ae.api.openai.com": [PUBLIC, "20.233.10.6"]}))
     assert run(provider, openai()).is_working
     assert [r.url.host for r in seen] == [PUBLIC, "20.233.10.6"]
+
+
+def test_our_own_server_is_called_over_tls_unless_it_is_marked_plain() -> None:
+    seen, transport = calls(lambda _: httpx.Response(200, json={"data": []}))
+    provider = ProviderCalls(UAE, transport=transport, look_up=names({"llm.internal": ["10.0.0.8"]}))
+    target = Target("openai_compatible", "llm.internal:8443", "/v1", is_self_hosted=True, plain_http=False)
+    assert run(provider, target).is_working
+    (request,) = seen
+    assert str(request.url) == "https://10.0.0.8:8443/v1/models"
+    assert request.extensions["sni_hostname"] == "llm.internal"
+
+
+def test_a_secret_that_cannot_be_sent_is_a_plain_failure_that_does_not_show_it() -> None:
+    _, transport = calls(lambda _: httpx.Response(200))
+    provider = ProviderCalls(UAE, transport=transport, look_up=names({"ae.api.openai.com": [PUBLIC]}))
+    answer = run(provider, openai(), SecretStr("made-up-kéy-0000"))
+    assert answer == Answer(False, "The secret has characters a provider cannot accept.")
+
+
+def test_a_name_the_system_cannot_look_up_is_not_found() -> None:
+    async def too_long(host: str, port: int) -> list[str]:
+        raise UnicodeError("label too long")
+
+    _, transport = calls(lambda _: httpx.Response(200))
+    provider = ProviderCalls(UAE, transport=transport, look_up=too_long)
+    assert run(provider, openai()) == Answer(False, "The name of the server could not be found.")

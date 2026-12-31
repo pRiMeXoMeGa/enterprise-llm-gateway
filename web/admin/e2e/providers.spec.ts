@@ -106,6 +106,7 @@ test("the test model needs no secret, and providers that come later cannot be ch
     sign_in_method: "private_network",
     is_self_hosted: true,
     endpoint_host: "test-model:8010",
+    plain_http: true,
   });
   expect(made?.body).not.toHaveProperty("secret");
   await expect(row(page, en.models.noKey)).toBeVisible();
@@ -120,6 +121,17 @@ test("an address inside the network is refused for a provider, with a reason", a
     secret: GOOD,
   });
   await expect(dialog.getByText(en.models.addressRefused)).toBeVisible();
+});
+
+test("a key is never sent without encryption", async ({ page }) => {
+  const api = await open(page);
+  api.confirmed = true;
+  const dialog = await addAccount(page, en.models.providers.openai, {
+    name: "Plain",
+    address: "http://ae.api.openai.com/v1",
+    secret: GOOD,
+  });
+  await expect(dialog.getByText(en.models.plainRefused)).toBeVisible();
 });
 
 test("a secret changes in three moves, and a wrong one leaves the old one in use", async ({ page }) => {

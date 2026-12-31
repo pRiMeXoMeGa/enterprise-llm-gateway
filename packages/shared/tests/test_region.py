@@ -196,8 +196,11 @@ def test_which_provider_addresses_are_refused(host: str, own_server: bool, refus
         ("api.openai.com", False, False),  # OpenAI, but processing outside the UAE
         ("model.uaenorth.inference.ml.azure.com", True, True),  # our own server with a public name: listed
         ("my-own-box.example.com", True, False),  # our own server, but at a public name the region does not list
-        ("ollama:11434", True, True),
-        ("test-model:8010", True, True),
+        ("test-model:8010", True, True),  # the built-in test model: on every region's list of our own servers
+        ("ollama:11434", True, False),  # our own server, but not on the list: no customer may point at the network
+        ("postgres:5432", True, False),  # the product's own database, which a customer must never reach
+        ("valkey", True, False),
+        ("127.0.0.1:8000", True, False),
     ],
 )
 def test_which_provider_addresses_are_allowed_here(host: str, own_server: bool, allowed: bool) -> None:
@@ -237,3 +240,24 @@ def test_an_address_splits_into_host_and_port(address: str, parts: tuple[str, in
     from llm_shared.region import split_address
 
     assert split_address(address) == parts
+
+
+def test_our_own_servers_must_be_on_the_region_list() -> None:
+    from llm_shared.region import provider_allowed_here
+
+    ours = UAE_REGION.model_copy(update={"own_server_hosts": ["ollama", "10.0.0.7"]})
+    assert provider_allowed_here("ollama:11434", ours, own_server=True)
+    assert provider_allowed_here("10.0.0.7:8000", ours, own_server=True)
+    assert not provider_allowed_here("ollama:11434", ours, own_server=False)  # only when marked as ours
+    assert not provider_allowed_here("postgres", ours, own_server=True)
+
+
+@pytest.mark.parametrize("own_server", [False, True])
+@pytest.mark.parametrize(
+    "host",
+    ["10.1", "169.254.43518", "0251.0376.0251.0376", "0x7f.1", "2130706433", "a" * 70 + ".internal", "x" * 254],
+)
+def test_short_number_forms_and_overlong_names_are_refused(host: str, own_server: bool) -> None:
+    from llm_shared.region import provider_address_refusal
+
+    assert provider_address_refusal(host, own_server=own_server) is not None

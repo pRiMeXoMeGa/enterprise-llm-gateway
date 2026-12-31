@@ -9393,6 +9393,7 @@ components:
       - base_path
       - owner_id
       - status
+      - plain_http
       - allowed_here
       - current_secret
       properties:
@@ -9446,6 +9447,8 @@ components:
           type:
           - integer
           - 'null'
+        plain_http:
+          type: boolean
         allowed_here:
           type: boolean
           description: The region lists the account's address, or it is our own server on the private network.
@@ -9529,6 +9532,8 @@ components:
           type:
           - integer
           - 'null'
+        plain_http:
+          type: boolean
         secret:
           type: string
           minLength: 1
@@ -9585,6 +9590,8 @@ components:
           type:
           - integer
           - 'null'
+        plain_http:
+          type: boolean
     Credential:
       type: object
       required:
