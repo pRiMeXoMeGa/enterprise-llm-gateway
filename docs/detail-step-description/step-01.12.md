@@ -1,6 +1,6 @@
 # Step 1.12: The website, signing in, and your own account
 
-**Finished:** December 31, 2026 · **Pull request:** [#13](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/13) · **Plan:** [release 1, step 1.12](../build-plan/release-1.md#112-website-foundation-sign-in-and-own-account)
+**Finished:** December 31, 2026 · **Pull requests:** [#13](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/13), then [#14](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/14) and [#15](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/15) for the QR code · **Plan:** [release 1, step 1.12](../build-plan/release-1.md#112-website-foundation-sign-in-and-own-account)
 
 ## In one sentence
 
@@ -40,7 +40,7 @@ This step builds the website's foundation: the frame every page sits in, the par
 A new copy of the product has no accounts and no default password. The person setting it up runs one command, which prints a link that works once, for one hour. Everything after that happens in the website:
 
 1. **Your account.** You become the first platform owner.
-2. **Second step.** Add the product to an authenticator app with the key shown, type the code, and keep the ten recovery codes (copy or print them).
+2. **Second step.** Scan the QR code with an authenticator app on your phone (or type the key shown below it), type the code, and keep the ten recovery codes (copy or print them).
 3. **Emergency account.** Invite a second platform owner, kept by another person, for the day your own account doesn't work.
 
 Until the third step is done, the start page reminds the platform owner to finish it.
@@ -84,6 +84,18 @@ A separate reviewer went through the step as if someone else had built it, and t
 - **The step's notes were not written yet** when the review ran. They are now.
 - Small points, also fixed: one question was asked on every page load for people who don't need its answer; three ways of losing the administrator role had no test; the account page ignored the company you chose last; and links back after sign-in now refuse invisible characters, as the server already did.
 
+## Added after the step: a QR code to scan
+
+At first, the page to add an authenticator app showed only the key, as the design picture did. Typing a 16-letter key on a phone is slow and easy to get wrong. So after the step, the owner asked for a QR code: the square pattern a phone camera reads.
+
+- **Where it shows:** in all three places that add an app: the first setup, "Protect your account", and "Add an app" on your account page.
+- **The key and the link stay,** below the code, for anyone who can't scan.
+- **Black on white, always,** also in the dark look, with the empty border the QR standard asks for, so every phone camera reads it.
+- **The key never leaves the browser.** A small library, `uqr`, works out which squares are black. The page draws them itself, so nothing is sent to another service to make the picture. The library uses the MIT license and needs no other packages.
+- **Tested:** a test checks that the drawing matches the library's squares exactly, and a browser test checks that all three places show the code, on computer and phone sizes. The accessibility check covers these pages too.
+
+**The design files were updated to match.** The second step of the first-setup drawing (`design/FirstSetup.dc.html`) now shows the QR code, the label above the key, and the "open in an authenticator app" link. The phone drawing uses the same file, so it changed too. The picture in Screens (`diagrams/screens/first-setup-code.png`) was made again from the drawing, at the same size as before.
+
 ## Keeping customers apart
 
 - The list of stand-ins in use is now only for administrators: platform owners, and people who manage an active company. Someone from another company, a suspended company, a suspended member, a role that ran out, or a role for one project only: each is refused. Each case has a test.
@@ -102,11 +114,11 @@ A separate reviewer went through the step as if someone else had built it, and t
 - **Settings (step 1.13):** the warning until there are two emergency accounts, and the Microsoft domain, tenant and role link settings.
 - **Role names** on the account page: the server doesn't send them yet. Step 1.13 can add them with the People page.
 - **The reason a password was refused** is shown as one general text. The server's reason is in English only; it should send a code the language file can name.
-- **A QR code** for the authenticator app: the picture shows only the key, and a QR code would need a new library. It can be added if wanted.
 
 ## Where to find it
 
 - The website: `web/admin/src`. Pages are in `pages/`, shared parts in `components/`, the addresses in `router.tsx`, and every word in `locales/en.json`.
+- The QR code: `web/admin/src/components/qr-code.tsx`, used by `add-app.tsx`
 - Talking to the server, and renewing the sign-in: `web/admin/src/api/client.ts` and `session.ts`
 - The rules for page code: `web/admin/src/rules.test.ts`
 - Browser tests: `web/admin/e2e` (with the stand-in server) and `web/admin/e2e-product` (the whole product)
