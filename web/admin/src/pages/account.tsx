@@ -178,8 +178,9 @@ function WaysToSignIn() {
   const { t } = useTranslation();
   const microsoft = useMethods().data?.microsoft;
   const [changing, setChanging] = useState(false);
+  const [confirmed, confirmDialog] = useConfirmed();
   const link = useMutation({
-    mutationFn: () => call(api.POST("/me/microsoft-link")),
+    mutationFn: () => confirmed(() => call(api.POST("/me/microsoft-link"))),
     onSuccess: (answer) => window.location.assign(answer.address),
   });
   return (
@@ -196,6 +197,7 @@ function WaysToSignIn() {
         <Button onClick={() => setChanging(true)}>{t("account.changePassword")}</Button>
       </Row>
       <ChangePassword open={changing} onOpenChange={setChanging} />
+      {confirmDialog}
     </Section>
   );
 }

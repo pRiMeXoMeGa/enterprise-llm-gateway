@@ -22,6 +22,16 @@ async function freshCode(address: string, used: string): Promise<string> {
 
 test("an empty copy gets its first platform owner through the website", async ({ page, request }) => {
   expect(SETUP_LINK, "SETUP_LINK must hold the link from llm_control.setup_link").toMatch(/\/setup#token=/);
+  // The product's own page security policy must never block the product itself: fonts, scripts or styles.
+  const blocked: string[] = [];
+  await page.exposeFunction("reportBlocked", (what: string) => blocked.push(what));
+  await page.addInitScript(() =>
+    document.addEventListener("securitypolicyviolation", (e) => {
+      (window as unknown as { reportBlocked: (what: string) => void }).reportBlocked(
+        `${e.effectiveDirective} ${e.blockedURI.slice(0, 40)}`,
+      );
+    }),
+  );
   await page.goto(SETUP_LINK.replace(/^https?:\/\/[^/]+/, ""));
   await expect(
     page.getByRole("heading", { name: en.setup.account.title.replace("{{region}}", en.regions.uae) }),
@@ -71,4 +81,7 @@ test("an empty copy gets its first platform owner through the website", async ({
   await page.getByRole("button", { name: en.common.continue }).click();
   await expect(page).toHaveURL(/\/region$/);
   await expect(page.getByRole("heading", { name: `Hello, ${OWNER.name}` })).toBeVisible();
+  await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
+  await page.evaluate(() => document.fonts.ready);
+  expect(blocked).toEqual([]);
 });

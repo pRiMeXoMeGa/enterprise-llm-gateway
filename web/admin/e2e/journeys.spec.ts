@@ -256,3 +256,83 @@ test("the app code helper matches the published example", async () => {
   const secret = (bits.match(/.{5}/g) ?? []).map((b) => alphabet[Number.parseInt(b, 2)]).join("");
   expect(await codeFor(`otpauth://totp/x?secret=${secret}`, 59_000)).toBe("287082");
 });
+
+for (const [path, who] of [
+  ["/setup/code", "new-owner"],
+  ["/setup/emergency", "new-owner"],
+  ["/protect-account", "member"],
+  ["/waiting", "member"],
+  ["/account", "admin"],
+] as const) {
+  test(`${path} keeps the person signed in while they use it`, async ({ page }) => {
+    const api = new FakeApi();
+    api.who = who;
+    api.needsSecondStep = path === "/protect-account";
+    await page.clock.install();
+    await api.install(page);
+    await page.goto(path);
+    await page.locator("h1").first().waitFor();
+    await page.mouse.move(10, 10);
+    await page.clock.fastForward("08:01");
+    await expect.poll(() => api.calls.filter((c) => c.path === "/auth/refresh").length).toBeGreaterThan(0);
+  });
+}
+
+test("a change refused because the session ended is sent again after renewing", async ({ page }) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  await api.install(page);
+  await page.goto("/account");
+  await page.getByRole("heading", { name: en.account.title, level: 1 }).waitFor();
+  api.sessionEnded = true; // the next call answers 401 until the session is renewed
+  await field(page, en.common.name).fill("Dana Renamed");
+  await page.getByRole("button", { name: en.common.save }).click();
+  await expect(page.getByRole("status").filter({ hasText: en.account.saved })).toBeVisible();
+  expect(api.calls.filter((c) => c.method === "PATCH" && c.path === "/me")).toHaveLength(2);
+});
+
+test("when the session cannot be renewed, a change leads to sign-in and back", async ({ page }) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  await api.install(page);
+  await page.goto("/account");
+  await page.getByRole("heading", { name: en.account.title, level: 1 }).waitFor();
+  api.who = "nobody";
+  await page.getByRole("button", { name: en.common.save }).click();
+  await expect(page).toHaveURL(/\/sign-in\?return_to=%2Faccount$/);
+});
+
+test("adding a second app asks for a fresh code first, then shows the new key", async ({ page }) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  api.hasApp = true;
+  await api.install(page);
+  await page.goto("/account");
+  await page.getByRole("button", { name: en.account.addApp }).click();
+  const confirm = page.getByRole("dialog", { name: en.account.confirmTitle });
+  await confirm.getByLabel(en.secondStep.code).fill("123456");
+  await confirm.getByRole("button", { name: en.common.continue }).click();
+  await expect(page.getByTestId("app-key")).toHaveText("JBSW Y3DP EHPK 3PXP");
+  expect(api.calls.filter((c) => c.method === "POST" && c.path === "/me/second-factors")).toHaveLength(2);
+});
+
+test("linking Microsoft asks for a fresh code first, then goes to Microsoft", async ({ page }) => {
+  const api = new FakeApi(true);
+  api.who = "admin";
+  api.hasApp = true;
+  await api.install(page);
+  await page.goto("/account");
+  await page.getByRole("button", { name: en.account.linkMicrosoft }).click();
+  const confirm = page.getByRole("dialog", { name: en.account.confirmTitle });
+  await confirm.getByLabel(en.secondStep.code).fill("123456");
+  await confirm.getByRole("button", { name: en.common.continue }).click();
+  await expect(page).toHaveURL(/\/linked-with-microsoft$/);
+});
+
+for (const path of ["/verify-email", "/reset-password", "/choose-password", "/invitation", "/setup"]) {
+  test(`${path} without a link token says the link does not work`, async ({ page }) => {
+    await new FakeApi().install(page);
+    await page.goto(path);
+    await expect(page.getByRole("alert")).toContainText(en.errors.link_not_valid);
+  });
+}

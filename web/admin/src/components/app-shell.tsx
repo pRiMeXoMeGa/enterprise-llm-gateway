@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { allowedMenu, type MenuItem, REGION_MENU } from "@/menu";
-import { keepSignedIn, lastOrganization, signOut } from "@/session";
+import { lastOrganization, signOut, useKeepSignedIn } from "@/session";
 import { applyTheme, savedTheme, type Theme } from "@/theme";
 import { Logo } from "./logo";
 import { RegionBadge } from "./region-badge";
@@ -267,7 +267,7 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  useEffect(() => keepSignedIn(), []);
+  useKeepSignedIn();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {

@@ -41,8 +41,10 @@ class MyAccount:
             owner = tx.row(
                 "select exists (select from identity.platform_owners where user_id = %s) as found", [user_id]
             )
-            # How far the region's first setup is: a platform owner with an app, and an emergency account.
-            setup = tx.row(SETUP_FINISHED)
+            is_owner = bool(owner and owner["found"])
+            # How far the region's first setup is, for platform owners only: an owner with an app, and an
+            # emergency account.
+            setup = tx.row(SETUP_FINISHED) if is_owner else None
         shown = []
         for org in organizations:
             mine = [g for g in granted if g["organization_id"] == org["id"]]
@@ -58,7 +60,6 @@ class MyAccount:
                     "project_permissions": {k: sorted(v) for k, v in per_project.items()},
                 }
             )
-        is_owner = bool(owner and owner["found"])
         return {
             "user": user,
             "organizations": shown,

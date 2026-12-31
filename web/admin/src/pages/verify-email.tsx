@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiFailure, api, call } from "@/api/client";
 import { AuthHeading, AuthLayout } from "@/components/auth-layout";
@@ -10,16 +10,17 @@ import { takeHashToken } from "@/session";
 
 export function VerifyEmailPage() {
   const { t } = useTranslation();
-  const token = useRef<string | null | undefined>(undefined);
+  const [token] = useState(takeHashToken);
+  const sent = useRef(false);
   const verify = useMutation({
     mutationFn: (value: string) => call(api.POST("/auth/verify-email", { body: { token: value } })),
   });
   useEffect(() => {
-    if (token.current !== undefined) return;
-    token.current = takeHashToken();
-    if (token.current) verify.mutate(token.current);
-  }, [verify]);
-  const missing = token.current === null;
+    if (!token || sent.current) return; // once, also when React checks the page twice while building
+    sent.current = true;
+    verify.mutate(token);
+  }, [token, verify]);
+  const missing = token === null;
   return (
     <AuthLayout>
       {verify.isSuccess ? (

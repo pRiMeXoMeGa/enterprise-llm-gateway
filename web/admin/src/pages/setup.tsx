@@ -14,7 +14,7 @@ import { SetupSteps } from "@/components/steps";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { takeHashToken } from "@/session";
+import { takeHashToken, useKeepSignedIn } from "@/session";
 
 const SETUP_KEY = "llm-gateway-setup-link";
 
@@ -118,6 +118,7 @@ export function SetupPage() {
 
 /** Step 2: the owner's authenticator app, and the recovery codes. */
 export function SetupCodePage() {
+  useKeepSignedIn();
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
@@ -137,6 +138,7 @@ type Helper = z.infer<typeof helper>;
 
 /** Step 3: a second platform owner, kept by another person. Setup is finished after this. */
 export function SetupEmergencyPage() {
+  useKeepSignedIn();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [confirmed, confirmDialog] = useConfirmed();
@@ -208,6 +210,7 @@ export function SetupEmergencyPage() {
 
 /** A member whose organization asks for a second step adds an app before anything else. */
 export function ProtectAccountPage() {
+  useKeepSignedIn();
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (

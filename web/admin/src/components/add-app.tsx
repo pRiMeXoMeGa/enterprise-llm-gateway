@@ -7,6 +7,7 @@ import { queryClient } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useConfirmed } from "./confirm";
 import { CODE } from "./forms";
 import { Failed, FormMessage, Loading } from "./states";
 
@@ -18,8 +19,27 @@ export function appKey(setupAddress: string): string {
 
 type Added = { id: string; setup_address: string; recovery_codes: string[] };
 
-/** Adds an authenticator app: shows its key, checks a first code, then shows the recovery codes once. */
+/** Adds an authenticator app: shows its key, checks a first code, then shows the recovery codes once.
+ * Someone who has an app already confirms it is them first. */
 export function AddApp({ label, onDone }: { label: string; onDone: () => void }) {
+  const [confirmed, confirmDialog] = useConfirmed();
+  return (
+    <>
+      <AddAppSteps label={label} onDone={onDone} confirmed={confirmed} />
+      {confirmDialog}
+    </>
+  );
+}
+
+function AddAppSteps({
+  label,
+  onDone,
+  confirmed,
+}: {
+  label: string;
+  onDone: () => void;
+  confirmed: ReturnType<typeof useConfirmed>[0];
+}) {
   const { t } = useTranslation();
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -29,7 +49,9 @@ export function AddApp({ label, onDone }: { label: string; onDone: () => void })
 
   const add = useMutation({
     mutationFn: () =>
-      call(api.POST("/me/second-factors", { body: { kind: "authenticator", label } })) as Promise<Added>,
+      confirmed(() =>
+        call(api.POST("/me/second-factors", { body: { kind: "authenticator", label } })),
+      ) as Promise<Added>,
   });
   useEffect(() => {
     if (started.current) return; // once, also when React checks the page twice while building

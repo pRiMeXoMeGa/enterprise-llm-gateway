@@ -20,18 +20,49 @@ const SPOKEN = new Set([
   "aria-label",
   "aria-description",
   "aria-placeholder",
+  "aria-roledescription",
+  "aria-valuetext",
   "title",
   "placeholder",
   "alt",
   "label",
+  "description",
+  "caption",
+  "hint",
+  "error",
 ]);
 const WORDS = /\p{L}/u;
 
 type Node = { type: string; [key: string]: unknown };
 
+/** The texts a value can show: plain strings, and strings chosen with ?:, && or ||, or joined with +.
+ * A call such as t("common.save") is not followed: its strings are names, not texts. */
+function textsIn(node: Node | null | undefined): string[] {
+  if (!node) return [];
+  switch (node.type) {
+    case "Literal":
+      return typeof node.value === "string" ? [node.value] : [];
+    case "TemplateLiteral":
+      return [(node.quasis as { value: { raw: string } }[]).map((q) => q.value.raw).join("")];
+    case "ConditionalExpression":
+      return [...textsIn(node.consequent as Node), ...textsIn(node.alternate as Node)];
+    case "LogicalExpression":
+    case "BinaryExpression":
+      return [...textsIn(node.left as Node), ...textsIn(node.right as Node)];
+    case "ParenthesizedExpression":
+    case "TSAsExpression":
+    case "TSSatisfiesExpression":
+    case "JSXExpressionContainer":
+      return textsIn(node.expression as Node);
+    default:
+      return [];
+  }
+}
+
 /** Every text written straight into page code: between tags, in a spoken attribute, or as {"..."} in a tag. */
 function fixedTexts(code: string, lang: "tsx" | "ts" = "tsx"): string[] {
   const found: string[] = [];
+  const keep = (texts: string[]) => found.push(...texts.filter((text) => WORDS.test(text)));
   const visit = (node: unknown, insideJsx: boolean): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) {
@@ -40,23 +71,9 @@ function fixedTexts(code: string, lang: "tsx" | "ts" = "tsx"): string[] {
     }
     const n = node as Node;
     if (n.type === "JSXText" && WORDS.test(String(n.value))) found.push(String(n.value).trim());
-    if (n.type === "JSXAttribute") {
-      const name = (n.name as Node).name;
-      const value = n.value as Node | null;
-      if (SPOKEN.has(String(name)) && value?.type === "Literal" && WORDS.test(String(value.value))) {
-        found.push(String(value.value));
-      }
-    }
-    if (insideJsx && n.type === "JSXExpressionContainer") {
-      const inner = n.expression as Node;
-      const text =
-        inner.type === "Literal"
-          ? String(inner.value)
-          : inner.type === "TemplateLiteral"
-            ? (inner.quasis as { value: { raw: string } }[]).map((q) => q.value.raw).join("")
-            : "";
-      if (WORDS.test(text)) found.push(text);
-    }
+    if (n.type === "JSXAttribute" && SPOKEN.has(String((n.name as Node).name)))
+      keep(textsIn(n.value as Node | null));
+    if (insideJsx && n.type === "JSXExpressionContainer") keep(textsIn(n));
     const jsx = n.type === "JSXElement" || n.type === "JSXFragment";
     for (const [key, value] of Object.entries(n)) {
       if (key !== "type") visit(value, key === "children" ? jsx : insideJsx && key !== "openingElement");
@@ -68,9 +85,10 @@ function fixedTexts(code: string, lang: "tsx" | "ts" = "tsx"): string[] {
 
 // "start" and "end" turn around for right-to-left languages; "left" and "right" do not.
 const SIDES = [
-  /(?<![\w-])(?:m|p|border|rounded|scroll-m|scroll-p)[lr]-/,
+  /(?<![\w-])-?(?:m|p|border|rounded|scroll-m|scroll-p)[lr]-/,
   /(?<![\w-])(?:rounded|border)-[lr](?![\w])/,
-  /(?<![\w-])(?:left|right)-(?:\d|\[|auto|full|px)/,
+  /(?<![\w-])rounded-[tb][lr](?![\w])/,
+  /(?<![\w-])-?(?:left|right)-(?:\d|\[|auto|full|px)/,
   /(?<![\w-])(?:text|float|clear)-(?:left|right)(?![\w-])/,
   /(?:margin|padding|border|inset)-(?:left|right)/,
   /(?:^|[\s;{])(?:left|right)\s*:/m,
@@ -95,6 +113,19 @@ describe("no fixed text in page code", () => {
     expect(fixedTexts(`<p className="grid gap-2">{t("common.save")}</p>`)).toEqual([]);
     expect(fixedTexts(`<p>{\`Hi \${name}\`}</p>`)).toEqual(["Hi "]);
     expect(fixedTexts(`<p>{" "}</p>`)).toEqual([]);
+    expect(fixedTexts(`<p>{ok ? "Saved" : "Failed"}</p>`)).toEqual(["Saved", "Failed"]);
+    expect(fixedTexts(`<p>{busy && "Working"}</p>`)).toEqual(["Working"]);
+    expect(fixedTexts(`<p>{"Hello " + name}</p>`)).toEqual(["Hello "]);
+    expect(fixedTexts(`<button aria-label={"Close"} />`)).toEqual(["Close"]);
+    expect(fixedTexts(`<button aria-label={open ? "Close" : t("common.open")} />`)).toEqual(["Close"]);
+    expect(fixedTexts(`<Dialog description="Delete this forever" />`)).toEqual(["Delete this forever"]);
+    expect(fixedTexts(`<DataTable caption="Devices" />`)).toEqual(["Devices"]);
+    expect(fixedTexts(`<Field label="Name" hint="Your full name" error="Wrong" />`)).toHaveLength(3);
+    // Names of texts, class names and other values that nobody reads are fine.
+    expect(
+      fixedTexts(`<p className={cn("grid", ok && "hidden")}>{t(ok ? "common.save" : "common.cancel")}</p>`),
+    ).toEqual([]);
+    expect(fixedTexts(`<Button variant={ok ? "main" : "quiet"} type="submit" />`)).toEqual([]);
     expect(fixedTexts(`const k = "common.save"; <p>{t(k)}</p>`)).toEqual([]);
   });
 
@@ -110,7 +141,13 @@ describe("start and end, never left and right", () => {
     expect(sideWords(`className="ml-2"`)).toHaveLength(1);
     expect(sideWords(`className="text-left"`)).toHaveLength(1);
     expect(sideWords(`a { margin-left: 1px }`)).toHaveLength(1);
-    expect(sideWords(`className="ms-2 ps-4 text-start border-s-4 start-2"`)).toEqual([]);
+    expect(sideWords(`className="-ml-2"`)).toHaveLength(1);
+    expect(sideWords(`className="-left-2"`)).toHaveLength(1);
+    expect(sideWords(`className="rounded-tl-lg"`)).toHaveLength(1);
+    expect(sideWords(`className="rounded-br"`)).toHaveLength(1);
+    expect(
+      sideWords(`className="ms-2 ps-4 -ms-2 text-start border-s-4 start-2 -start-2 rounded-ss-lg rounded-e"`),
+    ).toEqual([]);
   });
 
   it.each(files(/\.(tsx?|css)$/))("%s says start and end", (_, code) => {

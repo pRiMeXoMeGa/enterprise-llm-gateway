@@ -30,17 +30,41 @@ export function renew(): Promise<boolean> {
   return renewing;
 }
 
-const renewOnce: Middleware = {
+// A copy of each request, so a change can be sent again with its body after the session is renewed.
+const copies = new WeakMap<Request, Request>();
+
+let signedOut = () => {
+  const here = `${window.location.pathname}${window.location.search}`;
+  window.location.assign(`/sign-in?return_to=${encodeURIComponent(here)}`);
+};
+
+/** What happens when the session has ended and cannot be renewed. Tests replace it. */
+export function whenSignedOut(run: () => void): void {
+  signedOut = run;
+}
+
+const pathOf = (request: Request) => new URL(request.url).pathname;
+
+/** After 401 not_signed_in: renew once, then send the same request again. The server refused it
+ * before doing anything, so sending a change again cannot do it twice. */
+export const renewOnce: Middleware = {
+  onRequest({ request }) {
+    if (!pathOf(request).includes("/auth/")) copies.set(request, request.clone());
+    return request;
+  },
   async onResponse({ request, response }) {
-    // Only a read is sent again: a change's body is used up, and the person can simply try it once more.
-    if (response.status !== 401 || request.method !== "GET" || request.url.includes("/auth/"))
-      return response;
+    const copy = copies.get(request);
+    copies.delete(request);
+    if (response.status !== 401 || !copy) return response;
     const body = (await response
       .clone()
       .json()
       .catch(() => ({}))) as ErrorBody;
-    if (body.error?.code !== "not_signed_in" || !(await renew())) return response;
-    return fetch(request.url, { credentials: "same-origin", headers: request.headers });
+    if (body.error?.code !== "not_signed_in") return response;
+    if (await renew()) return fetch(copy);
+    // Asking who is signed in is how a signed-out page learns it, so that alone goes nowhere.
+    if (!(request.method === "GET" && pathOf(request) === "/api/v1/me")) signedOut();
+    return response;
   },
 };
 

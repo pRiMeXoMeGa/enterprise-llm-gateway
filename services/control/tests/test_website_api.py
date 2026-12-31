@@ -57,3 +57,38 @@ def test_an_admin_of_a_suspended_organization_is_no_administrator_any_more(
     with services.connect(database[0]) as c:
         c.execute("update tenancy.organizations set status = 'suspended' where id = %s", [org])
     assert admin.get("/api/v1/stand-ins").status_code == 403
+
+
+@pytest.mark.parametrize("how", ["membership suspended", "role ran out", "role for one project only"])
+def test_only_a_current_organization_wide_admin_role_counts(
+    control: Client, services: Services, database: tuple[str, Path], how: str
+) -> None:
+    org = new_org(services, database)
+    admin, email = signed_in_member(control, services, database, org, "organization_admin")
+    assert admin.get("/api/v1/stand-ins").status_code == 200
+    user = user_id_of(services, database, email)
+    with services.connect(database[0]) as c:
+        if how == "membership suspended":
+            c.execute(
+                "update tenancy.organization_members set status = 'suspended'"
+                " where organization_id = %s and user_id = %s",
+                [org, user],
+            )
+        elif how == "role ran out":
+            c.execute(
+                "update tenancy.role_assignments set expires_at = now() - interval '1 second'"
+                " where organization_id = %s and user_id = %s",
+                [org, user],
+            )
+        else:
+            project = c.execute(
+                "insert into tenancy.projects (organization_id, name, owner_id) values (%s, 'Made-up project', %s)"
+                " returning id",
+                [org, user],
+            ).fetchone()
+            assert project is not None
+            c.execute(
+                "update tenancy.role_assignments set project_id = %s where organization_id = %s and user_id = %s",
+                [project[0], org, user],
+            )
+    assert admin.get("/api/v1/stand-ins").status_code == 403

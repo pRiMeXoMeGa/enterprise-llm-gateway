@@ -125,7 +125,13 @@ const account = createRoute({
   component: function Account() {
     const me = useSignedInMe();
     return (
-      <AppShell me={me} place={{ org: me.organizations[0], region: me.platform_owner }}>
+      <AppShell
+        me={me}
+        place={{
+          org: me.organizations.find((o) => o.id === lastOrganization.get()) ?? me.organizations[0],
+          region: me.platform_owner,
+        }}
+      >
         <AccountPage me={me} />
       </AppShell>
     );

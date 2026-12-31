@@ -7,7 +7,7 @@ function fakeClock() {
   let act = () => {};
   const clock: Clock = {
     now: () => time,
-    every: (run) => {
+    repeat: (run) => {
       tick = run;
       return () => {
         tick = () => {};
@@ -18,7 +18,11 @@ function fakeClock() {
       return () => {};
     },
   };
-  return { clock, pass: (minutes: number) => ((time += minutes * 60_000), tick()), act: () => act() };
+  const pass = (minutes: number) => {
+    time += minutes * 60_000;
+    tick();
+  };
+  return { clock, pass, act: () => act() };
 }
 
 describe("staying signed in", () => {
@@ -60,6 +64,9 @@ describe("going back after sign-in", () => {
     ["//evil.example/", "/"],
     ["/\\evil.example", "/"],
     ["javascript:alert(1)", "/"],
+    ["/\t/evil.example", "/"],
+    ["/\n/evil.example", "/"],
+    ["/account\u0000", "/"],
     [undefined, "/"],
   ])("%s goes to %s", (asked, goes) => expect(safeReturn(asked)).toBe(goes));
 });

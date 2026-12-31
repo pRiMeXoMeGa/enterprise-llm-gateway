@@ -24,6 +24,7 @@ export class FakeApi {
   needsSecondStep = false;
   confirmed = false; // a fresh "confirm it is you"
   setupFinished = false;
+  sessionEnded = false; // the access cookie ran out; renewing gives a new one
   calls: { method: string; path: string; body: unknown }[] = [];
 
   constructor(public microsoft = false) {}
@@ -76,12 +77,16 @@ export class FakeApi {
       reply(status, { error: { message: code, type: "x", param: null, code, request_id: "req_test" } });
     const signedIn = this.who !== "nobody";
     const key = `${method} ${path.replace(/[0-9a-f-]{36}/g, ":id")}`;
+    if (key === "POST /auth/refresh" && signedIn) this.sessionEnded = false;
+    if (this.sessionEnded && !path.startsWith("/auth/")) return fail(401, "not_signed_in");
 
     switch (key) {
       case "GET /auth/methods":
         return reply(200, { microsoft: this.microsoft, email: true, region: "uae" });
       case "GET /me":
         return signedIn ? reply(200, this.me()) : fail(401, "not_signed_in");
+      case "PATCH /me":
+        return signedIn ? reply(200, this.me()?.user) : fail(401, "not_signed_in");
       case "POST /auth/refresh":
         return signedIn ? reply(204) : fail(401, "not_signed_in");
       case "POST /auth/sign-out":
@@ -115,7 +120,12 @@ export class FakeApi {
       case "POST /setup/owner":
         this.who = "new-owner";
         return reply(201);
+      case "POST /me/microsoft-link":
+        if (this.hasApp && !this.confirmed) return fail(403, "confirm_it_is_you");
+        return reply(200, { address: "/linked-with-microsoft" });
       case "POST /me/second-factors":
+        // Like the server: with an app already, adding another needs a fresh code.
+        if (this.hasApp && !this.confirmed) return fail(403, "confirm_it_is_you");
         return reply(201, {
           id: "7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7",
           setup_address: SETUP_ADDRESS,

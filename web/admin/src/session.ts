@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { api, call, renew } from "@/api/client";
 import { queryClient } from "@/api/queries";
 
@@ -26,7 +27,10 @@ export function takeHashToken(): string | null {
 
 /** Only an address inside this website, so a link can never send someone elsewhere after sign-in. */
 export function safeReturn(to: string | undefined): string {
-  return to?.startsWith("/") && !to.startsWith("//") && !to.startsWith("/\\") ? to : "/";
+  // Browsers drop tabs and line breaks from addresses, so "/\t/site" would become "//site".
+  const control = (c: string) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f;
+  const plain = to !== undefined && ![...to].some(control);
+  return plain && to.startsWith("/") && !to.startsWith("//") && !to.startsWith("/\\") ? to : "/";
 }
 
 /** Renews the 10-minute access cookie a little before it ends, while a signed-in page is open. */
@@ -36,13 +40,13 @@ const ACTIVITY = ["pointerdown", "keydown", "scroll", "focus"] as const;
 
 export type Clock = {
   now: () => number;
-  every: (run: () => void, ms: number) => () => void;
+  repeat: (run: () => void, ms: number) => () => void;
   onActivity: (run: () => void) => () => void;
 };
 
 const browserClock: Clock = {
   now: () => Date.now(),
-  every: (run, ms) => {
+  repeat: (run, ms) => {
     const timer = window.setInterval(run, ms);
     return () => window.clearInterval(timer);
   },
@@ -64,7 +68,7 @@ export function keepSignedIn(
   const stopWatching = clock.onActivity(() => {
     lastActive = clock.now();
   });
-  const stopTimer = clock.every(() => {
+  const stopTimer = clock.repeat(() => {
     if (clock.now() - lastActive < ACTIVE_FOR) void renewNow();
   }, RENEW_EVERY);
   return () => {
@@ -77,4 +81,9 @@ export async function signOut(): Promise<void> {
   await call(api.POST("/auth/sign-out")).catch(() => undefined);
   queryClient.clear();
   window.location.assign("/sign-in");
+}
+
+/** For pages where the person is signed in. */
+export function useKeepSignedIn(): void {
+  useEffect(() => keepSignedIn(), []);
 }

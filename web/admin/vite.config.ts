@@ -9,6 +9,8 @@ export default defineConfig({
     // During development the Control API runs on its own port; in Compose the website server passes /api on.
     proxy: { "/api": "http://127.0.0.1:8001" },
   },
-  build: { sourcemap: false },
+  // No file is put inline as a data: address: the page security policy (nginx.conf) allows only files
+  // from the product itself, so an inlined font would be blocked.
+  build: { sourcemap: false, assetsInlineLimit: 0 },
   test: { include: ["src/**/*.test.{ts,tsx}"], environment: "node" },
 });
