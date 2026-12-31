@@ -217,6 +217,9 @@ export class FakeApi {
         !held.some((p) => p === "members.read" || p === "projects.manage")
       )
         return fail(403, "not_allowed");
+      // Like the server: changing a provider account or its secret asks for a fresh code first.
+      if (method !== "GET" && /\/accounts(\/[^/]+(\/credentials)?)?$/.test(path) && !this.confirmed)
+        return fail(403, "confirm_it_is_you");
       const url = new URL(request.url());
       const found = this.org.answer(
         method,

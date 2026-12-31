@@ -45,6 +45,8 @@ The gateway holds the keys to every AI provider and sees every prompt, so it is 
 | Break-in through the Gateway | The Gateway has no database login |
 | Database copy is stolen | Prompts are encrypted, secrets are in the vault, keys and passwords are only fingerprints |
 | Data leaves the region | List of allowed addresses, blocked outgoing network, database refuses models outside the region |
+| A provider address is used to reach an internal system or the cloud machine's own keys | Addresses inside a private network are refused unless the account is marked as a server of our own, and the cloud machine's key service always is. Just before each call the name is looked up, every address it leads to is checked, and the call goes to exactly that address. Redirects are never followed |
+| A provider secret is read back or leaks | It goes straight to the vault and is never returned, logged or put in the audit log, only its last four characters. A test searches replies, logs, the database and the audit log for one |
 | Prompts appear in technical logs | Logs never contain prompts, replies, keys or full requests |
 | Curious administrator reads prompts | Separate role with an end date, a reason each time, and a log entry |
 

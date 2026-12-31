@@ -16,12 +16,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
+from pydantic import SecretStr
 
 from conftest import (
     GOOD,
     NEW,
     Client,
     MicrosoftStandIn,
+    OpenAIStandIn,
     Person,
     Services,
     address,
@@ -35,6 +37,7 @@ from conftest import (
     migrated,
     owner_row,
     token,
+    vault,
 )
 
 pytestmark = pytest.mark.services
@@ -107,6 +110,7 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
     database: tuple[str, Path],
     tmp_path: Path,
     microsoft: MicrosoftStandIn,
+    openai: OpenAIStandIn,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -327,6 +331,57 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
     )
     log.do("removeWorkloadIdentity", lambda: admin.delete(s + f"/workload-identities/{workload.json()['id']}"))
     log.do("removeServiceAccount", lambda: admin.delete(s))
+    # Providers -------------------------------------------------------------------------------------------------------
+    first, second, earlier = (f"made-up-key-{secrets.token_hex(12)}" for _ in range(3))
+    openai.keys.update({first, second, earlier})
+    providers = admin.get(o + "/providers", params={"limit": 100}).json()["items"]
+    own = next(p["id"] for p in providers if p["code"] == "own-server")
+    sub = log.do(
+        "createSubscription", lambda: admin.post(o + "/subscriptions", json={"provider_id": own, "name": "Ours"})
+    )
+    p = o + f"/subscriptions/{sub.json()['id']}"
+    log.do(
+        "changeSubscription",
+        lambda: admin.patch(p, json={"name": "Our servers"}, headers={"If-Match": sub.json()["etag"]}),
+    )
+    made = log.do(
+        "createAccount",
+        lambda: admin.post(
+            o + "/accounts",
+            json={
+                "subscription_id": sub.json()["id"],
+                "name": "Main",
+                "connection_type": "openai_compatible",
+                "is_self_hosted": True,
+                "endpoint_host": openai.host,
+                "base_path": "/v1",
+                "owner_id": me,
+                "secret": first,
+            },
+        ),
+    )
+    a = o + f"/accounts/{made.json()['id']}"
+    log.do(
+        "changeAccount",
+        lambda: admin.patch(a, json={"name": "Main server"}, headers={"If-Match": made.headers["etag"]}),
+    )
+    log.do("testAccount", lambda: admin.post(a + "/test"))
+    log.do("saveCredential", lambda: admin.post(a + "/credentials", json={"secret": second}))
+    # An earlier secret that the person, not the admin, saved: only someone else may return to it.
+    ref = vault(tmp_path, writable=True).put(f"provider-account-{made.json()['id']}", SecretStr(earlier))
+    (previous,) = owner_row(
+        services,
+        database,
+        "insert into gateway.credential_versions (organization_id, account_id, vault_ref, status, replaced_at,"
+        " created_by) values (%s, %s, %s, 'previous', now(), %s) returning id",
+        [org, made.json()["id"], str(ref), user],
+    )
+    log.do(
+        "restoreCredential",
+        lambda: admin.post(a + f"/credentials/{previous}/restore", json={"reason": "The newer key was withdrawn"}),
+    )
+    log.do("removeAccount", lambda: admin.delete(a))
+    log.do("removeSubscription", lambda: admin.delete(p))
     log.do("verifyAudit", lambda: admin.post(o + "/audit-events/verify"))
 
     # A person's own account ------------------------------------------------------------------------------------------

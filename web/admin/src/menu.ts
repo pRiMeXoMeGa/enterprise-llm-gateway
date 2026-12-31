@@ -73,7 +73,7 @@ export const ORGANIZATION_MENU: MenuSection[] = [
   {
     key: "control",
     items: [
-      { key: "models", icon: Blocks, anyOf: ["models.read"] },
+      { key: "models", icon: Blocks, anyOf: ["models.read", "providers.read"] },
       { key: "budgets", icon: Wallet, anyOf: ["budgets.read"] },
       { key: "alerts", icon: Bell, anyOf: ["alerts.read"] },
       { key: "stop", icon: OctagonX, anyOf: ["stops.read"] },

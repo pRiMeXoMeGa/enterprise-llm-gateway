@@ -86,7 +86,16 @@
     "name_taken": "This name is already used here. Choose another one.",
     "if_match_required": "This page is out of date. Open it again and repeat your change.",
     "team_archived": "This team was removed, so it takes no changes.",
-    "dns_record_not_found": "The record was not found yet. Publish it, wait a few minutes, and check again."
+    "dns_record_not_found": "The record was not found yet. Publish it, wait a few minutes, and check again.",
+    "validation_failed": "Some values need fixing.",
+    "not_ready_yet": "Connections to this provider come in a later release.",
+    "secret_not_working": "The provider did not accept this secret, so the old one stays in use.",
+    "not_allowed_here": "This region does not list the account's address, so it stays switched off.",
+    "no_secret": "Add a secret before switching the account on.",
+    "test_first": "A new address switches the account off. Test it, then switch it on.",
+    "second_person_needed": "Someone other than the person who saved this secret must return to it.",
+    "already_active": "This secret is already the one in use.",
+    "in_use": "This is still in use. Remove what uses it first."
   },
   "states": {
     "emptyTitle": "Nothing here yet",
@@ -609,7 +618,17 @@
       "service_account_remove": "Removed a service account",
       "workload_identity_create": "Connected a workload",
       "account_sign_in": "Signed in",
-      "account_microsoft_sign_in": "Signed in with Microsoft"
+      "account_microsoft_sign_in": "Signed in with Microsoft",
+      "subscription_create": "Added a provider subscription",
+      "subscription_change": "Changed a provider subscription",
+      "subscription_remove": "Removed a provider subscription",
+      "provider_account_create": "Added a provider account",
+      "provider_account_change": "Changed a provider account",
+      "provider_account_remove": "Removed a provider account",
+      "provider_account_test": "Tested a provider account",
+      "credential_save": "Changed a provider secret",
+      "credential_restore": "Returned to an earlier provider secret",
+      "credential_revoke": "Switched off an old provider secret"
     },
     "otherAction": "Made a change"
   },
@@ -706,5 +725,87 @@
     "create": "Create and invite",
     "created": "{{name}} was created. Its first administrator got an invitation by email.",
     "noPrompts": "You will see its usage and cost, but not its prompts or replies."
+  },
+  "models": {
+    "title": "Models",
+    "intro": "Models, the provider accounts they run on, and their prices.",
+    "tabs": {
+      "models": "Models and routes",
+      "accounts": "Provider accounts",
+      "prices": "Prices"
+    },
+    "addAccount": "Add an account",
+    "noAccounts": "No provider accounts yet",
+    "noAccountsText": "Add an account to connect a provider, a server of your own or the test model.",
+    "columns": {
+      "account": "Account",
+      "secret": "Secret",
+      "changed": "Changed",
+      "usedBy": "Used by",
+      "state": "State"
+    },
+    "endsIn": "ends in {{last}}",
+    "noKey": "No key",
+    "daysAgo_one": "{{count}} day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "states": {
+      "notAllowed": "Not allowed here",
+      "failed": "Test failed",
+      "off": "Switched off",
+      "due": "Change now",
+      "working": "Working"
+    },
+    "changeSecret": "Change the {{name}} secret",
+    "changeSecretText": "Secrets are changed every 90 days. Calls continue during the change.",
+    "newSecret": "New secret",
+    "secretHint": "It goes straight into the vault. Nobody can read it again, not even you.",
+    "moves": {
+      "test": {
+        "name": "Test the new secret",
+        "text": "One small call to the provider with it"
+      },
+      "switch": {
+        "name": "Switch over",
+        "text": "New calls use the new secret"
+      },
+      "remove": {
+        "name": "Remove the old one",
+        "text": "After the last running call, within 10 minutes"
+      }
+    },
+    "testAndSwitch": "Test and switch",
+    "secretChanged": "The new secret is in use. The old one is removed within 10 minutes.",
+    "askedForCode": "You will be asked for your six-digit code.",
+    "test": "Test the connection",
+    "testWorked": "The provider answered.",
+    "testFailed": "The provider did not answer as it should. Check the address and the secret.",
+    "switchOn": "Switch on",
+    "switchOff": "Switch off",
+    "notAllowedText": "This region does not list the account's address, so no call goes there.",
+    "addTitle": "Add a provider account",
+    "addText": "For example an OpenAI project or a server of your own.",
+    "provider": "Provider",
+    "providers": {
+      "openai": "OpenAI",
+      "anthropic": "Anthropic",
+      "azureFoundry": "Azure Foundry",
+      "bedrock": "Amazon Bedrock",
+      "sagemaker": "SageMaker",
+      "ownServer": "Our own server",
+      "testModel": "Test model"
+    },
+    "comesLater": "Comes later",
+    "owner": "Owner",
+    "address": "Address",
+    "addressHint": "The provider's web address for this region, such as https://ae.api.openai.com/v1.",
+    "ownAddressHint": "The address of the server inside your network, such as http://our-server:8000/v1.",
+    "addressNeeded": "Write the web address of the server.",
+    "addressRefused": "This address cannot be used. Use the provider's name, not a number, and an address inside your network only for a server of your own.",
+    "secret": "Secret",
+    "secretOptional": "Secret, if the server needs one",
+    "secretHintShort": "It goes straight into the vault. Nobody can read it again.",
+    "firstCall": "Before saving, we make one small call and check that the address is allowed in this region. If not, the account is saved but switched off.",
+    "savedOff": "The account is saved, but switched off: the test call did not work, or this region does not list its address. You can test it again from the list.",
+    "testAndSave": "Test and save"
   }
 }

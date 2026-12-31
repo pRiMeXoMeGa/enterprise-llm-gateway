@@ -1226,6 +1226,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organization_id}/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the providers an account can be for */
+        get: operations["listProviderChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organization_id}/subscriptions": {
         parameters: {
             query?: never;
@@ -1254,7 +1271,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a subscription */
+        /**
+         * Remove a subscription
+         * @description Refused with 409 in_use while it has accounts.
+         */
         delete: operations["removeSubscription"];
         options?: never;
         head?: never;
@@ -1272,7 +1292,10 @@ export interface paths {
         /** List accounts */
         get: operations["listAccounts"];
         put?: never;
-        /** Add an account */
+        /**
+         * Add an account
+         * @description Saves the account, and its secret straight in the vault. One small call first: an account that does not answer, or whose address the region does not list, is saved but switched off. An address inside a private network is refused unless is_self_hosted, and the cloud machine's own key service always is. In this release accounts connect to the test model, OpenAI and servers of our own; the others come in step 1.21 and are refused with 422 not_ready_yet. Asks for the second factor again if the last check is more than 10 minutes old.
+         */
         post: operations["createAccount"];
         delete?: never;
         options?: never;
@@ -1291,11 +1314,17 @@ export interface paths {
         get: operations["getAccount"];
         put?: never;
         post?: never;
-        /** Remove an account */
+        /**
+         * Remove an account
+         * @description Refused with 409 in_use while models are connected through it. Its secrets are switched off in the vault. Asks for the second factor again if the last check is more than 10 minutes old.
+         */
         delete: operations["removeAccount"];
         options?: never;
         head?: never;
-        /** Change an account */
+        /**
+         * Change an account
+         * @description Switching an account on is refused with 409 not_allowed_here while the region does not list its address, and with 409 no_secret while it needs one and has none. A new address switches the account off until it is tested again. Asks for the second factor again if the last check is more than 10 minutes old.
+         */
         patch: operations["changeAccount"];
         trace?: never;
     };
@@ -1308,7 +1337,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Test the connection */
+        /**
+         * Test the connection
+         * @description One small call with the current secret, through the region check. An account that fails the region check is switched off.
+         */
         post: operations["testAccount"];
         delete?: never;
         options?: never;
@@ -1345,7 +1377,7 @@ export interface paths {
         put?: never;
         /**
          * Save or rotate a secret
-         * @description The secret goes straight to the vault and is never returned. It is tested before it replaces the old one. Asks for the second factor again if the last check is more than 10 minutes old.
+         * @description The change of a secret in three moves. 1: the new secret is tested with one small call, and refused with 422 secret_not_working if it does not work. 2: it goes straight to the vault and becomes the active one; the old one becomes previous, so calls already running keep it. 3: ten minutes later the old one is switched off in the vault and becomes revoked. The secret is never returned: only its last four characters. rotate_by is when to change it again, at most 90 days ahead; the list shows the account as due from then. Asks for the second factor again if the last check is more than 10 minutes old.
          */
         post: operations["saveCredential"];
         delete?: never;
@@ -1365,7 +1397,7 @@ export interface paths {
         put?: never;
         /**
          * Return to an earlier secret
-         * @description Refused for the person who created it. Asks for the second factor again if the last check is more than 10 minutes old.
+         * @description Needs a second person: refused with 403 second_person_needed for the person who saved that secret. It is tested first, as a new one is, and then becomes the active one again; the one it replaces becomes previous. Asks for the second factor again if the last check is more than 10 minutes old.
          */
         post: operations["restoreCredential"];
         delete?: never;
@@ -3485,6 +3517,8 @@ export interface components {
             name: string;
             /** Format: date */
             renews_on?: string | null;
+            /** @description Send it back in If-Match when changing the record. */
+            etag: string;
         };
         SubscriptionInput: {
             /** Format: uuid */
@@ -3521,6 +3555,19 @@ export interface components {
             status: "active" | "disabled";
             requests_per_minute?: number | null;
             tokens_per_minute?: number | null;
+            /** @description The region lists the account's address, or it is our own server on the private network. */
+            allowed_here: boolean;
+            /** @description The active secret, without the secret. Null when there is none. */
+            current_secret: {
+                /** Format: uuid */
+                id: string;
+                last_four: string | null;
+                /** Format: date-time */
+                created_at: string;
+                /** Format: date */
+                rotate_by: string | null;
+                last_test_ok: boolean | null;
+            } | null;
         };
         AccountInput: {
             /** Format: uuid */
@@ -3535,10 +3582,10 @@ export interface components {
             base_path?: string;
             /** Format: uuid */
             owner_id: string;
-            /** @enum {string} */
-            status?: "active" | "disabled";
             requests_per_minute?: number | null;
             tokens_per_minute?: number | null;
+            /** @description Goes straight to the vault and is never returned. Leave it out only for our own server on the private network. */
+            secret?: string;
         };
         AccountChange: {
             /** Format: uuid */
@@ -3579,6 +3626,8 @@ export interface components {
             last_test_ok?: boolean | null;
             /** Format: uuid */
             restore_approved_by?: string | null;
+            /** Format: date-time */
+            replaced_at?: string | null;
         };
         Deployment: {
             /** Format: uuid */
@@ -6966,6 +7015,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccessReviewItem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listProviderChoices: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["limit"];
+                /** @description next_cursor from the page before. */
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Provider"][];
+                        next_cursor: string | null;
+                    };
                 };
             };
             default: components["responses"]["Error"];

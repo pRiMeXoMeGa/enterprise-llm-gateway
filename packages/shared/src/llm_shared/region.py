@@ -211,3 +211,96 @@ def address_problems(region: Region, addresses: dict[str, str]) -> list[str]:
 
 def same_origin(a: AnyHttpUrl, b: AnyHttpUrl) -> bool:
     return (a.scheme, a.host, a.port) == (b.scheme, b.host, b.port)
+
+
+# Where a provider account may point ---------------------------------------------------------------------------
+#
+# A provider account is a form field where a person types an address, and the product then calls it with a secret.
+# So an internal system must never be reachable through it (server-side request forgery). Only our own servers may
+# be on the private network, and nothing may ever reach the cloud machine's own key service.
+
+# The cloud machines' own key services, which hand out the machine's credentials. Never, for any account.
+_NEVER = [
+    ipaddress.ip_network("169.254.0.0/16"),  # link-local, with AWS, Azure and Google at 169.254.169.254
+    ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS over IPv6
+    ipaddress.ip_network("100.100.100.200/32"),  # Alibaba Cloud
+]
+_NEVER_NAMES = {"metadata", "metadata.google.internal", "instance-data", "instance-data.ec2.internal"}
+_ADDRESS = re.compile(r"^(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<name>[^\s/@:\[\]?#]+))(?::(?P<port>\d{1,5}))?$")
+
+
+def _ip(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        found = ipaddress.ip_address(text)
+    except ValueError:
+        return _as_ipv4(text) if _NUMBER.fullmatch(text) or text.lower().startswith("0x") else None
+    if isinstance(found, ipaddress.IPv6Address) and found.ipv4_mapped is not None:
+        return found.ipv4_mapped
+    return found
+
+
+def _never(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return (
+        any(ip in net for net in _NEVER)
+        or ip.is_multicast
+        or ip.is_unspecified
+        or (ip.is_reserved and not ip.is_loopback)  # Python counts ::1 as reserved, being inside ::/8
+        or (isinstance(ip, ipaddress.IPv4Address) and ip == ipaddress.IPv4Address("255.255.255.255"))
+    )
+
+
+def _private_network_name(name: str) -> bool:
+    """A name that only works inside a private network."""
+    return is_private_name(name) or name.endswith((".internal", ".local", ".localhost", ".lan", ".home.arpa"))
+
+
+def provider_address_refusal(address: str, *, own_server: bool) -> str | None:
+    """Why this host (with an optional port) can never be a provider account's address, or None.
+
+    A public name is never refused here: whether the region allows it is a separate question, and an account at a
+    public name outside the region is saved but switched off.
+    """
+    found = _ADDRESS.fullmatch(address.strip())
+    if found is None or (found["port"] and not 0 < int(found["port"]) < 65536):
+        return "Write only the server's name, with a port if it needs one, such as api.example.com:443."
+    host = (found["v6"] or found["name"]).lower().rstrip(".")
+    ip = _ip(host)
+    if (ip is not None and _never(ip)) or host in _NEVER_NAMES:
+        return "This address belongs to the cloud machine itself, not to a provider."
+    if ip is not None and not own_server:
+        return "Use the provider's name, not a number: a number hides where the calls go."
+    if not own_server and (_private_network_name(host) or (ip is not None and not ip.is_global)):
+        return "This address is inside a private network. Only an account marked as our own server may use one."
+    return None
+
+
+def split_address(address: str) -> tuple[str, int | None]:
+    """The host and port of an address that provider_address_refusal accepted, such as ("ollama", 11434)."""
+    found = _ADDRESS.fullmatch(address.strip())
+    if found is None:
+        raise ValueError("Not an address.")
+    return (found["v6"] or found["name"]).lower().rstrip("."), int(found["port"]) if found["port"] else None
+
+
+def provider_allowed_here(address: str, region: Region, *, own_server: bool) -> bool:
+    """Whether calls may go to this address in this region: a provider address the region file lists, or our own
+    server on the private network. Assumes provider_address_refusal found nothing."""
+    host = without_port(address.strip().lower()).rstrip(".")
+    ip = _ip(host)
+    if own_server and (_private_network_name(host) or (ip is not None and not ip.is_global)):
+        return True
+    return ip is None and listed_exactly(host, region.provider_hosts)
+
+
+def looked_up_address_refusal(ip_text: str, *, own_server: bool) -> str | None:
+    """Why a call may not go to an address a name led to, or None. Checked just before every call, on the address
+    the call then goes to, so a name cannot lead to an internal system after it was checked."""
+    ip = _ip(ip_text)
+    if ip is None:
+        return "The name led to something that is not an address."
+    if _never(ip):
+        return "The name leads to the cloud machine itself, not to a provider."
+    if not own_server and not ip.is_global:
+        return "The name leads into a private network. Only an account marked as our own server may go there."
+    return None

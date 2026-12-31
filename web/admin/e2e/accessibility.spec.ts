@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import en from "../src/locales/en.json" with { type: "json" };
 import { FakeApi, ORG } from "./fake-api";
 import { FAKE } from "./fake-org";
 
@@ -24,6 +25,7 @@ const PAGES: { path: string; who?: "member" | "admin" | "owner" | "new-owner" }[
   { path: `/organizations/${ORG.id}/projects/${FAKE.help}`, who: "admin" },
   { path: `/organizations/${ORG.id}/teams/${FAKE.search}`, who: "admin" },
   { path: `/organizations/${ORG.id}/audit`, who: "admin" },
+  { path: `/organizations/${ORG.id}/models`, who: "admin" },
   { path: `/organizations/${ORG.id}/settings`, who: "owner" },
   { path: "/region/organizations", who: "owner" },
   { path: "/region", who: "new-owner" },
@@ -76,4 +78,27 @@ test("the phone menu and the account menu meet WCAG 2.2 AA when open", async ({ 
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(result.violations.map((v) => v.id)).toEqual([]);
+});
+
+test("the provider accounts, a secret's panel and the add dialog meet WCAG 2.2 AA", async ({ page }) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  api.confirmed = true;
+  await api.install(page);
+  await page.goto(`/organizations/${ORG.id}/models`);
+  await page.getByRole("button", { name: en.models.addAccount }).click();
+  const dialog = page.getByRole("dialog", { name: en.models.addTitle });
+  await dialog.getByLabel(en.common.name, { exact: true }).fill("OpenAI, UAE");
+  await dialog.getByLabel(en.models.address, { exact: true }).fill("https://api.openai.com/v1");
+  await dialog.getByLabel(en.models.secret, { exact: true }).fill("good-made-up-key-ab12");
+  await dialog.getByRole("button", { name: en.models.testAndSave }).click();
+  await expect(dialog.getByRole("status")).toBeVisible();
+  await check(page);
+  await dialog.getByRole("button", { name: en.common.close }).last().click();
+  await page
+    .getByRole("button", { name: /OpenAI, UAE/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByLabel(en.models.newSecret)).toBeVisible();
+  await check(page);
 });

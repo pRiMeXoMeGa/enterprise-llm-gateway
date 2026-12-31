@@ -22,6 +22,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 - Every part refuses to start if a provider address or data store does not match its region. Control also refuses if the database belongs to another region, or holds an approved location or provider address that the region file does not list.
 - The database accepts a model only if its processing location is on the approved list. See [Database](database.md).
 - Network rules block calls to any address outside the approved list.
+- A provider account whose address the region file does not list is saved, but switched off, and it cannot be switched on. Its test call never goes out.
 - Email, alerts and error tracking follow the same rule, or carry no customer data.
 - Staff who support several regions sign in to each one separately.
 

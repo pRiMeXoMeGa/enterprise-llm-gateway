@@ -697,6 +697,42 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
         {"json": {"issuer": "https://sts.example.com", "subject": "x"}},
     ),
     "removeWorkloadIdentity": ("DELETE", "/service-accounts/{account}/workload-identities/{workload}", {}),
+    "listProviderChoices": ("GET", "/providers", {}),  # the same list for everyone: the check is that B's is closed
+    "listSubscriptions": ("GET", "/subscriptions", {}),
+    "createSubscription": ("POST", "/subscriptions", {"json": {"provider_id": "{provider}", "name": "x"}}),
+    "changeSubscription": (
+        "PATCH",
+        "/subscriptions/{subscription}",
+        {"json": {"name": "x"}, "headers": {"If-Match": "x"}},
+    ),
+    "removeSubscription": ("DELETE", "/subscriptions/{subscription}", {}),
+    "listAccounts": ("GET", "/accounts", {}),
+    "createAccount": (
+        "POST",
+        "/accounts",
+        {
+            "json": {
+                "subscription_id": "{subscription}",
+                "name": "x",
+                "connection_type": "openai_compatible",
+                "sign_in_method": "private_network",
+                "is_self_hosted": True,
+                "endpoint_host": "ollama",
+                "owner_id": "{user}",
+            }
+        },
+    ),
+    "getAccount": ("GET", "/accounts/{provider_account}", {}),
+    "changeAccount": ("PATCH", "/accounts/{provider_account}", {"json": {"name": "x"}, "headers": {"If-Match": "x"}}),
+    "removeAccount": ("DELETE", "/accounts/{provider_account}", {}),
+    "testAccount": ("POST", "/accounts/{provider_account}/test", {}),
+    "listCredentials": ("GET", "/accounts/{provider_account}/credentials", {}),
+    "saveCredential": ("POST", "/accounts/{provider_account}/credentials", {"json": {"secret": "made-up-key-0000"}}),
+    "restoreCredential": (
+        "POST",
+        "/accounts/{provider_account}/credentials/{credential}/restore",
+        {"json": {"reason": "x"}},
+    ),
     "listAuditEvents": ("GET", "/audit-events", {"headers": {"Accept": "text/csv"}}),
     "verifyAudit": ("POST", "/audit-events/verify", {}),
 }
@@ -745,7 +781,29 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
             " audience, created_by) values (%s, %s, %s, 'https://sts.example.com', %s, 'y', %s)",
             [b, workload, account, uuid.uuid4().hex, user],
         )
+    subscription, provider_account, credential = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    with services.connect(database[0]) as c:
+        (provider,) = c.execute("select id from catalog.providers where code = 'openai'").fetchone() or ()
+        c.execute(
+            "insert into gateway.provider_subscriptions (organization_id, id, provider_id, name)"
+            " values (%s, %s, %s, 'Company')",
+            [b, subscription, provider],
+        )
+        c.execute(
+            "insert into gateway.provider_accounts (organization_id, id, subscription_id, name, connection_type,"
+            " endpoint_host, owner_id) values (%s, %s, %s, 'Main', 'openai', 'ae.api.openai.com', %s)",
+            [b, provider_account, subscription, user],
+        )
+        c.execute(
+            "insert into gateway.credential_versions (organization_id, id, account_id, vault_ref, status, replaced_at,"
+            " created_by) values (%s, %s, %s, %s, 'previous', now(), %s)",
+            [b, credential, provider_account, f"provider-account-{provider_account}/{'0' * 32}", user],
+        )
     names = {
+        "provider": str(provider),
+        "subscription": subscription,
+        "provider_account": provider_account,
+        "credential": credential,
         "project": project,
         "team": team,
         "account": account,
@@ -762,6 +820,19 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
     for name, (method, path, extra) in TRIES.items():
         r = a_admin.request(method, ORG.format(b) + fill(path, names), **fill(extra, names))
         assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found"), name
+
+    # A's own address, naming B's subscription, or B's account: as if it did not exist.
+    _, _, made = TRIES["createAccount"]
+    a_self = a_admin.get("/api/v1/me").json()["user"]["id"]
+    r = a_admin.post(ORG.format(a) + "/accounts", **fill(made, {**names, "user": a_self}))
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "subscription_id")
+    for path in (f"/accounts/{provider_account}", f"/accounts/{provider_account}/credentials"):
+        assert a_admin.get(ORG.format(a) + path).status_code == 404
+    r = a_admin.post(
+        ORG.format(a) + f"/accounts/{provider_account}/credentials/{credential}/restore", json={"reason": "x"}
+    )
+    assert r.status_code == 404
+    assert a_admin.get(ORG.format(a) + "/subscriptions").json()["items"] == []
 
     # And B's things are still all there, unchanged.
     assert b_admin.get(ORG.format(b) + f"/members/{user}").json()["status"] == "active"

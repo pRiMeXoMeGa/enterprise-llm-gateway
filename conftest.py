@@ -6,6 +6,7 @@ Without the TEST_* settings these tests are skipped, unless REQUIRE_SERVICES=1, 
 there a missing service is a failure, so a skip can never hide a problem.
 """
 
+import base64
 import ipaddress
 import json
 import os
@@ -20,12 +21,16 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
+
+if TYPE_CHECKING:
+    from llm_shared.secret_store import LocalSecretStore
 
 ROOT = Path(__file__).resolve().parent
 
@@ -506,6 +511,62 @@ def microsoft_settings(stand_in: MicrosoftStandIn, folder: Path) -> dict[str, st
         "MICROSOFT_CLIENT_SECRET_FILE": write_secret(folder, "microsoft_secret", MADE_UP_CLIENT_SECRET),
         "MICROSOFT_SIGN_IN_ADDRESS": stand_in.base,
     }
+
+
+# A provider for the connection test -------------------------------------------------------------------------------
+
+
+class OpenAIStandIn:
+    """Plays an OpenAI-style server: it lists models for a key it knows, and refuses any other."""
+
+    def __init__(self) -> None:
+        from fastapi import FastAPI, Header, HTTPException
+
+        self.keys: set[str] = set()
+        self.calls = 0
+        app = FastAPI()
+
+        @app.get("/v1/models")
+        def models(authorization: str = Header("")) -> dict[str, Any]:
+            self.calls += 1
+            if authorization.removeprefix("Bearer ") not in self.keys:
+                raise HTTPException(401, "Incorrect API key provided.")
+            return {"object": "list", "data": [{"id": "made-up-chat", "object": "model"}]}
+
+        self.app = app
+        self.port = _free_port()
+        self.host = f"127.0.0.1:{self.port}"
+
+    def answers(self, key: str) -> int:
+        """What a running call does: it sends the key and gets the model list."""
+        return httpx.get(f"http://{self.host}/v1/models", headers={"authorization": f"Bearer {key}"}).status_code
+
+
+@pytest.fixture(scope="session")
+def openai() -> Iterator[OpenAIStandIn]:
+    import uvicorn
+
+    stand_in = OpenAIStandIn()
+    server = uvicorn.Server(
+        uvicorn.Config(stand_in.app, host="127.0.0.1", port=stand_in.port, log_config=None, access_log=False)
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert server.started, "the stand-in for OpenAI did not start"
+    yield stand_in
+    server.should_exit = True
+    thread.join(5)
+
+
+def vault(tmp_path: Path, *, writable: bool = False) -> LocalSecretStore:
+    """The same secret store Control uses in this test, as the Gateway reads it: read only, unless asked."""
+    from llm_shared.secret_store import LocalSecretStore
+
+    key = base64.urlsafe_b64decode((tmp_path / "vault_key").read_text(encoding="utf-8").strip())
+    return LocalSecretStore(tmp_path / "secrets.json", key, writable=writable)
 
 
 # Organizations, until step 1.09 can make them ------------------------------------------------------------------------

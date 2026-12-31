@@ -21,11 +21,11 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 - [x] [1.10](release-1.md#110-projects-teams-and-service-accounts) Projects, teams and service accounts · December 30, 2026 · [PR 11](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/11)
 - [x] [1.11](release-1.md#111-audit-log) Audit log · December 31, 2026 · [PR 12](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/12)
 - [x] [1.12](release-1.md#112-website-foundation-sign-in-and-own-account) Website foundation, sign-in and own account · December 31, 2026 · [PR 13](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/13)
-- [x] [1.13](release-1.md#113-pages-for-people-projects-and-settings) Pages for people, projects and settings · December 31, 2026
+- [x] [1.13](release-1.md#113-pages-for-people-projects-and-settings) Pages for people, projects and settings · December 31, 2026 · [PR 16](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/16)
 
 **Part C. First answers**
 
-- [ ] [1.14](release-1.md#114-provider-accounts-and-secrets) Provider accounts and secrets
+- [x] [1.14](release-1.md#114-provider-accounts-and-secrets) Provider accounts and secrets · December 31, 2026
 - [ ] [1.15](release-1.md#115-model-catalog-abilities-and-retirement) Model catalog, abilities and retirement
 - [ ] [1.16](release-1.md#116-prices-exchange-rates-and-calculator) Prices, exchange rates and calculator
 - [ ] [1.17](release-1.md#117-published-settings-and-the-gateway-frame) Published settings and the Gateway frame
@@ -302,3 +302,9 @@ One line for each surprise, open question or choice that later steps should know
 | 2026-12-31 | 1.13 | CI loads the example data into a new, empty copy, after `docker compose down --volumes`: the product journey now leaves a customer behind, and example data goes only into a copy without one |
 | 2026-12-31 | 1.13 | Team members and Microsoft role links are replaced as a whole list without a version. The website now reads the list again just before it sends, and makes only its own change to it. The gap is a fraction of a second, not closed: an If-Match on `replaceTeamMembers` and `replaceMicrosoftRoles` would close it, and is a change to the API for the owner to decide |
 | 2026-12-31 | 1.13 | Developers, analysts and finance admins do not see names on the project and team pages ("Shown to administrators"), as only project admins and roles over the whole organization may read them. If they should see their team's names, the server's team list could carry them: an owner decision |
+| 2026-12-31 | 1.14 | Built: subscriptions, accounts and secrets in Control (`providers.py`), the one small test call (`connection.py`, which lists the models: no tokens, no cost), the Models page with the Provider accounts tab, Add an account and the change-secret panel. The tabs Models and routes and Prices come with 1.15 and 1.16; "Used by" says "No data" until models exist |
+| 2026-12-31 | 1.14 | Address rules live in `llm_shared.region`, so the Gateway can use the same ones: `provider_address_refusal`, `provider_allowed_here` and `looked_up_address_refusal`. Just before every call the name is looked up and each address checked; the call goes to the checked address, with the name kept for the certificate (`sni_hostname`). Each checked address is tried in turn, since a name often leads to an IPv6 address first. The Gateway must do the same from 1.19 |
+| 2026-12-31 | 1.14 | Old secrets: `credential_versions.replaced_at` (migration 0007) and `gateway.credentials_due`, a function that shows Control only where due secrets are. A loop in Control switches them off in the vault once a minute, ten minutes after they were replaced (region-wide work `credentials.revoke_due`). The Gateway's `SecretCache` keeps a secret for at most 5 minutes, so no running call outlives its secret |
+| 2026-12-31 | 1.14 | New operation `listProviderChoices`: the providers an account can be for, readable with `providers.read`. The region's own `listProviders` stays for platform owners. Migration 0007 also seeds the providers |
+| 2026-12-31 | 1.14 | Returning to an earlier secret is in the API (`restoreCredential`, by a second person, with a reason) but has no button yet: the drawing has none. Step 1.15 or 1.33 can add it to the account panel |
+| 2026-12-31 | 1.14 | Azure Key Vault works from a copy's first start. A copy in use cannot switch stores yet: `second-step-key` and `domain-proof-key` (from 1.07 and 1.08) are made in the store on first use, so people would have to add their authenticator app again. A tool that moves the store's contents is left open |

@@ -27,6 +27,7 @@ Python for both services, TypeScript for the admin website, PostgreSQL for lasti
 | Microsoft sign-in | joserfc, from the Authlib project, to check tokens; dnspython to prove company domains |
 | Passwords and second factor | argon2-cffi, PyOTP; webauthn for passkeys in release 2 |
 | Encryption | cryptography, for the local secret store and later for prompts and second factors |
+| Azure Key Vault | azure-keyvault-secrets and azure-identity, Microsoft's own libraries (MIT). Only the machine's managed identity signs in |
 | Tracing and measurements | OpenTelemetry |
 | Python quality checks | uv, Ruff, mypy, pytest |
 | Website pages and data | TanStack Router, TanStack Query, openapi-fetch |

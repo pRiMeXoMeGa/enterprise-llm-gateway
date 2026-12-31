@@ -128,6 +128,16 @@ export class FakeOrganization {
   tenants: Json[] = [];
   roleLinks: Json[] = [];
   audit: Json[] = [];
+  providers = [
+    ["test-model", "Test model"],
+    ["openai", "OpenAI"],
+    ["anthropic", "Anthropic"],
+    ["own-server", "Our own server"],
+  ].map(([code, name]) => ({ id: newId(), code, name, status_page_url: null }));
+  subscriptions: Json[] = [];
+  accounts: Json[] = [];
+  /** What the made-up provider accepts: a secret that starts with "good-". */
+  static works = (secret: unknown) => typeof secret === "string" && secret.startsWith("good-");
   regionOrganizations: Json[] = [
     { id: ids.other, name: "Falcon Logistics", slug: "falcon", status: "suspended", created_at: ISO },
   ];
@@ -449,6 +459,86 @@ export class FakeOrganization {
         if (to === "active" && found.status !== "suspended") return fail(409, "not_suspended");
         found.status = to;
         return ok(found);
+      }
+      case "GET /providers":
+        return page(this.providers);
+      case "GET /subscriptions":
+        return page(this.subscriptions);
+      case "POST /subscriptions": {
+        const made = { organization_id: ids.org, id: newId(), renews_on: null, etag: '"s1"', ...b };
+        this.subscriptions.push(made);
+        this.log("subscription.create", "subscription", String(made.id), null, b);
+        return ok(made, 201);
+      }
+      case "GET /accounts":
+        return page(this.accounts);
+      case "POST /accounts": {
+        const { secret, ...fields } = b;
+        const host = String(fields.endpoint_host);
+        if (/^(10\.|127\.|169\.254\.)/.test(host) && !fields.is_self_hosted)
+          return { status: 422, json: { error: { code: "validation_failed", param: "endpoint_host" } } };
+        const allowed = fields.is_self_hosted === true || host === "ae.api.openai.com";
+        const working =
+          allowed && (fields.sign_in_method === "private_network" || FakeOrganization.works(secret));
+        const made = {
+          organization_id: ids.org,
+          id: newId(),
+          base_path: "",
+          requests_per_minute: null,
+          tokens_per_minute: null,
+          ...fields,
+          status: working ? "active" : "disabled",
+          allowed_here: allowed,
+          current_secret:
+            typeof secret === "string"
+              ? {
+                  id: newId(),
+                  last_four: secret.slice(-4),
+                  created_at: ISO,
+                  rotate_by: "2027-03-01",
+                  last_test_ok: working,
+                }
+              : null,
+        };
+        this.accounts.push(made);
+        this.log("provider_account.create", "provider_account", made.id, null, fields);
+        return ok(made, 201);
+      }
+      case "GET /accounts/:id": {
+        const found = this.accounts.find((a) => a.id === id);
+        return found
+          ? { status: 200, json: found, headers: { ETag: `"a-${String(found.status)}"` } }
+          : fail(404, "not_found");
+      }
+      case "PATCH /accounts/:id": {
+        const found = this.accounts.find((a) => a.id === id);
+        if (!found) return fail(404, "not_found");
+        if (ifMatch !== `"a-${String(found.status)}"`) return fail(412, "changed_by_someone_else");
+        if (b.status === "active" && !found.allowed_here) return fail(409, "not_allowed_here");
+        Object.assign(found, b);
+        return { status: 200, json: found, headers: { ETag: `"a-${String(found.status)}"` } };
+      }
+      case "POST /accounts/:id/test": {
+        const found = this.accounts.find((a) => a.id === id);
+        if (!found) return fail(404, "not_found");
+        const working =
+          found.allowed_here === true && (found.current_secret as Json | null)?.last_test_ok !== false;
+        return ok({ is_working: working, message: "x" });
+      }
+      case "POST /accounts/:id/credentials": {
+        const found = this.accounts.find((a) => a.id === id);
+        if (!found) return fail(404, "not_found");
+        if (!FakeOrganization.works(b.secret)) return fail(422, "secret_not_working");
+        const secret = String(b.secret);
+        found.current_secret = {
+          id: newId(),
+          last_four: secret.slice(-4),
+          created_at: new Date().toISOString(),
+          rotate_by: "2027-03-31",
+          last_test_ok: true,
+        };
+        this.log("credential.save", "credential", String((found.current_secret as Json).id), null, null);
+        return ok({ ...(found.current_secret as Json), status: "active" }, 201);
       }
       case "GET /region/emergency-accounts":
         return ok(this.emergencyAccounts);
