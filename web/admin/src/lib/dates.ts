@@ -12,3 +12,10 @@ export function useDates() {
     clock: (iso: string) => clock.format(new Date(iso)),
   };
 }
+
+/** A day as YYYY-MM-DD on the person's own clock, `plus` whole days later: what a date field shows. */
+export function localDay(from: Date, plus = 0): string {
+  const at = new Date(from.getFullYear(), from.getMonth(), from.getDate() + plus);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}

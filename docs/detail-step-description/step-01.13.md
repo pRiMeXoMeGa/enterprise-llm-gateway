@@ -79,6 +79,21 @@ This works on the settings, the project page and a person's state.
 - If someone opens a page they may not use, the page says so, in words.
 - The server refuses everything else anyway: the tests from steps 1.09 and 1.10 already try every operation with the wrong role.
 
+## What the independent check found
+
+The code-reviewer agent read everything this step changed, as if someone else had written it. It found four important problems and five small ones. Each was fixed, with a test that failed before the fix:
+
+1. **The role form could delete roles.** Someone with two roles, such as Developer and Analyst, lost the second one when an administrator pressed Save, even without changing anything. Now the form changes only the role it shows, Save stays off until something changes, and each extra role has its own "Take away" button.
+2. **A refused change looked done.** When suspending someone was refused, or the person closed the "confirm it is you" box, the panel still said "Suspended". Now it changes only once the server agrees.
+3. **People who only read saw broken pages.** On the project and team pages, developers and analysts saw no owner and "Someone not active" for every team member. Each visit also left a refused try in the audit log. Now the website does not ask for names it may not see, and says "Shown to administrators".
+4. **Money with tiny amounts broke a page.** The database can write zero as `0E-10`, which the website refused to read. The server now always sends plain numbers like `0.0000000000`.
+5. Smaller ones: a role change that failed halfway now shows the roles the person really has; the People list updates after a suspend; a failed try to add people to a new team no longer makes the team twice; the latest end date for reading prompts follows your own clock; the Organizations page shows more than 200 companies; and an audit entry with no text yet says "Made a change".
+
+Two points are left for the owner to decide:
+
+- **Team members and Microsoft role links** are sent as a whole list. The website now reads the list again just before saving, so another person's change is kept, unless both save in the same fraction of a second. Closing that gap fully needs a change to the API.
+- **Should developers see their team members' names?** Today only project admins and company-wide roles see names.
+
 ## Keeping customers apart
 
 The new list of names has a test in which customer B's administrator and project admin try to read customer A's names, and get "nothing here". The test that tries every company operation as another customer now includes it too. Bringing back a company and the list of emergency accounts are for platform owners only. Everyone else gets "nothing here", so nobody learns that those pages exist.
@@ -91,7 +106,7 @@ The new list of names has a test in which customer B's administrator and project
 
 - **Server tests:** role names in `/me`, the list of names (for project admins, never for developers or other customers, nor after a role runs out), the emergency accounts, and bringing a company back (only when suspended, with a reason, with a fresh code, and an audit entry). A mutation check: removing the one line that lets project admins use the list of names makes the test fail.
 - **Website unit tests:** what changed meanwhile, what a change sends, the budget formula, the roles a person may give, and the menu rule.
-- **Browser tests,** on a computer screen and a phone screen: inviting people, changing a role and finding it in the audit log, approving someone, the right to read prompts, creating a project and a team, adding a person to a team, both ways of handling a change made meanwhile, the settings, the platform owner's page, and for five roles which menu items and buttons they see.
+- **Browser tests,** on a computer screen and a phone screen (216 in all): inviting people, changing a role and finding it in the audit log, approving someone, the right to read prompts, creating a project and a team, adding a person to a team, both ways of handling a change made meanwhile, the settings, the platform owner's page, and for five roles which menu items and buttons they see.
 - **Accessibility:** every new page is checked against WCAG 2.2 AA, in light and dark.
 - **The whole product,** started with one command, goes from an empty copy to a company with an administrator, a project, a team, an invited person whose role was changed, and that change in the audit log, all through the website.
 

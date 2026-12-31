@@ -4,7 +4,15 @@ import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "@/api/client";
-import { type Organization, refreshOrg, useMemberNames, useProjects, useTeamMembers } from "@/api/queries";
+import {
+  mayReadNames,
+  type Organization,
+  refreshOrg,
+  teamMembersOf,
+  useMemberNames,
+  useProjects,
+  useTeamMembers,
+} from "@/api/queries";
 import { DataTable } from "@/components/data-table";
 import { Badge, PageHeader, SidePanel } from "@/components/page";
 import { Failed, FormMessage, Loading, NoData } from "@/components/states";
@@ -22,7 +30,8 @@ export function TeamPage({ org, teamId }: { org: Organization; teamId: string })
     queryFn: () => call(api.GET("/organizations/{organization_id}/teams/{team_id}", { params: { path } })),
   });
   const members = useTeamMembers(org.id, teamId);
-  const names = useMemberNames(org.id).data ?? [];
+  const names = useMemberNames(org).data ?? [];
+  const hidden = !mayReadNames(org);
   const project = (useProjects(org.id).data ?? []).find((p) => p.id === team.data?.project_id);
   const [adding, setAdding] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -30,15 +39,21 @@ export function TeamPage({ org, teamId }: { org: Organization; teamId: string })
   const canEdit =
     Boolean(team.data && mayManage(org, team.data.project_id)) && team.data?.status === "active";
 
-  // The whole list is sent each time: who is in the team, and who leads it.
+  // The whole list is sent each time: who is in the team, and who leads it. It is read again just before, and
+  // only this person's change is made to it, so a change someone else made meanwhile stays.
   const replace = useMutation({
-    mutationFn: (people: Person[]) =>
-      call(
+    mutationFn: async (change: (people: Person[]) => Person[]) => {
+      const now = (await teamMembersOf(org.id, teamId)).map((m) => ({
+        user_id: m.user_id,
+        is_lead: m.is_lead,
+      }));
+      return call(
         api.PUT("/organizations/{organization_id}/teams/{team_id}/members", {
           params: { path },
-          body: people,
+          body: change(now),
         }),
-      ),
+      );
+    },
     onSuccess: () => {
       setAdding(false);
       setChosen({ user: "", lead: false });
@@ -57,12 +72,15 @@ export function TeamPage({ org, teamId }: { org: Organization; teamId: string })
   if (team.isError) return <Failed error={team.error} onRetry={() => void team.refetch()} />;
   if (members.isError) return <Failed error={members.error} onRetry={() => void members.refetch()} />;
   const people: Person[] = members.data.map((m) => ({ user_id: m.user_id, is_lead: m.is_lead }));
-  const nameOf = (id: string) => names.find((n) => n.user_id === id)?.display_name ?? t("team.someone");
+  const nameOf = (id: string) =>
+    hidden
+      ? t("projects.namesHidden")
+      : (names.find((n) => n.user_id === id)?.display_name ?? t("team.someone"));
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (chosen.user)
-      replace.mutate([
-        ...people.filter((p) => p.user_id !== chosen.user),
+      replace.mutate((now) => [
+        ...now.filter((p) => p.user_id !== chosen.user),
         { user_id: chosen.user, is_lead: chosen.lead },
       ]);
   };
@@ -120,10 +138,8 @@ export function TeamPage({ org, teamId }: { org: Organization; teamId: string })
                         <Button
                           variant="ghost"
                           onClick={() =>
-                            replace.mutate(
-                              people.map((x) =>
-                                x.user_id === p.user_id ? { ...x, is_lead: !x.is_lead } : x,
-                              ),
+                            replace.mutate((now) =>
+                              now.map((x) => (x.user_id === p.user_id ? { ...x, is_lead: !p.is_lead } : x)),
                             )
                           }
                         >
@@ -133,7 +149,7 @@ export function TeamPage({ org, teamId }: { org: Organization; teamId: string })
                         </Button>
                         <Button
                           variant="ghost"
-                          onClick={() => replace.mutate(people.filter((x) => x.user_id !== p.user_id))}
+                          onClick={() => replace.mutate((now) => now.filter((x) => x.user_id !== p.user_id))}
                         >
                           {t("team.takeOut", { name: nameOf(p.user_id) })}
                         </Button>
@@ -159,7 +175,7 @@ export function TeamPage({ org, teamId }: { org: Organization; teamId: string })
       <Dialog open={adding} onOpenChange={setAdding} title={t("team.add")}>
         <form onSubmit={add} className="grid gap-4">
           <PersonChoice
-            org={org.id}
+            org={org}
             label={t("team.person")}
             value={chosen.user}
             onChange={(user) => setChosen({ ...chosen, user })}

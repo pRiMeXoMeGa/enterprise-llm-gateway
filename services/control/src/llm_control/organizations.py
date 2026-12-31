@@ -54,6 +54,11 @@ class NewOrganization:
     model_ids: list[UUID]
 
 
+def decimal_text(amount: Decimal) -> str:
+    """Money as plain decimal text, never with an exponent such as 0E-10."""
+    return format(amount, "f")
+
+
 @dataclass(frozen=True)
 class Created:
     organization: dict[str, Any]
@@ -208,8 +213,10 @@ class Organizations:
                 "people": r["people"],
                 "requests": r["requests"],
                 "requests_without_price": r["requests_without_price"],
-                "cost_usd": str(r["cost_usd"]),
-                "monthly_budget_usd": None if r["monthly_budget_usd"] is None else str(r["monthly_budget_usd"]),
+                "cost_usd": decimal_text(r["cost_usd"]),
+                "monthly_budget_usd": None
+                if r["monthly_budget_usd"] is None
+                else decimal_text(r["monthly_budget_usd"]),
             }
             for r in rows
         ]

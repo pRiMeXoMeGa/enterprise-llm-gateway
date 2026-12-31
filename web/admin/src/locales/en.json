@@ -417,7 +417,8 @@
     "noTeam": "No team",
     "send": "Send invitation",
     "invited_one": "One invitation was sent.",
-    "invited_other": "{{count}} invitations were sent."
+    "invited_other": "{{count}} invitations were sent.",
+    "takeAway": "Take away"
   },
   "projects": {
     "title": "Projects",
@@ -449,7 +450,8 @@
     "lead": "Team lead",
     "leadHint": "Sees what each member uses, and can ask for more budget.",
     "noLead": "No team lead yet",
-    "otherMembers": "Other members"
+    "otherMembers": "Other members",
+    "namesHidden": "Shown to administrators"
   },
   "project": {
     "of": "Project of {{organization}}",
@@ -608,7 +610,8 @@
       "workload_identity_create": "Connected a workload",
       "account_sign_in": "Signed in",
       "account_microsoft_sign_in": "Signed in with Microsoft"
-    }
+    },
+    "otherAction": "Made a change"
   },
   "settings": {
     "title": "Settings",

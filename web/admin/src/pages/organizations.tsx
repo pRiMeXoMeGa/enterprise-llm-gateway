@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "@/api/client";
-import { type OrganizationRecord, queryClient } from "@/api/queries";
+import { everyPage, type OrganizationRecord, queryClient } from "@/api/queries";
 import { useConfirmed } from "@/components/confirm";
 import { DataTable } from "@/components/data-table";
 import { Badge, PageHeader, SidePanel } from "@/components/page";
@@ -34,7 +34,15 @@ export function OrganizationsPage() {
   const [acting, setActing] = useState<{ org: OrganizationRecord; to: "suspend" | "restore" } | null>(null);
   const organizations = useQuery({
     queryKey: ["region", "organizations"],
-    queryFn: () => call(api.GET("/region/organizations", { params: { query: { limit: 200 } } })),
+    queryFn: async () => ({
+      items: await everyPage((cursor) =>
+        call(
+          api.GET("/region/organizations", {
+            params: { query: { limit: 200, ...(cursor ? { cursor } : {}) } },
+          }),
+        ),
+      ),
+    }),
   });
   const totals = useQuery({
     queryKey: ["region", "totals"],

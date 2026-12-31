@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "@/api/client";
 import {
   type Me,
+  mayReadNames,
   type Organization,
   type Project,
   refreshOrg,
@@ -147,7 +148,7 @@ export function PersonChoice({
   onChange,
   optional,
 }: {
-  org: string;
+  org: Organization;
   label: string;
   hint?: string;
   value: string;
@@ -156,6 +157,13 @@ export function PersonChoice({
 }) {
   const { t } = useTranslation();
   const names = useMemberNames(org).data ?? [];
+  if (!mayReadNames(org))
+    return (
+      <div className="grid gap-2 text-sm">
+        <span className="font-medium">{label}</span>
+        <span className="text-muted-foreground">{t("projects.namesHidden")}</span>
+      </div>
+    );
   return (
     <Field label={label} hint={hint}>
       {(control) => (
@@ -221,7 +229,7 @@ function NewProject({
               <Input {...control} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
             )}
           </Field>
-          <PersonChoice org={org.id} label={t("projects.owner")} value={owner} onChange={setOwner} />
+          <PersonChoice org={org} label={t("projects.owner")} value={owner} onChange={setOwner} />
         </div>
         <p className="rounded-md bg-muted p-3 text-sm">{t("projects.notSaved")}</p>
         <FormMessage error={create.error} />
@@ -248,19 +256,25 @@ function NewTeam({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const names = useMemberNames(org.id).data ?? [];
+  const names = useMemberNames(org).data ?? [];
   const empty = { name: "", project: projects[0]?.id ?? "", lead: "", members: [] as string[] };
   const [values, setValues] = useState(empty);
   const [tried, setTried] = useState(false);
-  // The team first, then its people: a team without people is fine, and the second call can be repeated.
+  // The team first, then its people: a team without people is fine. When adding the people fails, trying again
+  // adds them to the team already made, and does not make it twice.
+  const made = useRef<{ id: string } | null>(null);
+  useEffect(() => {
+    if (!open) made.current = null; // a new dialog makes a new team
+  }, [open]);
   const create = useMutation({
     mutationFn: async () => {
-      const team = await call(
+      made.current ??= await call(
         api.POST("/organizations/{organization_id}/teams", {
           params: { path: { organization_id: org.id } },
           body: { project_id: values.project, name: values.name.trim() },
         }),
       );
+      const team = made.current;
       const people = [
         ...(values.lead ? [{ user_id: values.lead, is_lead: true }] : []),
         ...values.members.filter((m) => m !== values.lead).map((user_id) => ({ user_id, is_lead: false })),
@@ -275,11 +289,13 @@ function NewTeam({
       return team;
     },
     onSuccess: () => {
+      made.current = null;
       setValues(empty);
       setTried(false);
       onOpenChange(false);
       return refreshOrg(org.id, "teams");
     },
+    onError: () => refreshOrg(org.id, "teams"),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -327,7 +343,7 @@ function NewTeam({
           </Field>
         </div>
         <PersonChoice
-          org={org.id}
+          org={org}
           label={t("projects.lead")}
           hint={t("projects.leadHint")}
           optional={t("projects.noLead")}

@@ -21,7 +21,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { ChangedMeanwhile, useVersionedForm } from "@/components/versioned";
-import { useDates } from "@/lib/dates";
+import { localDay, useDates } from "@/lib/dates";
 import { isRole, PROJECT_ROLES, type Role, rolesToGive } from "@/lib/roles";
 
 type Status = "" | "waiting" | "active" | "suspended";
@@ -359,7 +359,9 @@ function PersonPanel({
   const path = { organization_id: org.id, user_id: person.user_id };
   const mainRoles = person.roles.filter((r) => r.role_code !== "prompt_reader");
   const reader = person.roles.find((r) => r.role_code === "prompt_reader");
-  const first = mainRoles[0];
+  // The role the form changes: the first one, then the one it gave.
+  const [editingId, setEditingId] = useState(mainRoles[0]?.id ?? "");
+  const first = mainRoles.find((r) => r.id === editingId) ?? mainRoles[0];
   const [role, setRole] = useState<Role | "">(first && isRole(first.role_code) ? first.role_code : "");
   const [project, setProject] = useState(first?.project_id ?? "");
   const [reading, setReading] = useState({ open: false, until: "", reason: "" });
@@ -380,6 +382,7 @@ function PersonPanel({
           }),
         ),
       ),
+    onSaved: () => refreshOrg(org.id, "members"),
   });
   const done = () => refreshOrg(org.id, "members");
   const give = (body: {
@@ -404,19 +407,25 @@ function PersonPanel({
         }),
       ),
     );
-  // Changing a role gives the new one first, then takes the others away, so an organization is never left
-  // without an admin in between. Roles that come from Microsoft stay: Microsoft decides those.
+  // The form changes one role, the first: it gives the new one, then takes that one away, so an organization is
+  // never left without an admin in between. Other roles stay, and each can be taken away by itself. Roles that
+  // come from Microsoft stay too: Microsoft decides those. Whatever happens, the list shows what the server has.
+  const chosen = { role_code: role, project_id: needsProject ? project : null };
+  const unchanged =
+    role === "" || (first?.role_code === role && (first.project_id ?? null) === chosen.project_id);
   const changeRole = useMutation({
     mutationFn: async () => {
-      if (!role) return;
-      const same = mainRoles.find(
-        (r) => r.role_code === role && (r.project_id ?? "") === (needsProject ? project : ""),
+      if (unchanged || !role) return;
+      const held = mainRoles.find(
+        (r) => r.role_code === role && (r.project_id ?? null) === chosen.project_id,
       );
-      if (!same) await give({ role_code: role, project_id: needsProject ? project : null });
-      for (const r of mainRoles) if (r !== same && !r.from_microsoft) await take(r.id);
+      const kept = held ?? (await give({ role_code: role, project_id: chosen.project_id }));
+      setEditingId(kept.id);
+      if (first && !first.from_microsoft) await take(first.id);
     },
-    onSuccess: done,
+    onSettled: done,
   });
+  const takeRole = useMutation({ mutationFn: take, onSettled: done });
   const promptReader = useMutation({
     mutationFn: async (on: boolean) => {
       if (on) {
@@ -456,8 +465,8 @@ function PersonPanel({
     active: current === "active",
     suspended: current === "suspended",
   };
-  const latest = new Date(Date.now() + 29 * 86_400_000).toISOString().slice(0, 10);
-  const today = new Date().toISOString().slice(0, 10);
+  const latest = localDay(new Date(), 29);
+  const today = localDay(new Date());
 
   return (
     <SidePanel title={person.display_name}>
@@ -476,6 +485,16 @@ function PersonPanel({
               {roleText(r)}
               {r.expires_at && ` · ${t("people.until", { date: day(r.expires_at) })}`}
               {r.from_microsoft && ` · ${t("people.fromMicrosoft")}`}
+              {canManage && !self && !r.from_microsoft && mainRoles.length > 1 && (
+                <Button
+                  className="ms-2"
+                  aria-label={`${t("people.takeAway")} ${roleText(r)}`}
+                  onClick={() => takeRole.mutate(r.id)}
+                  disabled={takeRole.isPending}
+                >
+                  {t("people.takeAway")}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -497,14 +516,14 @@ function PersonPanel({
               error={project ? undefined : t("common.required")}
             />
           )}
-          <FormMessage error={changeRole.error} />
+          <FormMessage error={changeRole.error ?? takeRole.error} />
           {changeRole.isSuccess && (
             <p role="status" className="text-sm text-muted-foreground">
               {t("people.roleSaved")}
             </p>
           )}
           <div>
-            <Button type="submit" variant="main" disabled={changeRole.isPending}>
+            <Button type="submit" variant="main" disabled={unchanged || changeRole.isPending}>
               {t("common.save")}
             </Button>
           </div>

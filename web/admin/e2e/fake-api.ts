@@ -209,6 +209,14 @@ export class FakeApi {
     if (this.sessionEnded && !path.startsWith("/auth/")) return fail(401, "not_signed_in");
 
     if (/^\/(organizations|region)\//.test(path)) {
+      // Like the server: the list of names needs members.read or projects.manage, in any project.
+      const mine = this.me()?.organizations[0];
+      const held = [...(mine?.permissions ?? []), ...Object.values(mine?.project_permissions ?? {}).flat()];
+      if (
+        path.endsWith("/member-names") &&
+        !held.some((p) => p === "members.read" || p === "projects.manage")
+      )
+        return fail(403, "not_allowed");
       const url = new URL(request.url());
       const found = this.org.answer(
         method,

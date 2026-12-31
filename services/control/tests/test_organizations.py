@@ -923,3 +923,14 @@ def test_a_replaced_invitation_leaves_its_own_entry_in_the_log(
         [first.json()["items"][0]["id"]],
     )
     assert reason == "Replaced by a new invitation"
+
+
+def test_money_is_sent_as_plain_decimal_text() -> None:
+    """The database sums numeric(20,10) as 0E-10 or 5.000E-7: the website reads only plain decimals."""
+    from decimal import Decimal
+
+    from llm_control.organizations import decimal_text
+
+    assert decimal_text(Decimal("0E-10")) == "0.0000000000"
+    assert decimal_text(Decimal("5.000E-7")) == "0.0000005000"
+    assert decimal_text(Decimal("1000.00")) == "1000.00"

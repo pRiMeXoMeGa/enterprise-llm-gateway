@@ -84,7 +84,7 @@ export type OrganizationRecord = Schemas["Organization"];
 type Page<T> = { items: T[]; next_cursor: string | null };
 
 /** Every row of a list, page after page. Lists here stay short: projects, teams and names. */
-async function everyPage<T>(read: (cursor: string | undefined) => Promise<Page<T>>): Promise<T[]> {
+export async function everyPage<T>(read: (cursor: string | undefined) => Promise<Page<T>>): Promise<T[]> {
   const rows: T[] = [];
   let cursor: string | undefined;
   do {
@@ -97,10 +97,19 @@ async function everyPage<T>(read: (cursor: string | undefined) => Promise<Page<T
 
 const inOrg = (org: string) => ({ organization_id: org });
 
-/** Names and addresses of the active people, for choosing someone. Project admins may read it too. */
-export function useMemberNames(org: string) {
+/** Whether a person may read the list of names: with a role that reads members or manages projects. */
+export function mayReadNames(org: Organization): boolean {
+  const held = permissionsIn(org);
+  return held.has("members.read") || held.has("projects.manage");
+}
+
+/** Names and addresses of the active people, for choosing someone. Project admins may read it too; for others it
+ * is never asked for, as the server refuses it and logs the try. */
+export function useMemberNames(organization: Organization) {
+  const org = organization.id;
   return useQuery({
     queryKey: ["org", org, "member-names"],
+    enabled: mayReadNames(organization),
     queryFn: () =>
       everyPage((cursor) =>
         call(
@@ -140,20 +149,24 @@ export function useTeams(org: string) {
   });
 }
 
+/** Everyone in a team, read from the server now. */
+export function teamMembersOf(org: string, team: string) {
+  return everyPage((cursor) =>
+    call(
+      api.GET("/organizations/{organization_id}/teams/{team_id}/members", {
+        params: {
+          path: { ...inOrg(org), team_id: team },
+          query: { limit: 200, ...(cursor ? { cursor } : {}) },
+        },
+      }),
+    ),
+  );
+}
+
 export function useTeamMembers(org: string, team: string) {
   return useQuery({
     queryKey: ["org", org, "teams", team, "members"],
-    queryFn: () =>
-      everyPage((cursor) =>
-        call(
-          api.GET("/organizations/{organization_id}/teams/{team_id}/members", {
-            params: {
-              path: { ...inOrg(org), team_id: team },
-              query: { limit: 200, ...(cursor ? { cursor } : {}) },
-            },
-          }),
-        ),
-      ),
+    queryFn: () => teamMembersOf(org, team),
   });
 }
 

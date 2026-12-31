@@ -26,7 +26,7 @@ export function ProjectPage({ org, projectId }: { org: Organization; projectId: 
   const tabs = useId();
   const [tab, setTab] = useState<"usage" | "settings">("settings");
   const canEdit = mayManage(org, projectId);
-  const names = useMemberNames(org.id).data ?? [];
+  const names = useMemberNames(org).data ?? [];
   const teams = (useTeams(org.id).data ?? []).filter((team) => team.project_id === projectId);
   const path = { organization_id: org.id, project_id: projectId };
   const form = useVersionedForm<Project>({
@@ -167,7 +167,7 @@ export function ProjectPage({ org, projectId }: { org: Organization; projectId: 
                   )}
                 </Field>
                 <PersonChoice
-                  org={org.id}
+                  org={org}
                   label={label("owner_id")}
                   value={v.owner_id}
                   onChange={(owner_id) => form.change({ owner_id })}

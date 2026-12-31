@@ -184,6 +184,15 @@ const LINKED_ROLES: RoleLink["role_code"][] = [
   "auditor",
 ];
 
+const asLink = (l: { tenant_id: string; entra_role: string; role_code: string }): RoleLink => ({
+  tenant_id: l.tenant_id,
+  entra_role: l.entra_role,
+  role_code: l.role_code as RoleLink["role_code"],
+});
+/** One Microsoft role in one tenant gives one role here. */
+const sameLink = (a: RoleLink, b: RoleLink) =>
+  a.tenant_id === b.tenant_id && a.entra_role === b.entra_role.trim();
+
 /** Company domains, Microsoft tenants and the links between Microsoft roles and ours, from step 1.08. */
 function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }) {
   const { t } = useTranslation();
@@ -207,15 +216,13 @@ function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }
         }),
       ),
   });
-  const links = useQuery({
-    queryKey: ["org", org.id, "role-links"],
-    queryFn: () =>
-      call(
-        api.GET("/organizations/{organization_id}/microsoft-roles", {
-          params: { path, query: { limit: 200 } },
-        }),
-      ),
-  });
+  const readLinks = () =>
+    call(
+      api.GET("/organizations/{organization_id}/microsoft-roles", {
+        params: { path, query: { limit: 200 } },
+      }),
+    );
+  const links = useQuery({ queryKey: ["org", org.id, "role-links"], queryFn: readLinks });
   const done = (part: string) => () => refreshOrg(org.id, part);
   const addDomain = useMutation({
     mutationFn: () =>
@@ -270,21 +277,24 @@ function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }
       ),
     onSuccess: done("tenants"),
   });
+  // The whole list is sent: it is read again just before, so a link someone else made meanwhile stays.
   const replaceLinks = useMutation({
-    mutationFn: (next: RoleLink[]) =>
-      confirmed(() =>
-        call(api.PUT("/organizations/{organization_id}/microsoft-roles", { params: { path }, body: next })),
-      ),
+    mutationFn: (change: (links: RoleLink[]) => RoleLink[]) =>
+      confirmed(async () => {
+        const now = (await readLinks()).items.map(asLink);
+        return call(
+          api.PUT("/organizations/{organization_id}/microsoft-roles", {
+            params: { path },
+            body: change(now),
+          }),
+        );
+      }),
     onSuccess: () => {
       setLink({ tenant_id: "", entra_role: "", role_code: "analyst" });
       return refreshOrg(org.id, "role-links");
     },
   });
-  const current: RoleLink[] = (links.data?.items ?? []).map((l) => ({
-    tenant_id: l.tenant_id,
-    entra_role: l.entra_role,
-    role_code: l.role_code as RoleLink["role_code"],
-  }));
+  const current: RoleLink[] = (links.data?.items ?? []).map(asLink);
   const error =
     addDomain.error ??
     verify.error ??
@@ -404,7 +414,7 @@ function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }
                   ? (l) => (
                       <Button
                         variant="ghost"
-                        onClick={() => replaceLinks.mutate(current.filter((x) => x !== l))}
+                        onClick={() => replaceLinks.mutate((now) => now.filter((x) => !sameLink(x, l)))}
                       >
                         {t("settings.removeLink", { role: l.entra_role })}
                       </Button>
@@ -419,7 +429,10 @@ function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }
               onSubmit={(e) => {
                 e.preventDefault();
                 if (link.tenant_id && link.entra_role.trim())
-                  replaceLinks.mutate([...current, { ...link, entra_role: link.entra_role.trim() }]);
+                  replaceLinks.mutate((now) => [
+                    ...now.filter((x) => !sameLink(x, link)),
+                    { ...link, entra_role: link.entra_role.trim() },
+                  ]);
               }}
             >
               <Field label={t("settings.tenant")}>

@@ -51,7 +51,7 @@ export function AuditPage({ org }: { org: Organization }) {
   const [shown, setShown] = useState<Shown>("changes");
   const [actor, setActor] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
-  const names = useMemberNames(org.id).data ?? [];
+  const names = useMemberNames(org).data ?? [];
   const path = { organization_id: org.id };
   const query = queryOf(period, shown, actor);
   const events = useInfiniteQuery({
@@ -94,7 +94,7 @@ export function AuditPage({ org }: { org: Organization }) {
       : (names.find((n) => n.user_id === e.actor_id)?.display_name ?? t("audit.someone"));
   const did = (e: AuditEvent) => {
     const key = `audit.actions.${e.action.replace(".", "_")}`;
-    return i18n.exists(key) ? t(key as "audit.actions.role_give") : e.action;
+    return i18n.exists(key) ? t(key as "audit.actions.role_give") : t("audit.otherAction");
   };
   const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 

@@ -12,11 +12,13 @@ type Options<T> = {
   read: () => Promise<Versioned<T>>;
   /** Sends the changed fields with the version they were made on. */
   save: (changes: Partial<T>, etag: string) => Promise<Versioned<T>>;
+  /** Runs after a save went through, such as refreshing a list that shows the record. */
+  onSaved?: () => unknown;
 };
 
 /** A form for one record. A change goes with the version it was made on; when someone else changed the record
  * meanwhile, `newest` holds their version, and the person keeps theirs or tries their own change again. */
-export function useVersionedForm<T extends object>({ queryKey, read, save }: Options<T>) {
+export function useVersionedForm<T extends object>({ queryKey, read, save, onSaved }: Options<T>) {
   const query = useQuery({ queryKey, queryFn: read });
   const [base, setBase] = useState<Versioned<T> | null>(null);
   const [edited, setEdited] = useState<T | null>(null);
@@ -33,7 +35,10 @@ export function useVersionedForm<T extends object>({ queryKey, read, save }: Opt
   // The change is worked out against the version it was made on, and sent with the version it is meant for.
   const mutation = useMutation({
     mutationFn: ({ changes, etag }: { changes: Partial<T>; etag: string }) => save(changes, etag),
-    onSuccess: adopt,
+    onSuccess: (version) => {
+      adopt(version);
+      return onSaved?.();
+    },
     onError: async (e) => {
       if (e instanceof ApiFailure && e.code === "changed_by_someone_else") setNewest(await read());
     },
@@ -51,9 +56,9 @@ export function useVersionedForm<T extends object>({ queryKey, read, save }: Opt
       if (values) setEdited({ ...values, ...patch });
     },
     /** Saves what was changed, and `patch` with it, such as a button that suspends someone. */
+    // The form shows the saved version only once the server took it: a refused or cancelled save changes nothing.
     save: (patch: Partial<T> = {}) => {
       if (!shown || !values) return;
-      setEdited({ ...values, ...patch });
       mutation.mutate({ changes: changesOf(patch), etag: shown.etag });
     },
     /** Sends the same change again, now on the newest version. */

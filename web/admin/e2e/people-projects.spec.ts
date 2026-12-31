@@ -290,3 +290,172 @@ test("the account page names my roles", async ({ page }) => {
   await open(page, "/account", "project-admin");
   await expect(page.getByText(`${en.roles.project_admin.name}, ${en.account.oneProject}`)).toBeVisible();
 });
+
+// Findings of the review of step 1.13 -------------------------------------------------------------------------
+
+const omar = async (page: Page) => {
+  await page
+    .getByRole("button", { name: /Omar Example/ })
+    .first()
+    .click();
+  return page.getByRole("region", { name: "Omar Example" });
+};
+
+test("changing one role keeps a person's other roles, and an unchanged form sends nothing", async ({
+  page,
+}) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  const developer = api.org.roles.find((r) => r.user_id === FAKE.omar);
+  api.org.roles.push({
+    ...developer,
+    id: crypto.randomUUID(),
+    role_code: "analyst",
+    project_id: null,
+  } as never);
+  await api.install(page);
+  await page.goto(at("people"));
+  const panel = await omar(page);
+  const roles = panel.getByRole("list", { name: en.people.currentRoles });
+  await expect(roles.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: en.common.save, exact: true })).toBeDisabled();
+  await panel.getByRole("radio", { name: new RegExp(en.roles.auditor.name) }).check();
+  await panel.getByRole("button", { name: en.common.save, exact: true }).click();
+  await expect(panel.getByRole("status")).toHaveText(en.people.roleSaved);
+  await expect(roles).toContainText(en.roles.analyst.name); // the other role stays
+  await expect(roles).toContainText(en.roles.auditor.name);
+  await expect(roles).not.toContainText(en.roles.developer.name);
+  // A role can also be taken away by itself.
+  await roles.getByRole("button", { name: `${en.people.takeAway} ${en.roles.analyst.name}` }).click();
+  await expect(roles.getByRole("listitem")).toHaveCount(1);
+});
+
+test("a role change that fails halfway shows the roles the person really has", async ({ page }) => {
+  const api = await open(page, at("people"));
+  await page.route("**/role-assignments/*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { message: "x", type: "x", param: null, code: "last_admin", request_id: "r" },
+          }),
+        })
+      : route.fallback(),
+  );
+  const panel = await omar(page);
+  await panel.getByRole("radio", { name: new RegExp(en.roles.analyst.name) }).check();
+  await panel.getByRole("button", { name: en.common.save, exact: true }).click();
+  await expect(panel.getByText(en.errors.last_admin)).toBeVisible();
+  const roles = panel.getByRole("list", { name: en.people.currentRoles });
+  await expect(roles).toContainText(en.roles.analyst.name);
+  await expect(roles).toContainText(en.roles.developer.name);
+  expect(api.org.roles.filter((r) => r.user_id === FAKE.omar)).toHaveLength(2);
+});
+
+test("a refused suspend leaves the person as they were; a done one shows in the list", async ({ page }) => {
+  await open(page, at("people"));
+  let refuse = true;
+  await page.route("**/members/*", (route) =>
+    route.request().method() === "PATCH" && refuse
+      ? route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { message: "x", type: "x", param: null, code: "last_admin", request_id: "r" },
+          }),
+        })
+      : route.fallback(),
+  );
+  const panel = await omar(page);
+  await panel.getByRole("button", { name: en.people.suspend, exact: true }).click();
+  await expect(panel.getByText(en.errors.last_admin)).toBeVisible();
+  await expect(panel.getByText(en.people.states.active, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: en.people.restore, exact: true })).toHaveCount(0);
+
+  refuse = false;
+  await panel.getByRole("button", { name: en.people.suspend, exact: true }).click();
+  await expect(panel.getByRole("button", { name: en.people.restore, exact: true })).toBeVisible();
+  const row = page.getByRole("row", { name: /Omar Example/ }).filter({ visible: true });
+  const card = page.getByRole("listitem").filter({ hasText: "Omar Example" }).filter({ visible: true });
+  await expect(row.or(card).first()).toContainText(en.people.states.suspended);
+});
+
+for (const who of ["analyst", "member"] as const) {
+  test(`${who}: project and team pages work without the list of names, and never ask for it`, async ({
+    page,
+  }) => {
+    const api = await open(page, at(`projects/${FAKE.help}`), who);
+    await expect(page.getByRole("heading", { name: "Customer help" })).toBeVisible();
+    await expect(page.getByText(en.projects.choosePerson)).toHaveCount(0);
+    await expect(page.getByText(en.projects.namesHidden).first()).toBeVisible();
+    await page.goto(at(`teams/${FAKE.search}`));
+    await expect(page.getByRole("heading", { name: "Search team" })).toBeVisible();
+    await expect(page.getByText(en.team.someone)).toHaveCount(0);
+    expect(api.calls.filter((c) => c.path.endsWith("/member-names"))).toEqual([]);
+  });
+}
+
+test("adding a person to a team keeps a change someone else made meanwhile", async ({ page }) => {
+  const api = await open(page, at(`teams/${FAKE.search}`));
+  await expect(page.getByRole("heading", { name: "Search team" })).toBeVisible();
+  await expect(page.getByText("Omar Example", { exact: true }).filter({ visible: true })).toBeVisible();
+  api.org.teamMembers = api.org.teamMembers.filter((m) => m.user_id !== FAKE.omar); // someone else took Omar out
+  await page.getByRole("button", { name: en.team.add }).click();
+  const dialog = page.getByRole("dialog", { name: en.team.add });
+  await dialog.getByLabel(en.team.person, { exact: true }).selectOption({ label: "Dana Fictional" });
+  await dialog.getByRole("button", { name: en.team.add, exact: true }).click();
+  await expect.poll(() => api.calls.some((c) => c.method === "PUT")).toBe(true);
+  const sent = api.calls.findLast((c) => c.method === "PUT")?.body as { user_id: string }[];
+  expect(sent.map((p) => p.user_id).sort()).toEqual([FAKE.dana, FAKE.sara].sort());
+});
+
+test("a new team whose people could not be added is not made twice", async ({ page }) => {
+  const api = await open(page, at("projects"));
+  let refuse = true;
+  await page.route("**/teams/*/members", (route) => {
+    if (route.request().method() !== "PUT" || !refuse) return route.fallback();
+    refuse = false; // only the first try fails
+    return route.fulfill({
+      status: 422,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { message: "x", type: "x", param: null, code: "not_active", request_id: "r" },
+      }),
+    });
+  });
+  await page.getByRole("button", { name: en.projects.newTeam }).click();
+  const dialog = page.getByRole("dialog", { name: en.projects.newTeam });
+  await dialog.getByLabel(en.common.name, { exact: true }).fill("Billing team");
+  await dialog.getByLabel(en.projects.lead, { exact: true }).selectOption({ label: "Omar Example" });
+  await dialog.getByRole("button", { name: en.projects.createTeam }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByRole("button", { name: en.projects.createTeam }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/teams"))).toHaveLength(1);
+});
+
+test("an audit entry with an action not in the language file is shown in plain words", async ({ page }) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  api.org.audit.unshift({
+    id: crypto.randomUUID(),
+    position: 1,
+    happened_at: new Date().toISOString(),
+    actor_kind: "user",
+    actor_id: FAKE.dana,
+    action: "thing.made_up",
+    is_write: true,
+    succeeded: true,
+    resource_kind: "thing",
+    resource_id: null,
+    before_value: null,
+    after_value: null,
+    reason: null,
+    ip_address: null,
+  });
+  await api.install(page);
+  await page.goto(at("audit"));
+  await expect(page.getByText(en.audit.otherAction).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("thing.made_up")).toHaveCount(0);
+});
