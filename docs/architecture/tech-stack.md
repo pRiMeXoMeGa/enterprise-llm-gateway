@@ -121,6 +121,7 @@ Added in step 1.12, on December 31, 2026, for the website:
 | zod | 4.6.7 | MIT | Checks form values before they are sent |
 | tailwindcss, @tailwindcss/vite, tw-animate-css | 4.3.5, 4.3.5, 1.5.0 | MIT | Styles |
 | Hanken Grotesk, Red Hat Mono, IBM Plex Sans Arabic (Fontsource) | 5.3.1 | SIL Open Font License | The fonts from Screens, served by the product itself, so no page calls a font service |
+| uqr | 0.1.3 | MIT | Added after 1.12: draws the QR code that adds the product to an authenticator app. Small, with no other packages, kept by UnJS. The code is drawn in the page itself, so the key never goes to another service |
 | @axe-core/playwright | 4.14.1 | MPL 2.0 | Tests only: the accessibility check. MPL 2.0 asks that changes to its own files are shared; we use it unchanged |
 | openapi-typescript | 7.13.0 | MIT | Makes `src/api/schema.d.ts` from the API file. It lives in its own small package, `web/admin/tools/api-types`, with TypeScript 5.9, because it does not accept TypeScript 7 yet |
 
