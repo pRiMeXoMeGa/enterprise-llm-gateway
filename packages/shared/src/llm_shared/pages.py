@@ -55,6 +55,13 @@ def cursor_id(value: str | int | None) -> str:
         raise INVALID_CURSOR from None
 
 
+def cursor_number(value: str | int | None) -> int:
+    """A position in a cursor: a whole number the database can hold, from 1 on."""
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value < 2**63:
+        raise INVALID_CURSOR
+    return value
+
+
 def cursor_text(value: str | int | None) -> str:
     if not isinstance(value, str):
         raise INVALID_CURSOR

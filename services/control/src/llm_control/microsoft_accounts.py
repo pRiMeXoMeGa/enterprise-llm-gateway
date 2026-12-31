@@ -148,6 +148,7 @@ class MicrosoftAccounts:
                 " on u.id = i.user_id where i.tenant_id = %s and i.object_id = %s for update of u",
                 [person.tenant_id, person.object_id],
             )
+            made = found is None  # the person's account is made at this first sign-in
             if found is None:
                 # Without sign-up at the first sign-in, only someone invited by the organization comes in.
                 invited = None if person.email is None else _vouched_invitation(tx, organization_id, person.email)
@@ -157,7 +158,7 @@ class MicrosoftAccounts:
                     raise NO_EMAIL
                 user_id = self._create(tx, organization_id, person)
                 if invited is not None:
-                    join(tx, invited, user_id)
+                    join(tx, invited, user_id, Actor("user", user_id, ip or None))
             else:
                 user_id = found["user_id"]
                 if found["status"] != "active":
@@ -175,7 +176,7 @@ class MicrosoftAccounts:
                     "account.microsoft_sign_in",
                     "user",
                     user_id,
-                    after={"second_step": "needed", "roles": roles},
+                    after={"second_step": "needed", "roles": roles, "first_sign_in": made},
                     actor=who,
                     organization_id=organization_id,
                 )
@@ -187,7 +188,7 @@ class MicrosoftAccounts:
                 "account.microsoft_sign_in",
                 "user",
                 user_id,
-                after={**after, "roles": roles},
+                after={**after, "roles": roles, "first_sign_in": made},
                 actor=who,
                 organization_id=organization_id,  # in the organization's own log, with the roles it changed
             )
@@ -208,14 +209,7 @@ class MicrosoftAccounts:
             "insert into tenancy.organization_members (organization_id, user_id) values (%s, %s)",
             [organization_id, user["id"]],
         )
-        tx.audit(
-            "account.microsoft_first_sign_in",
-            "user",
-            user["id"],
-            after={"organization_id": organization_id, "tenant_id": person.tenant_id},
-            organization_id=organization_id,
-        )
-        return UUID(str(user["id"]))
+        return UUID(str(user["id"]))  # written down by the sign-in, saved together with it
 
     def link(self, user_id: UUID, session_id: UUID, person: MicrosoftPerson, ip: str) -> bool:
         """Links Microsoft to the signed-in person's account. False when it was linked to them already."""

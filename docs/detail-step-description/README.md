@@ -16,6 +16,7 @@ The [build plan](../build-plan/README.md) says what a step **should** build. The
 | 1.08 | Signing in with your company's Microsoft account | [step-01.08.md](step-01.08.md) |
 | 1.09 | Customers, their people, their roles and invitations | [step-01.09.md](step-01.09.md) |
 | 1.10 | Projects, teams, and accounts for applications | [step-01.10.md](step-01.10.md) |
+| 1.11 | The change log, and proof that nobody changed it | [step-01.11.md](step-01.11.md) |
 
 A new file is added at the end of every step, named after the step: `step-01.09.md`, `step-01.10.md` and so on.
 

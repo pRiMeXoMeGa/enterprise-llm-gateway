@@ -8,6 +8,8 @@ from datetime import timedelta
 from fastapi import FastAPI
 
 from llm_control.accounts import Accounts
+from llm_control.audit_api import audit_router
+from llm_control.audit_log import AuditLog, FingerprintFolder
 from llm_control.auth_api import MailSender, auth_router
 from llm_control.database import Database, readiness
 from llm_control.domain_proof import DomainProof
@@ -91,7 +93,8 @@ def create_app(settings: ControlSettings) -> FastAPI:
     permissions = Permissions(sign_in_db)
     sign_in_settings = SignInSettings(db, DomainProof(secrets))
     microsoft_accounts = MicrosoftAccounts(sign_in_db, sessions.limits)
-    guard = Guard(settings, sessions, permissions)
+    audit = AuditLog(db, FingerprintFolder(settings.audit_fingerprint_folder), settings.audit_copy_seconds)
+    guard = Guard(settings, sessions, permissions, audit.refused)
     app.include_router(
         microsoft_router(
             settings,
@@ -116,6 +119,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             settings, sessions, guard, organizations, people, Invitations(sign_in_db), setup, mails, throttle
         )
     )
+    app.include_router(audit_router(guard, audit))
     app.include_router(projects_router(guard, Projects(db, settings.region_settings(), str(settings.public_url))))
 
     @app.get("/api/v1/stand-ins", name="listStandIns")

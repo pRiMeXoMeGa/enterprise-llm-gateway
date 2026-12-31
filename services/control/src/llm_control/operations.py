@@ -8,14 +8,15 @@ beside this module, and a test checks that both say the same.
 
 - region.manage: platform owners only. Everyone else gets 404, so nobody learns that region pages exist.
 - Any other permission: in the organization of the address, as permissions.py decides. 404 for someone who
-  is not a member, 403 for a member without the permission.
+  is not a member, 403 for a member without the permission. A member's refused try is written in the organization's
+  log; someone outside leaves nothing there, so nobody can fill another customer's log.
 - A role for one project (project admin, developer) counts only for the operations in PROJECT_SCOPED, and there
   only for its projects: Acting.projects names them, and the operation treats any other project as missing.
 """
 
 import asyncio
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
@@ -100,9 +101,16 @@ def organization_in(request: Request) -> UUID | None:
 class Guard:
     """The dependency of every route of an organization or of the region."""
 
-    def __init__(self, settings: ControlSettings, sessions: Sessions, permissions: Permissions) -> None:
+    def __init__(
+        self,
+        settings: ControlSettings,
+        sessions: Sessions,
+        permissions: Permissions,
+        refused: Callable[[UUID, Actor, str], None],
+    ) -> None:
         self._settings = settings
         self._permissions = permissions
+        self._refused = refused  # writes a member's refused try in the organization's own log
         self._plain = signed_in(settings.session_key, sessions)
         self._confirm = signed_in(settings.session_key, sessions, confirm=True)
 
@@ -138,6 +146,7 @@ class Guard:
             projects = frozenset().union(*(grants.get(p, frozenset()) for p in need.permission.split(" or ")))
             if projects:
                 return Acting(me, actor, organization_id, found, owner, projects)
+        await asyncio.to_thread(self._refused, organization_id, actor, request.scope["route"].name)
         raise NOT_ALLOWED
 
 

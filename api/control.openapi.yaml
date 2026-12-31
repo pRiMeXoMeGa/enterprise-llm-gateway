@@ -3744,6 +3744,11 @@ paths:
             text/csv:
               schema:
                 type: string
+          headers:
+            X-Next-Cursor:
+              description: 'Only on a CSV file that holds part of what was found: send it as cursor to get the next part.'
+              schema:
+                type: string
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -4736,6 +4741,11 @@ paths:
             text/csv:
               schema:
                 type: string
+          headers:
+            X-Next-Cursor:
+              description: 'Only on a CSV file that holds part of what was found: send it as cursor to get the next part.'
+              schema:
+                type: string
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/requests/{request_id}:
@@ -4911,6 +4921,11 @@ paths:
                     - string
                     - 'null'
             text/csv:
+              schema:
+                type: string
+          headers:
+            X-Next-Cursor:
+              description: 'Only on a CSV file that holds part of what was found: send it as cursor to get the next part.'
               schema:
                 type: string
         default:
@@ -6405,6 +6420,10 @@ paths:
       - Operations
       summary: Search the audit log
       x-permission: audit.read
+      description: 'Newest first. Changes only, unless include_reads is true: reads, checks, exports and refused tries are
+        kept too. succeeded false finds what failed or was refused. Values whose name says they hold a secret show as [removed].
+        With Accept: text/csv, the entries found as a file, up to 10000 at a time: when there are more, X-Next-Cursor gives
+        the next part; a cell that a spreadsheet would run as a formula starts with ''. Each export is written down as a read.'
       parameters:
       - name: organization_id
         in: path
@@ -6422,6 +6441,10 @@ paths:
         schema:
           type: string
       - name: resource_kind
+        in: query
+        schema:
+          type: string
+      - name: succeeded
         in: query
         schema:
           type: string
@@ -6453,6 +6476,11 @@ paths:
             text/csv:
               schema:
                 type: string
+          headers:
+            X-Next-Cursor:
+              description: 'Only on a CSV file that holds part of what was found: send it as cursor to get the next part.'
+              schema:
+                type: string
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/audit-events/verify:
@@ -6462,6 +6490,12 @@ paths:
       - Operations
       summary: Check that the audit log is intact
       x-permission: audit.read
+      description: 'Checks that no entry was changed or removed, and that every newest fingerprint copied to the separate
+        place, every hour, is still there unchanged: so an end cut off is found too. first_broken_position is the first entry
+        that is wrong or missing. Control works out every fingerprint itself, without trusting code inside the database. last_copied_at
+        is null until the first copy; copies_late is true when entries older than two copy intervals are not covered by a
+        copy yet. damaged_copies counts lines of the copies that cannot be read, such as one cut off by a crash. The check
+        is written down as a read.'
       parameters:
       - name: organization_id
         in: path
@@ -6479,6 +6513,10 @@ paths:
                 required:
                 - is_intact
                 - first_broken_position
+                - entries
+                - last_copied_at
+                - copies_late
+                - damaged_copies
                 properties:
                   is_intact:
                     type: boolean
@@ -6486,6 +6524,17 @@ paths:
                     type:
                     - integer
                     - 'null'
+                  entries:
+                    type: integer
+                  last_copied_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  copies_late:
+                    type: boolean
+                  damaged_copies:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /region/organizations:

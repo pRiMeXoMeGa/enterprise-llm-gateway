@@ -1,6 +1,7 @@
 """Settings of Control, the Worker and the database change step."""
 
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import AnyHttpUrl, BaseModel, Field, FilePath, SecretStr, field_validator
@@ -65,6 +66,14 @@ class MicrosoftSettings(BaseModel, frozen=True):
         return self.microsoft_client_id is not None
 
 
+class AuditSettings(BaseModel, frozen=True):
+    # The separate place that the newest fingerprint of each audit log is copied to every hour. A folder by default:
+    # its own volume, which the Worker writes and Control only reads.
+    audit_fingerprint_folder: Path = Path("/var/lib/llm-audit")
+    # How often the Worker copies them. A check finds the copies late after twice this time.
+    audit_copy_seconds: Annotated[int, Field(ge=60, le=86400)] = 3600
+
+
 class ControlSettings(
     ServiceSettings,
     LoginSettings,
@@ -74,6 +83,7 @@ class ControlSettings(
     TrialSettings,
     LimitSettings,
     MicrosoftSettings,
+    AuditSettings,
     frozen=True,
 ):
     port: Port = 8001
@@ -141,7 +151,7 @@ class ControlSettings(
         return problems
 
 
-class WorkerSettings(ServiceSettings, LoginSettings, ValkeySettings, frozen=True):
+class WorkerSettings(ServiceSettings, LoginSettings, ValkeySettings, AuditSettings, frozen=True):
     port: Port = 8002
     database_user: str = "app_worker"
 

@@ -42,6 +42,8 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     # The start check: compares the region row, approved locations and provider addresses with the region file,
     # and writes the region row on the first start.
     "region.start_check": frozenset({"app_platform"}),
+    # The Worker copies the newest fingerprint of every audit log to a separate place, every hour.
+    "audit.copy_fingerprints": frozenset({"app_worker"}),
     # Accounts with email and password. People do not belong to an organization, so this work spans the region.
     "account.sign_up": frozenset({"app_sign_in"}),
     "account.verify_email": frozenset({"app_sign_in"}),
