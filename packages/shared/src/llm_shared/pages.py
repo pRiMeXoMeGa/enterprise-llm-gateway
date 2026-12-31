@@ -10,6 +10,7 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import Query
 
@@ -22,6 +23,10 @@ Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT, description="How many rows to r
 Cursor = Annotated[str | None, Query(max_length=1000, description="next_cursor from the page before.")]
 
 type Key = list[str | int | None]
+
+INVALID_CURSOR = ApiError(
+    400, "invalid_cursor", "The cursor is not valid. Start again from the first page.", param="cursor"
+)
 
 
 def encode_cursor(key: Key) -> str:
@@ -38,10 +43,22 @@ def decode_cursor(cursor: str | None, size: int) -> Key | None:
     except binascii.Error, ValueError:
         key = None
     if not isinstance(key, list) or len(key) != size or not all(isinstance(v, str | int | None) for v in key):
-        raise ApiError(
-            400, "invalid_cursor", "The cursor is not valid. Start again from the first page.", param="cursor"
-        )
+        raise INVALID_CURSOR
     return key
+
+
+def cursor_id(value: str | int | None) -> str:
+    """A value of a cursor that must be an ID, as the database would refuse anything else."""
+    try:
+        return str(UUID(value)) if isinstance(value, str) else str(UUID(""))
+    except ValueError:
+        raise INVALID_CURSOR from None
+
+
+def cursor_text(value: str | int | None) -> str:
+    if not isinstance(value, str):
+        raise INVALID_CURSOR
+    return value
 
 
 @dataclass(frozen=True)

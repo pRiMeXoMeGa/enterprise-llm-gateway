@@ -21,6 +21,10 @@ provider_hosts = [
 # as for the UAE: Microsoft has one worldwide address, login.microsoftonline.com.
 sign_in_hosts = []
 
+# Services whose short-lived tokens applications may sign in with, for example a company's own cloud sign-in.
+# Empty until the project owner approves one for this region. Only their signing keys are fetched from there.
+token_issuer_hosts = []
+
 [[approved_locations]]
 code = "openai-eu"
 description = "OpenAI, processing in the EEA and Switzerland"

@@ -22,6 +22,10 @@ provider_hosts = [
 # there, to sign them in: never a prompt, an answer or usage. Approved by the project owner on 2026-12-30.
 sign_in_hosts = ["login.microsoftonline.com"]
 
+# Services whose short-lived tokens applications may sign in with, for example a company's own cloud sign-in.
+# Empty until the project owner approves one for this region. Only their signing keys are fetched from there.
+token_issuer_hosts = []
+
 [[approved_locations]]
 code = "openai-uae"
 description = "OpenAI, processing in the UAE, for selected models"

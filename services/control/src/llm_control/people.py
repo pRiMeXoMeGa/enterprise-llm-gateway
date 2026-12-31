@@ -23,9 +23,10 @@ from llm_control.invitations import invite
 from llm_control.invitations import record as invitation_record
 from llm_control.organizations import organization_record
 from llm_control.permissions import NOT_FOUND, ROLE_ABOVE_YOURS
+from llm_control.projects import PROJECT_ARCHIVED, TEAM_ARCHIVED
 from llm_shared.errors import ApiError
 from llm_shared.etag import require_match
-from llm_shared.pages import Page, decode_cursor, page
+from llm_shared.pages import Page, cursor_id, cursor_text, decode_cursor, page
 
 PROMPT_READER = "prompt_reader"
 PROMPT_READING_AT_MOST = timedelta(days=30)
@@ -201,8 +202,8 @@ class People:
                     "status": status,
                     "words": words,
                     "days": inactive_days,
-                    "name": last[0] if last else None,
-                    "user": last[1] if last else None,
+                    "name": cursor_text(last[0]) if last else None,
+                    "user": cursor_id(last[1]) if last else None,
                     "limit": limit + 1,
                 },
             )
@@ -268,7 +269,7 @@ class People:
 
     def list_roles(self, org: UUID, actor: Actor, limit: int, cursor: str | None) -> Page[dict[str, Any]]:
         last = decode_cursor(cursor, 1)
-        after = str(last[0]) if last else None
+        after = cursor_id(last[0]) if last else None
         with self._db.read(org, actor) as tx:
             rows = tx.rows(
                 "select * from tenancy.role_assignments where (%s::uuid is null or id > %s::uuid) order by id limit %s",
@@ -357,7 +358,7 @@ class People:
 
     def list_invitations(self, org: UUID, actor: Actor, limit: int, cursor: str | None) -> Page[dict[str, Any]]:
         last = decode_cursor(cursor, 1)
-        after = str(last[0]) if last else None
+        after = cursor_id(last[0]) if last else None
         with self._db.read(org, actor) as tx:
             rows = tx.rows(
                 "select * from tenancy.invitations where (%s::uuid is null or id > %s::uuid) order by id limit %s",
@@ -385,6 +386,7 @@ class People:
         try:
             with self._db.change(org, giver.actor) as tx:
                 self._may_give(tx, giver, NewRole(giver.actor.id, role_code, project_id))
+                self._open_for_newcomers(tx, project_id, team_id)
                 name = tx.row("select name from tenancy.organizations where id = %s", [org])
                 assert name is not None
                 made = []
@@ -396,6 +398,19 @@ class People:
         except InUse:
             raise _invalid("project_id", "There is no such project or team in this organization.") from None
         return name["name"], made
+
+    @staticmethod
+    def _open_for_newcomers(tx: Transaction, project_id: UUID | None, team_id: UUID | None) -> None:
+        """Nobody is invited into an archived project or team. The rows stay locked until the invitations are saved,
+        so a team archived at the same moment withdraws them (projects.py)."""
+        if project_id is not None:
+            project = tx.row("select status from tenancy.projects where id = %s for share", [project_id])
+            if project is not None and project["status"] == "archived":
+                raise PROJECT_ARCHIVED
+        if team_id is not None:
+            team = tx.row("select status from tenancy.teams where id = %s for share", [team_id])
+            if team is not None and team["status"] == "archived":
+                raise TEAM_ARCHIVED
 
     def remove_invitation(self, org: UUID, actor: Actor, invitation_id: UUID) -> None:
         with self._db.change(org, actor) as tx:
