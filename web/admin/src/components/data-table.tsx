@@ -14,7 +14,7 @@ type TableProps<T> = {
   rowKey: (row: T) => string;
   caption: string;
   /** What each row may do, such as a button; shown last. */
-  actions?: (row: T) => ReactNode;
+  actions?: ((row: T) => ReactNode) | undefined;
 };
 
 /** A table on a computer; on a phone each row becomes a card in a list, so nothing scrolls sideways. */

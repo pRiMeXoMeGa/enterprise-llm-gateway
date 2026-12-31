@@ -43,6 +43,8 @@ export type MenuItem = {
   icon: LucideIcon;
   /** The item shows when the person has any one of these. */
   anyOf: string[];
+  /** Its page opens only with a role for the whole organization: a role for one project does not count. */
+  wholeOrganization?: true;
 };
 
 export type MenuSection = { key: "usage" | "access" | "control"; items: MenuItem[] };
@@ -62,7 +64,7 @@ export const ORGANIZATION_MENU: MenuSection[] = [
   {
     key: "access",
     items: [
-      { key: "people", icon: Users, anyOf: ["members.read"] },
+      { key: "people", icon: Users, anyOf: ["members.read"], wholeOrganization: true },
       { key: "projects", icon: FolderKanban, anyOf: ["projects.read"] },
       { key: "keys", icon: KeyRound, anyOf: ["keys.read", "keys.manage_own"] },
       { key: "accessRequests", icon: UserCheck, anyOf: ["access_requests.read", "access_requests.create"] },
@@ -75,8 +77,13 @@ export const ORGANIZATION_MENU: MenuSection[] = [
       { key: "budgets", icon: Wallet, anyOf: ["budgets.read"] },
       { key: "alerts", icon: Bell, anyOf: ["alerts.read"] },
       { key: "stop", icon: OctagonX, anyOf: ["stops.read"] },
-      { key: "audit", icon: ScrollText, anyOf: ["audit.read"] },
-      { key: "settings", icon: Settings, anyOf: ["settings.read", "organization.manage"] },
+      { key: "audit", icon: ScrollText, anyOf: ["audit.read"], wholeOrganization: true },
+      {
+        key: "settings",
+        icon: Settings,
+        anyOf: ["settings.read", "organization.manage"],
+        wholeOrganization: true,
+      },
     ],
   },
 ];
@@ -88,10 +95,11 @@ export const REGION_MENU: MenuItem[] = [
 
 export const ACCOUNT_ICON = ShieldCheck;
 
-/** The sections and items this person may use, in the order of the design. */
-export function allowedMenu(permissions: Set<string>): MenuSection[] {
+/** The sections and items this person may use, in the order of the design. `whole` holds the permissions of
+ * roles for the whole organization, `anywhere` also those of roles for one project. */
+export function allowedMenu(whole: Set<string>, anywhere: Set<string>): MenuSection[] {
   return ORGANIZATION_MENU.map((s) => ({
     ...s,
-    items: s.items.filter((i) => i.anyOf.some((p) => permissions.has(p))),
+    items: s.items.filter((i) => i.anyOf.some((p) => (i.wholeOrganization ? whole : anywhere).has(p))),
   })).filter((s) => s.items.length > 0);
 }

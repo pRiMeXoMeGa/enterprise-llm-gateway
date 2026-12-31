@@ -5,11 +5,11 @@ import type { TFunction } from "i18next";
 import { Bell, ChevronsUpDown, Menu as MenuIcon, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type Me, type Organization, permissionsIn, useRegion, useStandIns } from "@/api/queries";
+import { type Me, menuIn, type Organization, useRegion, useStandIns } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { allowedMenu, type MenuItem, REGION_MENU } from "@/menu";
+import { type MenuItem, REGION_MENU } from "@/menu";
 import { lastOrganization, signOut, useKeepSignedIn } from "@/session";
 import { applyTheme, savedTheme, type Theme } from "@/theme";
 import { Logo } from "./logo";
@@ -34,7 +34,7 @@ function initials(name: string): string {
 
 /** What this person may open here: the organization's sections, and the region's pages for platform owners. */
 function menuFor(me: NonNullable<Me>, place: Place) {
-  return { sections: allowedMenu(permissionsIn(place.org)), region: me.platform_owner ? REGION_MENU : [] };
+  return { sections: menuIn(place.org), region: me.platform_owner ? REGION_MENU : [] };
 }
 
 function NavLink({ to, item: entry }: { to: string; item: MenuItem }) {

@@ -162,6 +162,16 @@ def organizations_router(
         )
         return found.body()
 
+    @router.get(ORG + "/member-names", name="listMemberNames")
+    async def list_member_names(
+        acting: acting_as,
+        limit: Limit = DEFAULT_LIMIT,
+        cursor: Cursor = None,
+        search: Annotated[str | None, Query(max_length=100)] = None,
+    ) -> dict[str, Any]:
+        found = await asyncio.to_thread(people.member_names, org_of(acting), acting.actor, limit, cursor, search)
+        return found.body()
+
     @router.get(ORG + "/members/{user_id}", name="getMember")
     async def get_member(user_id: str, acting: acting_as, response: Response) -> dict[str, Any]:
         found = await asyncio.to_thread(people.member, org_of(acting), acting.actor, path_id(user_id))
@@ -269,6 +279,14 @@ def organizations_router(
     @router.post("/region/organizations/{organization_id}/suspend", name="suspendOrganization")
     async def suspend_organization(body: Reason, acting: acting_as) -> dict[str, Any]:
         return await asyncio.to_thread(organizations.suspend, acting.actor, org_of(acting), body.reason)
+
+    @router.post("/region/organizations/{organization_id}/restore", name="restoreOrganization")
+    async def restore_organization(body: Reason, acting: acting_as) -> dict[str, Any]:
+        return await asyncio.to_thread(organizations.restore, acting.actor, org_of(acting), body.reason)
+
+    @router.get("/region/emergency-accounts", name="listEmergencyAccounts")
+    async def emergency_accounts(acting: acting_as) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(organizations.emergency_accounts, acting.actor)
 
     @router.get("/region/locations", name="listLocations")
     async def list_locations(acting: acting_as, limit: Limit = DEFAULT_LIMIT, cursor: Cursor = None) -> dict[str, Any]:

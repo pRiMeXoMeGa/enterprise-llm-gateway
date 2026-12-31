@@ -38,6 +38,12 @@ class MyAccount:
                 " where a.user_id = %s and (a.expires_at is null or a.expires_at > now())",
                 [user_id],
             )
+            roles = tx.rows(
+                "select organization_id, role_code, project_id, expires_at from tenancy.role_assignments"
+                " where user_id = %s and (expires_at is null or expires_at > now())"
+                " order by role_code, project_id nulls first",
+                [user_id],
+            )
             owner = tx.row(
                 "select exists (select from identity.platform_owners where user_id = %s) as found", [user_id]
             )
@@ -58,6 +64,11 @@ class MyAccount:
                     "name": org["name"],
                     "permissions": sorted(g["permission"] for g in mine if g["project_id"] is None),
                     "project_permissions": {k: sorted(v) for k, v in per_project.items()},
+                    "roles": [
+                        {"role_code": r["role_code"], "project_id": r["project_id"], "expires_at": r["expires_at"]}
+                        for r in roles
+                        if r["organization_id"] == org["id"]
+                    ],
                 }
             )
         return {

@@ -12,6 +12,8 @@ beside this module, and a test checks that both say the same.
   log; someone outside leaves nothing there, so nobody can fill another customer's log.
 - A role for one project (project admin, developer) counts only for the operations in PROJECT_SCOPED, and there
   only for its projects: Acting.projects names them, and the operation treats any other project as missing.
+  A few operations of the whole organization, in FOR_ANY_PROJECT_ROLE, also open to a project role with the
+  permission in any of its projects: they show nothing that belongs to one project.
 """
 
 import asyncio
@@ -57,6 +59,8 @@ PROJECT_SCOPED = frozenset(
         "removeWorkloadIdentity",
     }
 )
+# Open to a project role in any of its projects: the names of active people, for choosing team members.
+FOR_ANY_PROJECT_ROLE = frozenset({"listMemberNames"})
 
 
 @dataclass(frozen=True)
@@ -141,7 +145,7 @@ class Guard:
             raise NOT_FOUND
         if need.met_by(found):
             return Acting(me, actor, organization_id, found, owner)
-        if request.scope["route"].name in PROJECT_SCOPED:
+        if request.scope["route"].name in PROJECT_SCOPED | FOR_ANY_PROJECT_ROLE:
             grants = await asyncio.to_thread(self._permissions.in_projects, me.user_id, organization_id)
             projects = frozenset().union(*(grants.get(p, frozenset()) for p in need.permission.split(" or ")))
             if projects:

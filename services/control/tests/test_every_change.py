@@ -363,6 +363,10 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
         "suspendOrganization",
         lambda: owner.post(f"/api/v1/region/organizations/{org}/suspend", json={"reason": "Contract ended"}),
     )
+    log.do(
+        "restoreOrganization",
+        lambda: owner.post(f"/api/v1/region/organizations/{org}/restore", json={"reason": "Contract renewed"}),
+    )
     log.do("removeLocation", lambda: owner.delete(f"/api/v1/region/locations/{location}"))
 
     # What was found --------------------------------------------------------------------------------------------------

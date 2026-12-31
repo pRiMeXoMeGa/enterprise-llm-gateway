@@ -91,3 +91,20 @@ export async function call<T>(
     error.fields ?? {},
   );
 }
+
+/** A record and its version, which a change sends back so nobody overwrites a change they have not seen. */
+export type Versioned<T> = { data: T; etag: string };
+
+/** Like call, for a record whose reply carries its version in the ETag header. */
+export async function callVersioned<T>(
+  answer: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<Versioned<T>> {
+  let etag = "";
+  const data = await call(
+    answer.then((result) => {
+      etag = result.response.headers.get("ETag") ?? "";
+      return result;
+    }),
+  );
+  return { data, etag };
+}

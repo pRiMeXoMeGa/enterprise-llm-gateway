@@ -631,6 +631,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organization_id}/member-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List names and addresses of active people
+         * @description For choosing people, such as team members. A project admin may use it too: it shows no roles, projects or activity.
+         */
+        get: operations["listMemberNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organization_id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -2508,6 +2528,26 @@ export interface paths {
          * @description At once, its people can no longer open it, and nobody signs in with Microsoft through its tenants. Their own accounts stay. Asks for the second factor again if the last check is more than 10 minutes old.
          */
         post: operations["suspendOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/region/organizations/{organization_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring back a suspended organization
+         * @description Its people get back the access they had. 409 not_suspended for an organization that is not suspended. Asks for the second factor again if the last check is more than 10 minutes old.
+         */
+        post: operations["restoreOrganization"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4870,6 +4910,14 @@ export interface operations {
                             name: string;
                             permissions: string[];
                             project_permissions: Record<string, never>;
+                            /** @description My roles here that have not run out. */
+                            roles: {
+                                role_code: string;
+                                /** Format: uuid */
+                                project_id: string | null;
+                                /** Format: date-time */
+                                expires_at: string | null;
+                            }[];
                         }[];
                         platform_owner: boolean;
                         has_second_step: boolean;
@@ -5544,6 +5592,42 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["Member"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMemberNames: {
+        parameters: {
+            query?: {
+                search?: string;
+                limit?: components["parameters"]["limit"];
+                /** @description next_cursor from the page before. */
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            user_id: string;
+                            display_name: string;
+                            contact_email: string;
+                        }[];
                         next_cursor: string | null;
                     };
                 };
@@ -10011,6 +10095,36 @@ export interface operations {
         };
     };
     suspendOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Saved in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    restoreOrganization: {
         parameters: {
             query?: never;
             header?: never;

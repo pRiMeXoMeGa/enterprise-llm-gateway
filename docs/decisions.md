@@ -67,6 +67,9 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Test model | Its own small service, reachable at port 8010 on the same computer until the Gateway answers in step 1.19 | [Contributing](../CONTRIBUTING.md#trying-it-without-any-account) |
 | Trial notice | Only for administrators: platform owners and people who manage an organization. It shows only the names of the stand-ins, on every page of the frame | [Build plan](build-plan/release-1.md#112-website-foundation-sign-in-and-own-account) |
 | Right-to-left test language | `ar-XB`, made from English when the page loads, with every text wrapped in right-to-left marks. Open any page with `?lang=ar-XB` | [Languages](architecture/languages.md) |
+| What a project admin sees of the organization's people | Names and email addresses of active people, to choose team members. No roles, projects or activity: those stay on the People page, for roles over the whole organization | [Build plan](build-plan/release-1.md#113-pages-for-people-projects-and-settings) |
+| Bringing back a suspended organization | A platform owner can, with a reason for the audit log and a fresh code. Its people get back the access they had | [Build plan](build-plan/release-1.md#113-pages-for-people-projects-and-settings) |
+| Emergency accounts on the settings page | Shown to platform owners only, with the warning until there are two: they belong to the whole region, not to one customer | [Identity and access](identity-and-access.md#the-very-first-administrator) |
 | Yearly access check | People nobody has confirmed by the end date are suspended | [Screens](screens.md#yearly-access-check) |
 | New models | Start as a preview for chosen projects | [Screens](screens.md#add-a-model) |
 | Details of the admin website, such as fonts and colors | As drawn | [Screens](screens.md#look) |

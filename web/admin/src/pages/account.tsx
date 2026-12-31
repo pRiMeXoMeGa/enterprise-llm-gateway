@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "@/api/client";
 import {
@@ -14,58 +14,16 @@ import {
 import { AddApp } from "@/components/add-app";
 import { useConfirmed } from "@/components/confirm";
 import { DataTable } from "@/components/data-table";
+import { Row, Section } from "@/components/page";
 import { Empty, Failed, FormMessage, Loading } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { LANGUAGES } from "@/i18n";
+import { useDates } from "@/lib/dates";
+import { isRole } from "@/lib/roles";
 import { signOut } from "@/session";
-
-function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
-  const id = `section-${title.replace(/\W+/g, "-")}`;
-  return (
-    <section aria-labelledby={id} className="grid gap-4 border-t py-6 md:grid-cols-[16rem_1fr] md:gap-8">
-      <div className="grid content-start gap-1">
-        <h2 id={id} className="font-semibold">
-          {title}
-        </h2>
-        <p className="text-sm text-muted-foreground">{text}</p>
-      </div>
-      <div className="grid min-w-0 content-start gap-4">{children}</div>
-    </section>
-  );
-}
-
-function Row({
-  title,
-  detail,
-  children,
-}: {
-  title: string;
-  detail?: string | undefined;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 last:border-b-0">
-      <div className="grid">
-        <span className="text-sm font-medium">{title}</span>
-        {detail && <span className="text-sm text-muted-foreground">{detail}</span>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function useDates() {
-  const { i18n } = useTranslation();
-  const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
-  const moment = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-  return {
-    day: (iso: string) => day.format(new Date(iso)),
-    moment: (iso: string) => moment.format(new Date(iso)),
-  };
-}
 
 function AboutYou({ me }: { me: NonNullable<Me> }) {
   const { t } = useTranslation();
@@ -317,12 +275,45 @@ function Devices() {
   );
 }
 
+/** The roles this person holds in each organization. A role for one project says so; its name is on the
+ * project's own pages. */
+function YourRoles({ me }: { me: NonNullable<Me> }) {
+  const { t } = useTranslation();
+  const { day } = useDates();
+  if (me.organizations.length === 0) return null;
+  const name = (code: string) => (isRole(code) ? t(`roles.${code}.name`) : t("people.promptReader"));
+  return (
+    <Section title={t("account.roles")} text={t("account.rolesText")}>
+      {me.organizations.map((o) => (
+        <Row
+          key={o.id}
+          title={o.name}
+          detail={
+            o.roles
+              .map((r) =>
+                [
+                  name(r.role_code),
+                  r.project_id ? t("account.oneProject") : "",
+                  r.expires_at ? t("people.until", { date: day(r.expires_at) }) : "",
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+              )
+              .join("; ") || t("people.noRole")
+          }
+        />
+      ))}
+    </Section>
+  );
+}
+
 export function AccountPage({ me }: { me: NonNullable<Me> }) {
   const { t } = useTranslation();
   return (
     <div className="grid gap-2">
       <h1 className="pb-4 text-2xl font-semibold tracking-tight">{t("account.title")}</h1>
       <AboutYou me={me} />
+      <YourRoles me={me} />
       <WaysToSignIn />
       <SecondStep />
       <Devices />

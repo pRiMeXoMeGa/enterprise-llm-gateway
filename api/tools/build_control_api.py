@@ -276,7 +276,9 @@ op("post", "/setup/emergency-account", "createEmergencyAccount", "Add an emergen
 
 group("My account", "What a signed-in person can do for themselves.")
 op("get", "/me", "getMe", "Show my profile, organizations, roles and permissions", "signed_in", reply={"type": "object", "properties": {
-    "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o")}, "platform_owner": {"type": "boolean"},
+    "user": ref("User"), "organizations": {"type": "array", "items": obj(id="u", name="s", permissions="l", project_permissions="o",
+        roles={"type": "array", "description": "My roles here that have not run out.", "items": obj(role_code="s", project_id={"type": ["string", "null"], "format": "uuid"},
+                                                                                                    expires_at={"type": ["string", "null"], "format": "date-time"})})}, "platform_owner": {"type": "boolean"},
     "has_second_step": {"type": "boolean"}, "second_step_needed": {"type": "boolean", "description": "The account must add an authenticator app before anything else."},
     "region_setup_finished": {"type": ["boolean", "null"], "description": "For platform owners only: whether the first setup is finished, with an owner's app and an emergency account. Null for everyone else."}},
     "required": ["user", "organizations", "platform_owner", "has_second_step", "second_step_needed", "region_setup_finished"]})
@@ -306,6 +308,9 @@ crud(O + "/microsoft-tenants", "microsoft_tenant", "microsoft_tenants", "Microso
 op("get", O + "/microsoft-roles", "listMicrosoftRoles", "List links between Microsoft roles and ours", "organization.read", reply="MicrosoftRole", paged=True)
 op("put", O + "/microsoft-roles", "replaceMicrosoftRoles", "Replace links between Microsoft roles and ours", "sign_in.manage", body={"type": "array", "maxItems": 500, "items": ref("MicrosoftRoleInput")}, step_up=True, notes="At each Microsoft sign-in, a person's roles from these links follow their Entra app roles: added, and removed once Entra no longer gives them. Roles given in this product are never removed this way.")
 op("get", O + "/members", "listMembers", "List people, with last activity", "members.read", reply="Member", paged=True, filters=["search", "status", "inactive_days"])
+op("get", O + "/member-names", "listMemberNames", "List names and addresses of active people", "members.read or projects.manage", paged=True, filters=["search"],
+   reply=obj(user_id="u", display_name="s", contact_email="s"),
+   notes="For choosing people, such as team members. A project admin may use it too: it shows no roles, projects or activity.")
 op("get", O + "/members/{user_id}", "getMember", "Show a person", "members.read", reply="Member")
 op("patch", O + "/members/{user_id}", "changeMember", "Approve, suspend or restore a person", "members.manage", body="MemberChange", reply="Member", etag=True, step_up=True, notes="status active approves a waiting person or restores a suspended one. Suspending ends their sessions and blocks their keys. 409 last_admin for the last organization admin.")
 op("delete", O + "/members/{user_id}", "removeMember", "Remove a person", "members.manage", step_up=True, notes="Their roles here end, and the person keeps their own account. 409 last_admin for the last organization admin. They can be invited again.")
@@ -475,6 +480,7 @@ op("get", "/region/emergency-accounts", "listEmergencyAccounts", "Show the emerg
    reply={"type": "array", "items": obj(user_id="u", display_name="s", last_used_at={"type": ["string", "null"], "format": "date-time"}, has_second_factor="b")},
    notes="Name, last use and second step only.")
 op("post", "/region/organizations/{organization_id}/suspend", "suspendOrganization", "Suspend an organization", "region.manage", body=obj(reason=reason), reply="Organization", status=200, step_up=True, notes="At once, its people can no longer open it, and nobody signs in with Microsoft through its tenants. Their own accounts stay.")
+op("post", "/region/organizations/{organization_id}/restore", "restoreOrganization", "Bring back a suspended organization", "region.manage", body=obj(reason=reason), reply="Organization", status=200, step_up=True, notes="Its people get back the access they had. 409 not_suspended for an organization that is not suspended.")
 crud("/region/locations", "location", "locations", "Location", "region.manage", "region.manage", "lcd", step_up=True)
 paths["/region/locations"]["post"]["description"] = ("Only a code from the region file, which gives its description and source. 422 location_not_in_region_file otherwise. "
                                                      + paths["/region/locations"]["post"]["description"])

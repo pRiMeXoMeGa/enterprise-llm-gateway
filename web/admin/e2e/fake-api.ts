@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { FAKE, FakeOrganization } from "./fake-org";
 
 // A stand-in for the Control API, so the website can be tested without a server.
 // Made-up people and organizations only.
@@ -16,7 +17,123 @@ const USER = {
 export const SETUP_ADDRESS = "otpauth://totp/LLM%20Gateway:dana?secret=JBSWY3DPEHPK3PXP&issuer=LLM%20Gateway";
 export const RECOVERY = Array.from({ length: 10 }, (_, i) => `made-up-${String(i).padStart(4, "0")}`);
 
-type Who = "nobody" | "member" | "admin" | "owner" | "new-owner";
+// What each role may do, copied from database/schema.sql, so each role sees what it would see in the product.
+const PERMISSIONS = {
+  organization_admin: [
+    "organization.read",
+    "organization.manage",
+    "sign_in.manage",
+    "members.read",
+    "members.manage",
+    "projects.read",
+    "projects.manage",
+    "service_accounts.manage",
+    "access_reviews.manage",
+    "audit.read",
+    "providers.read",
+    "providers.manage",
+    "credentials.manage",
+    "models.read",
+    "models.manage",
+    "prices.read",
+    "routes.read",
+    "routes.manage",
+    "keys.read",
+    "keys.manage",
+    "keys.manage_own",
+    "limits.read",
+    "limits.manage",
+    "budgets.read",
+    "budgets.manage",
+    "stops.read",
+    "stops.manage",
+    "access_requests.read",
+    "access_requests.create",
+    "access_requests.decide",
+    "usage.read",
+    "cost.read",
+    "alerts.read",
+    "alerts.manage",
+    "settings.read",
+    "settings.restore",
+    "playground.use",
+    "models.call",
+  ],
+  project_admin: [
+    "organization.read",
+    "members.read",
+    "projects.read",
+    "projects.manage",
+    "service_accounts.manage",
+    "models.read",
+    "prices.read",
+    "routes.read",
+    "routes.manage",
+    "keys.read",
+    "keys.manage",
+    "keys.manage_own",
+    "limits.read",
+    "limits.manage",
+    "budgets.read",
+    "stops.read",
+    "stops.manage",
+    "access_requests.read",
+    "access_requests.create",
+    "access_requests.decide",
+    "usage.read",
+    "cost.read",
+    "alerts.read",
+    "playground.use",
+    "models.call",
+  ],
+  developer: [
+    "organization.read",
+    "projects.read",
+    "models.read",
+    "prices.read",
+    "routes.read",
+    "keys.manage_own",
+    "limits.read",
+    "budgets.read",
+    "stops.read",
+    "access_requests.read",
+    "access_requests.create",
+    "usage.read",
+    "cost.read",
+    "playground.use",
+    "models.call",
+  ],
+  auditor: [
+    "organization.read",
+    "members.read",
+    "projects.read",
+    "audit.read",
+    "providers.read",
+    "models.read",
+    "prices.read",
+    "routes.read",
+    "keys.read",
+    "limits.read",
+    "budgets.read",
+    "stops.read",
+    "access_requests.read",
+    "usage.read",
+    "cost.read",
+    "alerts.read",
+    "settings.read",
+  ],
+  analyst: [
+    "organization.read",
+    "projects.read",
+    "models.read",
+    "prices.read",
+    "usage.read",
+    "cost.read",
+    "alerts.read",
+  ],
+};
+
+type Who = "nobody" | "member" | "admin" | "owner" | "new-owner" | "project-admin" | "auditor" | "analyst";
 
 export class FakeApi {
   who: Who = "nobody";
@@ -26,30 +143,40 @@ export class FakeApi {
   setupFinished = false;
   sessionEnded = false; // the access cookie ran out; renewing gives a new one
   calls: { method: string; path: string; body: unknown }[] = [];
+  org = new FakeOrganization(() => USER.id);
 
   constructor(public microsoft = false) {}
 
   me() {
     if (this.who === "nobody") return null;
     const owner = this.who === "owner" || this.who === "new-owner";
-    const permissions =
-      this.who === "member"
-        ? ["usage.read", "playground.use", "keys.manage_own"]
-        : [
-            "organization.manage",
-            "members.read",
-            "projects.read",
-            "keys.read",
-            "usage.read",
-            "cost.read",
-            "audit.read",
-            "settings.read",
-            "stops.read",
-            "playground.use",
-          ];
+    // A member has a developer role in one project; a project admin too; the others hold a role for everything.
+    const own = { member: "developer", "project-admin": "project_admin" } as const;
+    const whole = {
+      admin: "organization_admin",
+      owner: "organization_admin",
+      auditor: "auditor",
+      analyst: "analyst",
+    } as const;
+    const projectRole = own[this.who as keyof typeof own];
+    const orgRole = whole[this.who as keyof typeof whole];
+    const roles = [
+      ...(orgRole ? [{ role_code: orgRole, project_id: null, expires_at: null }] : []),
+      ...(projectRole ? [{ role_code: projectRole, project_id: FAKE.help, expires_at: null }] : []),
+    ];
     return {
       user: USER,
-      organizations: this.who === "new-owner" ? [] : [{ ...ORG, permissions, project_permissions: {} }],
+      organizations:
+        this.who === "new-owner"
+          ? []
+          : [
+              {
+                ...ORG,
+                permissions: orgRole ? PERMISSIONS[orgRole] : [],
+                project_permissions: projectRole ? { [FAKE.help]: PERMISSIONS[projectRole] } : {},
+                roles,
+              },
+            ],
       platform_owner: owner,
       has_second_step: this.hasApp,
       second_step_needed: this.needsSecondStep && !this.hasApp,
@@ -67,11 +194,12 @@ export class FakeApi {
     const method = request.method();
     const body = request.postDataJSON?.() ?? null;
     this.calls.push({ method, path, body });
-    const reply = (status: number, json?: unknown) =>
+    const reply = (status: number, json?: unknown, headers?: Record<string, string>) =>
       route.fulfill({
         status,
         contentType: "application/json",
         body: json === undefined ? "" : JSON.stringify(json),
+        ...(headers ? { headers } : {}),
       });
     const fail = (status: number, code: string) =>
       reply(status, { error: { message: code, type: "x", param: null, code, request_id: "req_test" } });
@@ -79,6 +207,18 @@ export class FakeApi {
     const key = `${method} ${path.replace(/[0-9a-f-]{36}/g, ":id")}`;
     if (key === "POST /auth/refresh" && signedIn) this.sessionEnded = false;
     if (this.sessionEnded && !path.startsWith("/auth/")) return fail(401, "not_signed_in");
+
+    if (/^\/(organizations|region)\//.test(path)) {
+      const url = new URL(request.url());
+      const found = this.org.answer(
+        method,
+        path,
+        url.searchParams,
+        body,
+        request.headers()["if-match"] ?? null,
+      );
+      if (found) return reply(found.status, found.json, found.headers);
+    }
 
     switch (key) {
       case "GET /auth/methods":
