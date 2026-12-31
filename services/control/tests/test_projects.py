@@ -13,15 +13,13 @@ from conftest import (
     Client,
     Services,
     address,
-    confirmed,
     fill,
-    member,
     new_org,
+    new_project,
     owner_row,
-    sign_in,
+    project_member,
     signed_in_member,
     user_id_of,
-    with_app,
 )
 from llm_shared.region import REGIONS_DIR, load_region
 
@@ -29,34 +27,6 @@ pytestmark = pytest.mark.services
 
 ORG = "/api/v1/organizations/{}"
 ISSUER = "https://sts.example.com"  # on the test region's list of token issuers, see conftest.control_env
-
-
-def project_member(
-    control: Client, services: Services, database: tuple[str, Path], org: uuid.UUID, role: str, project: str
-) -> tuple[TestClient, str]:
-    """A signed-in member whose only role is a project role, for this one project."""
-    client = control()
-    email = address()
-    confirmed(client, services, email)
-    member(services, database, org, email)
-    with services.connect(database[0]) as c:
-        c.execute(
-            "insert into tenancy.role_assignments (organization_id, user_id, role_code, project_id, granted_by)"
-            " select %s, user_id, %s, %s, user_id from identity.password_logins where login_email = %s",
-            [org, role, project, email],
-        )
-    assert sign_in(client, email).json() == {"status": "signed_in"}
-    with_app(client)
-    return client, email
-
-
-def new_project(admin: TestClient, org: uuid.UUID, owner: str, **fields: Any) -> dict[str, Any]:
-    r = admin.post(
-        ORG.format(org) + "/projects", json={"name": "Made-up " + uuid.uuid4().hex[:8], "owner_id": owner, **fields}
-    )
-    assert r.status_code == 201, r.text
-    found: dict[str, Any] = r.json()
-    return found
 
 
 def a_request(

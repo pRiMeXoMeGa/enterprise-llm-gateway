@@ -211,6 +211,34 @@ class People:
             roles = self._roles_of(tx, [r["user_id"] for r in found.items])
         return Page([_member_record(r, roles[r["user_id"]]) for r in found.items], found.next_cursor)
 
+    def member_names(
+        self, org: UUID, actor: Actor, limit: int, cursor: str | None, search: str | None = None
+    ) -> Page[dict[str, Any]]:
+        """Active people, with only their name and address: enough to choose someone, and nothing more."""
+        last = decode_cursor(cursor, 2)
+        words = f"%{search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')}%" if search else None
+        with self._db.read(org, actor) as tx:
+            rows = tx.rows(
+                MEMBERS + " where m.status = 'active'"
+                " and (%(words)s::text is null or u.display_name ilike %(words)s or u.contact_email ilike %(words)s)"
+                " and (%(name)s::text is null or (lower(u.display_name), m.user_id) > (%(name)s, %(user)s::uuid))"
+                " order by lower(u.display_name), m.user_id limit %(limit)s",
+                {
+                    "words": words,
+                    "name": cursor_text(last[0]) if last else None,
+                    "user": cursor_id(last[1]) if last else None,
+                    "limit": limit + 1,
+                },
+            )
+        found = page(rows, limit, lambda r: [r["display_name"].lower(), str(r["user_id"])])
+        return Page(
+            [
+                {"user_id": r["user_id"], "display_name": r["display_name"], "contact_email": str(r["contact_email"])}
+                for r in found.items
+            ],
+            found.next_cursor,
+        )
+
     def _member(self, tx: Transaction, user_id: UUID, *, lock: bool = False) -> dict[str, Any]:
         row = tx.row(
             MEMBERS + " where m.user_id = %s and m.status <> 'removed'" + (" for update of m" if lock else ""),

@@ -571,3 +571,57 @@ def fill(value: Any, names: dict[str, str]) -> Any:
     if isinstance(value, list):
         return [fill(v, names) for v in value]
     return value
+
+
+def platform_owner(control: Client, services: Services, database: tuple[str, Path]) -> TestClient:
+    """A signed-in platform owner with an app, in a region whose first setup is finished."""
+    client = control()
+    email = address()
+    confirmed(client, services, email)
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into identity.platform_owners (user_id)"
+            " select user_id from identity.password_logins where login_email = %s",
+            [email],
+        )
+        # The emergency account that a finished setup has.
+        if not c.execute("select from identity.platform_owners where is_emergency_account").fetchone():
+            (helper,) = c.execute(
+                "insert into identity.users (display_name, contact_email, status)"
+                " values ('Omar', 'made-up-helper@northwind.example', 'active') returning id"
+            ).fetchone() or (None,)
+            c.execute(
+                "insert into identity.platform_owners (user_id, is_emergency_account) values (%s, true)", [helper]
+            )
+    assert sign_in(client, email).json() == {"status": "signed_in"}
+    with_app(client)
+    return client
+
+
+def project_member(
+    control: Client, services: Services, database: tuple[str, Path], org: uuid.UUID, role: str, project: str
+) -> tuple[TestClient, str]:
+    """A signed-in member whose only role is a project role, for this one project."""
+    client = control()
+    email = address()
+    confirmed(client, services, email)
+    member(services, database, org, email)
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into tenancy.role_assignments (organization_id, user_id, role_code, project_id, granted_by)"
+            " select %s, user_id, %s, %s, user_id from identity.password_logins where login_email = %s",
+            [org, role, project, email],
+        )
+    assert sign_in(client, email).json() == {"status": "signed_in"}
+    with_app(client)
+    return client, email
+
+
+def new_project(admin: TestClient, org: uuid.UUID, owner: str, **fields: Any) -> dict[str, Any]:
+    r = admin.post(
+        f"/api/v1/organizations/{org}/projects",
+        json={"name": "Made-up " + uuid.uuid4().hex[:8], "owner_id": owner, **fields},
+    )
+    assert r.status_code == 201, r.text
+    found: dict[str, Any] = r.json()
+    return found

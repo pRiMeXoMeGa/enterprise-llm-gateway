@@ -10,20 +10,28 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { type Me, meQuery, queryClient, useMe } from "@/api/queries";
+import { ApiFailure } from "@/api/client";
+import { type Me, menuIn, meQuery, type Organization, queryClient, useMe } from "@/api/queries";
 import { AppShell } from "@/components/app-shell";
-import { Loading } from "@/components/states";
+import { Failed, Loading } from "@/components/states";
 import { useLanguage } from "@/i18n";
-import { ORGANIZATION_MENU, REGION_MENU } from "@/menu";
+import { type MenuItem, ORGANIZATION_MENU, REGION_MENU } from "@/menu";
 import { AccountPage } from "@/pages/account";
+import { AuditPage } from "@/pages/audit";
 import { ForgotPasswordPage } from "@/pages/forgot-password";
 import { ComingLater, NotFound, OrganizationHome, RegionHome } from "@/pages/home";
 import { InvitationPage } from "@/pages/invitation";
 import { NewPasswordPage } from "@/pages/new-password";
+import { OrganizationsPage } from "@/pages/organizations";
+import { PeoplePage } from "@/pages/people";
+import { ProjectPage } from "@/pages/project";
+import { ProjectsPage } from "@/pages/projects";
 import { SecondStepPage } from "@/pages/second-step";
+import { SettingsPage } from "@/pages/settings";
 import { ProtectAccountPage, SetupCodePage, SetupEmergencyPage, SetupPage } from "@/pages/setup";
 import { SignInPage } from "@/pages/sign-in";
 import { SignUpPage } from "@/pages/sign-up";
+import { TeamPage } from "@/pages/team";
 import { VerifyEmailPage } from "@/pages/verify-email";
 import { WaitingPage } from "@/pages/waiting";
 import { lastOrganization } from "@/session";
@@ -171,6 +179,35 @@ const organizationHome = createRoute({
 });
 
 const PAGES = new Set(ORGANIZATION_MENU.flatMap((s) => s.items.map((i) => i.key)));
+
+/** A page of the organization, or a short notice for one that a later step builds. A page outside the person's
+ * menu says so: the server would refuse its data anyway. */
+function OrganizationPageBody({
+  me,
+  org,
+  page,
+}: {
+  me: NonNullable<Me>;
+  org: Organization;
+  page: MenuItem["key"];
+}) {
+  const { t } = useTranslation();
+  const allowed = menuIn(org).some((s) => s.items.some((i) => i.key === page));
+  if (!allowed) return <Failed error={new ApiFailure(403, "not_allowed")} />;
+  switch (page) {
+    case "people":
+      return <PeoplePage me={me} org={org} />;
+    case "projects":
+      return <ProjectsPage me={me} org={org} />;
+    case "audit":
+      return <AuditPage org={org} />;
+    case "settings":
+      return <SettingsPage me={me} org={org} />;
+    default:
+      return <ComingLater title={t(`menu.${page}` as "menu.overview")} />;
+  }
+}
+
 const organizationPage = createRoute({
   getParentRoute: () => organization,
   path: "$page",
@@ -178,12 +215,39 @@ const organizationPage = createRoute({
     if (!PAGES.has(params.page as never)) throw notFound();
   },
   component: function Page() {
-    const { t } = useTranslation();
     const { me, org } = useOrganizationPlace();
     const { page } = organizationPage.useParams();
     return (
       <AppShell me={me} place={{ org, region: false }}>
-        <ComingLater title={t(`menu.${page}` as "menu.overview")} />
+        {org ? <OrganizationPageBody me={me} org={org} page={page as MenuItem["key"]} /> : <Loading />}
+      </AppShell>
+    );
+  },
+});
+
+const projectPage = createRoute({
+  getParentRoute: () => organization,
+  path: "projects/$project",
+  component: function Project() {
+    const { me, org } = useOrganizationPlace();
+    const { project } = projectPage.useParams();
+    return (
+      <AppShell me={me} place={{ org, region: false }}>
+        {org ? <ProjectPage key={project} org={org} projectId={project} /> : <Loading />}
+      </AppShell>
+    );
+  },
+});
+
+const teamPage = createRoute({
+  getParentRoute: () => organization,
+  path: "teams/$team",
+  component: function Team() {
+    const { me, org } = useOrganizationPlace();
+    const { team } = teamPage.useParams();
+    return (
+      <AppShell me={me} place={{ org, region: false }}>
+        {org ? <TeamPage key={team} org={org} teamId={team} /> : <Loading />}
       </AppShell>
     );
   },
@@ -222,7 +286,11 @@ const regionPage = createRoute({
     const { page } = regionPage.useParams();
     return (
       <AppShell me={me} place={{ region: true }}>
-        <ComingLater title={t(`menu.${page}` as "menu.organizations")} />
+        {page === "organizations" ? (
+          <OrganizationsPage />
+        ) : (
+          <ComingLater title={t(`menu.${page}` as "menu.organizations")} />
+        )}
       </AppShell>
     );
   },
@@ -245,7 +313,7 @@ const routes = root.addChildren([
   frame.addChildren([
     start,
     account,
-    organization.addChildren([organizationHome, organizationPage]),
+    organization.addChildren([organizationHome, organizationPage, projectPage, teamPage]),
     region.addChildren([regionHome, regionPage]),
   ]),
 ]);

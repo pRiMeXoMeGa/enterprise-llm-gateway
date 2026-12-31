@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { FakeApi, ORG } from "./fake-api";
+import { FAKE } from "./fake-org";
 
 // Every page, checked by axe against WCAG 2.2 level AA, in light and dark, and in the right-to-left test language.
-const PAGES: { path: string; who?: "member" | "admin" | "new-owner" }[] = [
+const PAGES: { path: string; who?: "member" | "admin" | "owner" | "new-owner" }[] = [
   { path: "/sign-in" },
   { path: "/sign-in/second-step" },
   { path: "/sign-up" },
@@ -19,6 +20,12 @@ const PAGES: { path: string; who?: "member" | "admin" | "new-owner" }[] = [
   { path: "/waiting", who: "member" },
   { path: `/organizations/${ORG.id}`, who: "admin" },
   { path: `/organizations/${ORG.id}/people`, who: "admin" },
+  { path: `/organizations/${ORG.id}/projects`, who: "admin" },
+  { path: `/organizations/${ORG.id}/projects/${FAKE.help}`, who: "admin" },
+  { path: `/organizations/${ORG.id}/teams/${FAKE.search}`, who: "admin" },
+  { path: `/organizations/${ORG.id}/audit`, who: "admin" },
+  { path: `/organizations/${ORG.id}/settings`, who: "owner" },
+  { path: "/region/organizations", who: "owner" },
   { path: "/region", who: "new-owner" },
   { path: "/account", who: "admin" },
   { path: "/no-such-page" },

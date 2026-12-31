@@ -481,6 +481,7 @@ paths:
                       - name
                       - permissions
                       - project_permissions
+                      - roles
                       properties:
                         id:
                           type: string
@@ -493,6 +494,29 @@ paths:
                             type: string
                         project_permissions:
                           type: object
+                        roles:
+                          type: array
+                          description: My roles here that have not run out.
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required:
+                            - role_code
+                            - project_id
+                            - expires_at
+                            properties:
+                              role_code:
+                                type: string
+                              project_id:
+                                type:
+                                - string
+                                - 'null'
+                                format: uuid
+                              expires_at:
+                                type:
+                                - string
+                                - 'null'
+                                format: date-time
                   platform_owner:
                     type: boolean
                   has_second_step:
@@ -1270,6 +1294,61 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Member'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        default:
+          $ref: '#/components/responses/Error'
+  /organizations/{organization_id}/member-names:
+    get:
+      operationId: listMemberNames
+      tags:
+      - Organization
+      summary: List names and addresses of active people
+      x-permission: members.read or projects.manage
+      description: 'For choosing people, such as team members. A project admin may use it too: it shows no roles, projects
+        or activity.'
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: search
+        in: query
+        schema:
+          type: string
+      - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - user_id
+                      - display_name
+                      - contact_email
+                      properties:
+                        user_id:
+                          type: string
+                          format: uuid
+                        display_name:
+                          type: string
+                        contact_email:
+                          type: string
                   next_cursor:
                     type:
                     - string
@@ -6802,6 +6881,45 @@ paths:
       x-permission: region.manage
       description: At once, its people can no longer open it, and nobody signs in with Microsoft through its tenants. Their
         own accounts stay. Asks for the second factor again if the last check is more than 10 minutes old.
+      x-second-factor: true
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  description: Saved in the audit log.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        default:
+          $ref: '#/components/responses/Error'
+  /region/organizations/{organization_id}/restore:
+    post:
+      operationId: restoreOrganization
+      tags:
+      - Region
+      summary: Bring back a suspended organization
+      x-permission: region.manage
+      description: Its people get back the access they had. 409 not_suspended for an organization that is not suspended. Asks
+        for the second factor again if the last check is more than 10 minutes old.
       x-second-factor: true
       parameters:
       - name: organization_id

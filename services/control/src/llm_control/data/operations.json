@@ -503,6 +503,10 @@
   "permission": "region.manage",
   "second_factor": false
  },
+ "listMemberNames": {
+  "permission": "members.read or projects.manage",
+  "second_factor": false
+ },
  "listMembers": {
   "permission": "members.read",
   "second_factor": false
@@ -769,6 +773,10 @@
  },
  "restoreCredential": {
   "permission": "credentials.manage",
+  "second_factor": true
+ },
+ "restoreOrganization": {
+  "permission": "region.manage",
   "second_factor": true
  },
  "revokeApiKey": {

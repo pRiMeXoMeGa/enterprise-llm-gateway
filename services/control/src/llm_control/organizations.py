@@ -54,6 +54,11 @@ class NewOrganization:
     model_ids: list[UUID]
 
 
+def decimal_text(amount: Decimal) -> str:
+    """Money as plain decimal text, never with an exponent such as 0E-10."""
+    return format(amount, "f")
+
+
 @dataclass(frozen=True)
 class Created:
     organization: dict[str, Any]
@@ -170,6 +175,34 @@ class Organizations:
             )
         return organization_record(row)
 
+    def restore(self, actor: Actor, organization_id: UUID, reason: str) -> dict[str, Any]:
+        """Brings back a suspended organization. Its people get back the access they had."""
+        with self._db.region_wide("region.organizations", actor, writable=True) as tx:
+            old = tx.row("select * from tenancy.organizations where id = %s for update", [organization_id])
+            if old is None:
+                raise NOT_FOUND
+            if old["status"] != "suspended":
+                raise ApiError(409, "not_suspended", "This organization is not suspended.")
+            row = tx.row(
+                "update tenancy.organizations set status = 'active' where id = %s returning *", [organization_id]
+            )
+            assert row is not None
+            tx.audit(
+                "organization.restore",
+                "organization",
+                organization_id,
+                before={"status": "suspended"},
+                after={"status": "active"},
+                reason=reason,
+                organization_id=organization_id,
+            )
+        return organization_record(row)
+
+    def emergency_accounts(self, actor: Actor) -> list[dict[str, Any]]:
+        """Name, last use and second step only, through the one database function that may show them."""
+        with self._db.region_wide("region.organizations", actor) as tx:
+            return tx.rows("select * from ops.emergency_accounts()")
+
     def totals(self, actor: Actor, since: datetime, until: datetime) -> list[dict[str, Any]]:
         """Totals only, through the one database function that may count them."""
         with self._db.region_wide("region.organizations", actor) as tx:
@@ -180,8 +213,10 @@ class Organizations:
                 "people": r["people"],
                 "requests": r["requests"],
                 "requests_without_price": r["requests_without_price"],
-                "cost_usd": str(r["cost_usd"]),
-                "monthly_budget_usd": None if r["monthly_budget_usd"] is None else str(r["monthly_budget_usd"]),
+                "cost_usd": decimal_text(r["cost_usd"]),
+                "monthly_budget_usd": None
+                if r["monthly_budget_usd"] is None
+                else decimal_text(r["monthly_budget_usd"]),
             }
             for r in rows
         ]

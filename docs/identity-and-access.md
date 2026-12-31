@@ -187,3 +187,7 @@ Giving roles:
 - An organization always keeps one organization admin whose role has no end date. The last one cannot be removed,
   suspended or lose the role, also not by Microsoft at sign-in.
 - A role that ran out gives nothing, and can be given again.
+- A project admin may see the names and email addresses of the organization's active people, to choose team
+  members, and nothing more about them. The People page needs a role for the whole organization.
+- A platform owner can suspend an organization and bring it back, each time with a reason and a fresh code.
+  Brought back, its people have the access they had before.

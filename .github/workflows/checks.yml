@@ -185,8 +185,11 @@ jobs:
           site=http://localhost:8080
           where="$(curl -s -o /dev/null -w '%{redirect_url}' $site/api/v1/auth/microsoft/start)"
           test "$where" = "$site/sign-in#error=microsoft_not_set_up" || { echo "Went to: $where"; exit 1; }
-      - name: The optional example data loads once, and only once
+      - name: The optional example data loads once, and only once, into a new, empty copy
         run: |
+          # The journey above set up a customer, so this copy is no longer empty: start a new one.
+          docker compose down --volumes
+          docker compose up --wait
           docker compose run --rm example-data
           if docker compose run --rm example-data; then echo "A second run must be refused"; exit 1; fi
       - name: Production refuses the test model and the local mailbox

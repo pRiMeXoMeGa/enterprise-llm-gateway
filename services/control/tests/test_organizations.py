@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 import yaml
 from fastapi import APIRouter, Depends
-from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from conftest import (
@@ -22,11 +21,11 @@ from conftest import (
     mails,
     new_org,
     owner_row,
+    platform_owner,
     sign_in,
     signed_in_member,
     token,
     user_id_of,
-    with_app,
 )
 from llm_control.database import Actor, Database
 from llm_control.operations import Guard, check_routes, guarded, operations
@@ -37,31 +36,6 @@ pytestmark = pytest.mark.services
 
 ORG = "/api/v1/organizations/{}"
 REGION = "/api/v1/region"
-
-
-def platform_owner(control: Client, services: Services, database: tuple[str, Path]) -> TestClient:
-    """A signed-in platform owner with an app, in a region whose first setup is finished."""
-    client = control()
-    email = address()
-    confirmed(client, services, email)
-    with services.connect(database[0]) as c:
-        c.execute(
-            "insert into identity.platform_owners (user_id)"
-            " select user_id from identity.password_logins where login_email = %s",
-            [email],
-        )
-        # The emergency account that a finished setup has.
-        if not c.execute("select from identity.platform_owners where is_emergency_account").fetchone():
-            (helper,) = c.execute(
-                "insert into identity.users (display_name, contact_email, status)"
-                " values ('Omar', 'made-up-helper@northwind.example', 'active') returning id"
-            ).fetchone() or (None,)
-            c.execute(
-                "insert into identity.platform_owners (user_id, is_emergency_account) values (%s, true)", [helper]
-            )
-    assert sign_in(client, email).json() == {"status": "signed_in"}
-    with_app(client)
-    return client
 
 
 def slug() -> str:
@@ -666,6 +640,7 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "getOrganization": ("GET", "", {}),
     "changeOrganization": ("PATCH", "", {"json": {"name": "x"}, "headers": {"If-Match": "{org_etag}"}}),
     "listMembers": ("GET", "/members", {}),
+    "listMemberNames": ("GET", "/member-names", {}),
     "getMember": ("GET", "/members/{user}", {}),
     "changeMember": ("PATCH", "/members/{user}", {"json": {"status": "suspended"}, "headers": {"If-Match": "x"}}),
     "removeMember": ("DELETE", "/members/{user}", {}),
@@ -948,3 +923,14 @@ def test_a_replaced_invitation_leaves_its_own_entry_in_the_log(
         [first.json()["items"][0]["id"]],
     )
     assert reason == "Replaced by a new invitation"
+
+
+def test_money_is_sent_as_plain_decimal_text() -> None:
+    """The database sums numeric(20,10) as 0E-10 or 5.000E-7: the website reads only plain decimals."""
+    from decimal import Decimal
+
+    from llm_control.organizations import decimal_text
+
+    assert decimal_text(Decimal("0E-10")) == "0.0000000000"
+    assert decimal_text(Decimal("5.000E-7")) == "0.0000005000"
+    assert decimal_text(Decimal("1000.00")) == "1000.00"
