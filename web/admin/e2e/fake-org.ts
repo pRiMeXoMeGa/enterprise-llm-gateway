@@ -1,6 +1,8 @@
 // The organization behind the fake API: people, invitations, projects, teams, settings and the audit log,
 // kept in memory so a browser test can change them and see the result. Made-up names only.
 
+import { FakeModels } from "./fake-models";
+
 type Json = Record<string, unknown>;
 export type Answer = { status: number; json?: unknown; headers?: Record<string, string> };
 
@@ -136,6 +138,12 @@ export class FakeOrganization {
   ].map(([code, name]) => ({ id: newId(), code, name, status_page_url: null }));
   subscriptions: Json[] = [];
   accounts: Json[] = [];
+  models = new FakeModels(
+    ids.org,
+    String(this.providers[0]?.id),
+    () => this.actor(),
+    (action, kind, id, after) => this.log(action, kind, id, null, after),
+  );
   /** What the made-up provider accepts: a secret that starts with "good-". */
   static works = (secret: unknown) => typeof secret === "string" && secret.startsWith("good-");
   regionOrganizations: Json[] = [
@@ -462,6 +470,8 @@ export class FakeOrganization {
       }
       case "GET /providers":
         return page(this.providers);
+      case "GET /region/providers":
+        return page(this.providers);
       case "GET /subscriptions":
         return page(this.subscriptions);
       case "POST /subscriptions": {
@@ -546,7 +556,7 @@ export class FakeOrganization {
       case "GET /region/emergency-accounts":
         return ok(this.emergencyAccounts);
       default:
-        return null;
+        return this.models.answer(key, rest.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? [], query, b, ifMatch);
     }
   }
 }

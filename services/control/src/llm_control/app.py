@@ -10,13 +10,15 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 
+from llm_control.abilities import AbilityTests
 from llm_control.access import SignedIn, signed_in
 from llm_control.accounts import Accounts
 from llm_control.audit_api import audit_router
 from llm_control.audit_log import AuditLog, FingerprintFolder
 from llm_control.auth_api import MailSender, auth_router
+from llm_control.catalog_file import load_catalog, read_catalog
 from llm_control.connection import ProviderCalls
-from llm_control.database import Database, readiness
+from llm_control.database import Database, Unreachable, readiness
 from llm_control.domain_proof import DomainProof
 from llm_control.first_setup import FirstSetup
 from llm_control.invitations import Invitations
@@ -25,6 +27,8 @@ from llm_control.me_api import me_router
 from llm_control.microsoft import Microsoft
 from llm_control.microsoft_accounts import MicrosoftAccounts
 from llm_control.microsoft_api import microsoft_router
+from llm_control.models import Models
+from llm_control.models_api import models_router
 from llm_control.my_account import MyAccount
 from llm_control.operations import Guard, api_routes, check_routes
 from llm_control.organizations import Organizations
@@ -82,7 +86,9 @@ def create_app(settings: ControlSettings) -> FastAPI:
             str(settings.public_url).rstrip("/") + "/api/v1/auth/microsoft/callback",
         )
 
-    providers = Providers(db, secrets, ProviderCalls(settings.region_settings()), settings.region_settings())
+    calls = ProviderCalls(settings.region_settings())
+    providers = Providers(db, secrets, calls, settings.region_settings())
+    models = Models(db, platform_db, providers, AbilityTests(calls), settings.region_settings(), mails.send)
 
     async def revoke_old_secrets() -> None:
         """Move 3 of a change of secret: once a minute, old secrets whose ten minutes are over are switched off."""
@@ -93,16 +99,34 @@ def create_app(settings: ControlSettings) -> FastAPI:
             except Exception:
                 log.exception("Old provider secrets could not be switched off; trying again in a minute")
 
+    def load_the_catalog() -> bool:
+        """The catalog of this release: only what is missing is added, so a change by the platform owner stays.
+        Whether it worked: a copy starts even while its database cannot be reached, and says it is not ready."""
+        try:
+            load_catalog(platform_db, read_catalog())
+        except Unreachable:
+            log.warning("The model catalog could not be loaded yet; trying again in ten seconds")
+            return False
+        return True
+
+    async def load_the_catalog_later() -> None:
+        while not await asyncio.to_thread(load_the_catalog):
+            await asyncio.sleep(10)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # Ready before the first sign-in, so the first answer is not slower than the others.
         await asyncio.to_thread(stand_in_hash)
         await asyncio.to_thread(leaked, settings.leaked_passwords_file)
+        # Tried once before the first answer, so the catalog is there from the start when the database answers.
+        loaded = await asyncio.to_thread(load_the_catalog)
+        loading = asyncio.create_task(asyncio.sleep(0) if loaded else load_the_catalog_later())
         revoking = asyncio.create_task(revoke_old_secrets())
         yield
-        revoking.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await revoking
+        for task in (revoking, loading):
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         if microsoft is not None:
             await microsoft.aclose()
         await store.aclose()
@@ -147,7 +171,9 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app.include_router(audit_router(guard, audit))
     app.include_router(projects_router(guard, Projects(db, settings.region_settings(), str(settings.public_url))))
     app.include_router(providers_router(guard, providers))
+    app.include_router(models_router(guard, models))
     app.state.providers = providers  # for the clean-up loop's test
+    app.state.platform_database = platform_db  # for the test that loads the catalog again
 
     @app.get("/api/v1/stand-ins", name="listStandIns")
     async def list_stand_ins(

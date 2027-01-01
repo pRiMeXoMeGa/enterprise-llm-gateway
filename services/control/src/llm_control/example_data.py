@@ -146,14 +146,35 @@ class Loader:
     def region(self) -> None:
         # Control wrote the region row on its first start. The example data needs the test model, so trial mode.
         self.c.execute("update ops.region set is_trial = true")
+        # A copy that started as a trial already has the test model's place; one that did not gets it here.
+        self.c.execute(
+            "insert into ops.approved_locations (code, description, checked_at, source_url, trial_only)"
+            " values (%s, 'This computer, for trying the product only', %s, 'docs/architecture/regions.md', true)"
+            " on conflict (code) do nothing",
+            [TRIAL_LOCATION, self.now],
+        )
+
+    def add_model(self, m: Model, provider: object) -> None:
         self.insert(
-            "ops.approved_locations",
+            "catalog.models",
             {
-                "code": TRIAL_LOCATION,
-                "description": "This computer, for trying the product only",
-                "checked_at": self.now,
-                "source_url": "docs/architecture/regions.md",
-                "trial_only": True,
+                "id": m.id,
+                "provider_id": provider,
+                "name": m.name,
+                "made_by": "Test model",
+                "kind": m.kind,
+                "lifecycle": "available",
+                "vector_space": m.name if m.kind == "embedding" else None,
+            },
+        )
+        self.insert(
+            "catalog.model_capabilities",
+            {
+                "model_id": m.id,
+                "valid_during": f"[{self.now - timedelta(days=90):%Y-%m-%d},)",
+                "context_tokens": 32000,
+                "max_output_tokens": 4000 if m.kind == "chat" else None,
+                "supports_streaming": m.kind == "chat",
             },
         )
 
@@ -164,28 +185,14 @@ class Loader:
         provider = found[0]
         for m in MODELS.values():
             m.id, m.price_id = new_id(), new_id()
-            self.insert(
-                "catalog.models",
-                {
-                    "id": m.id,
-                    "provider_id": provider,
-                    "name": m.name,
-                    "made_by": "Test model",
-                    "kind": m.kind,
-                    "lifecycle": "available",
-                    "vector_space": m.name if m.kind == "embedding" else None,
-                },
-            )
-            self.insert(
-                "catalog.model_capabilities",
-                {
-                    "model_id": m.id,
-                    "valid_during": f"[{self.now - timedelta(days=90):%Y-%m-%d},)",
-                    "context_tokens": 32000,
-                    "max_output_tokens": 4000 if m.kind == "chat" else None,
-                    "supports_streaming": m.kind == "chat",
-                },
-            )
+            # Control loads the catalog of the release at its start: a model already there is used as it is.
+            found = self.c.execute(
+                "select id from catalog.models where provider_id = %s and name = %s", [provider, m.name]
+            ).fetchone()
+            if found is not None:
+                m.id = found[0]
+            else:
+                self.add_model(m, provider)
             self.insert(
                 "catalog.price_versions",
                 {

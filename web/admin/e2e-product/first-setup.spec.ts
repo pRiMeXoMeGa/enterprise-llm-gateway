@@ -5,6 +5,7 @@ import en from "../src/locales/en.json" with { type: "json" };
 // Done when (1.12): a person goes from an empty copy to a signed-in platform owner, using only the website.
 // Done when (1.13): that owner sets up a customer completely, without touching the server: an organization, its
 // first administrator, a project, a team, an invited person, a changed role, and that change in the audit log.
+// Done when (1.15): a new model of the test provider is found, tested, priced and allowed for one project.
 // SETUP_LINK is printed by `docker compose exec control python -m llm_control.setup_link`.
 declare const process: { env: Record<string, string | undefined> }; // Node's, without its type package
 const SETUP_LINK = process.env.SETUP_LINK ?? "";
@@ -13,6 +14,7 @@ const PASSWORD = `made-up ${crypto.randomUUID()}`; // never the same twice, and 
 const CUSTOMER = "Northwind Trading";
 const ADMIN = { name: "Mona Example", email: "made-up-admin@northwind.example" };
 const DEVELOPER = { name: "Omar Sample", email: "made-up-developer@northwind.example" };
+const FINANCE = { name: "Lina Madeup", email: "made-up-finance@northwind.example" };
 const MAILBOX = "http://127.0.0.1:8025/api/v1";
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 
@@ -51,6 +53,21 @@ async function joinByInvitation(browser: Browser, request: APIRequestContext, na
   return { context, page };
 }
 
+/** A first sign-in to a customer: every customer asks for an app, so one is added. Gives the app's address and
+ * the code used. */
+async function signInAndAddApp(page: Page, email: string): Promise<{ app: string; used: string }> {
+  await field(page, en.common.email).fill(email);
+  await field(page, en.common.password).fill(PASSWORD);
+  await page.getByRole("button", { name: en.signIn.submit }).click();
+  await expect(page.getByRole("heading", { name: en.protect.title })).toBeVisible();
+  const app = (await page.getByRole("link", { name: en.setup.code.openApp }).getAttribute("href")) ?? "";
+  const used = await codeFor(app);
+  await field(page, en.setup.code.code).fill(used);
+  await page.getByRole("button", { name: en.common.continue }).click();
+  await page.getByRole("button", { name: en.setup.recovery.kept }).click();
+  return { app, used };
+}
+
 /** Runs a change; if the product asks to confirm with a fresh code first, gives one. */
 async function withCode(
   page: Page,
@@ -82,6 +99,7 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   page,
   request,
 }) => {
+  test.setTimeout(480_000); // several people sign in, and each code is used once, so some wait for the next one
   expect(SETUP_LINK, "SETUP_LINK must hold the link from llm_control.setup_link").toMatch(/\/setup#token=/);
   // The product's own page security policy must never block the product itself: fonts, scripts or styles.
   const blocked: string[] = [];
@@ -158,16 +176,9 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   // The first administrator joins, adds an app, and builds the organization.
   const admin = (await joinByInvitation(browser, request, ADMIN.name, ADMIN.email)).page;
   await admin.getByRole("link", { name: en.verifyEmail.signIn }).click();
-  await field(admin, en.common.email).fill(ADMIN.email);
-  await field(admin, en.common.password).fill(PASSWORD);
-  await admin.getByRole("button", { name: en.signIn.submit }).click();
-  await expect(admin.getByRole("heading", { name: en.protect.title })).toBeVisible(); // every customer starts so
-  const adminApp =
-    (await admin.getByRole("link", { name: en.setup.code.openApp }).getAttribute("href")) ?? "";
-  let adminUsed = await codeFor(adminApp);
-  await field(admin, en.setup.code.code).fill(adminUsed);
-  await admin.getByRole("button", { name: en.common.continue }).click();
-  await admin.getByRole("button", { name: en.setup.recovery.kept }).click();
+  const adminSignIn = await signInAndAddApp(admin, ADMIN.email);
+  const adminApp = adminSignIn.app;
+  let adminUsed = adminSignIn.used;
   await expect(admin.getByRole("heading", { name: `Hello, ${ADMIN.name}` })).toBeVisible();
 
   await admin.getByRole("link", { name: en.menu.projects }).first().click();
@@ -190,6 +201,15 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   await invite.getByLabel(en.people.role, { exact: true }).selectOption("developer");
   await invite.getByLabel(en.people.project, { exact: true }).selectOption({ label: "Customer help" });
   await invite.getByLabel(en.people.team, { exact: true }).selectOption({ label: "Search team" });
+  adminUsed = await withCode(admin, adminApp, adminUsed, () =>
+    invite.getByRole("button", { name: en.people.send }).click(),
+  );
+  await expect(invite.getByRole("status")).toHaveText(en.people.invited_one);
+  await invite.getByRole("button", { name: en.common.close }).first().click();
+  // Someone from finance too. Only a platform owner may make them a finance admin, later on.
+  await admin.getByRole("button", { name: en.people.invite }).click();
+  await invite.getByLabel(en.people.addresses, { exact: true }).fill(FINANCE.email);
+  await invite.getByLabel(en.people.role, { exact: true }).selectOption("analyst");
   adminUsed = await withCode(admin, adminApp, adminUsed, () =>
     invite.getByRole("button", { name: en.people.send }).click(),
   );
@@ -227,6 +247,90 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   );
   await expect(add).toBeHidden();
   await expect(admin.getByText(en.models.states.working).filter({ visible: true }).first()).toBeVisible();
+
+  // A new model of the test provider is found: the catalog of this release does not know test-small.
+  const c = en.models.catalog;
+  await admin.getByRole("tab", { name: en.models.tabs.models }).click();
+  await admin.getByRole("link", { name: c.addModel }).click();
+  const offered = (name: string) => admin.getByRole("radio", { name: new RegExp(`^${name}`) });
+  await expect(offered("test-small")).toHaveAccessibleName(new RegExp(c.found.new));
+  await offered("test-small").check();
+  await expect(admin.getByText(c.newText)).toBeVisible();
+
+  // The platform owner adds it to the region's catalog, and lets this customer use it.
+  const r = en.regionModels;
+  await page.goto("/region/regionModels");
+  const newModel = page.getByRole("heading", { name: r.add }).locator("..");
+  await newModel.getByLabel(r.provider, { exact: true }).selectOption({ label: "Test model" });
+  await newModel.getByLabel(r.name, { exact: true }).fill("test-small");
+  await newModel.getByLabel(r.madeBy, { exact: true }).fill("Test model");
+  await newModel.getByRole("button", { name: r.addButton }).click();
+  await page.getByLabel(r.company, { exact: true }).selectOption({ label: CUSTOMER });
+  await page.getByRole("checkbox", { name: "test-small" }).check();
+  used = await withCode(page, address, used, () =>
+    page.getByRole("button", { name: en.common.save }).click(),
+  );
+  await expect(page.getByRole("status")).toHaveText(r.saved);
+
+  // The administrator tests it, and lets one project try it first.
+  await admin.reload();
+  await expect(offered("test-small")).toHaveAccessibleName(new RegExp(c.found.ready));
+  await offered("test-small").check();
+  await admin.getByRole("button", { name: c.testNow }).click();
+  await expect(admin.getByText(c.priceByFinance)).toBeVisible({ timeout: 60_000 });
+  await admin.getByRole("checkbox", { name: "Customer help" }).check();
+  await admin.getByRole("button", { name: c.addAsPreview }).click();
+  await expect(admin.getByRole("status")).toHaveText(c.addedWaiting);
+
+  // The platform owner makes two people of the customer finance admins: one proposes the price, one approves it.
+  const finance = await joinByInvitation(browser, request, FINANCE.name, FINANCE.email);
+  await page.goto("/region/organizations");
+  const o = en.organizations;
+  const financePanel = page.getByRole("region", { name: o.finance });
+  await financePanel.getByLabel(o.company, { exact: true }).selectOption({ label: CUSTOMER });
+  for (const person of [FINANCE, DEVELOPER]) {
+    await financePanel.getByLabel(o.person, { exact: true }).selectOption({ label: person.name });
+    used = await withCode(page, address, used, () =>
+      financePanel.getByRole("button", { name: o.makeFinance }).click(),
+    );
+    await expect(financePanel.getByRole("status")).toHaveText(o.madeFinance.replace("{{name}}", person.name));
+  }
+
+  await finance.page.getByRole("link", { name: en.verifyEmail.signIn }).click();
+  await signInAndAddApp(finance.page, FINANCE.email);
+  await finance.page.getByRole("link", { name: en.menu.models }).first().click();
+  await finance.page.getByRole("link", { name: "test-small" }).filter({ visible: true }).click();
+  await field(finance.page, c.priceInput).fill("0.10");
+  await field(finance.page, c.priceOutput).fill("0.40");
+  await finance.page.getByRole("radio", { name: c.bases.internal_rate }).check();
+  await field(finance.page, c.priceSource).fill("Our rate card");
+  await finance.page.getByRole("button", { name: c.propose }).click();
+  await expect(finance.page.getByText(c.ownProposal)).toBeVisible();
+  await finance.context.close();
+
+  const second = await browser.newContext();
+  const approver = await second.newPage();
+  await approver.goto("/sign-in");
+  const approverSignIn = await signInAndAddApp(approver, DEVELOPER.email);
+  await approver.getByRole("link", { name: en.menu.models }).first().click();
+  await approver.getByRole("link", { name: "test-small" }).filter({ visible: true }).click();
+  await withCode(approver, approverSignIn.app, approverSignIn.used, () =>
+    approver.getByRole("button", { name: c.approve }).click(),
+  );
+  await expect(approver.getByText("$0.10 in, $0.40 out")).toBeVisible();
+  await second.close();
+
+  // Priced, the model can be switched on for the project chosen.
+  await admin.getByRole("link", { name: en.menu.models }).first().click();
+  await admin.getByRole("tab", { name: en.models.tabs.models }).click();
+  await admin.getByRole("link", { name: "test-small" }).filter({ visible: true }).click();
+  await admin.getByRole("radio", { name: new RegExp(c.stateChoices.preview.name) }).check();
+  await admin.getByRole("button", { name: en.common.save }).click();
+  await expect(admin.getByRole("button", { name: en.common.save })).toBeDisabled();
+  await expect(admin.getByText("Customer help").filter({ visible: true }).first()).toBeVisible();
+  await admin.getByRole("link", { name: c.allModels }).click();
+  await admin.getByRole("tab", { name: en.models.tabs.models }).click();
+  await expect(admin.getByText(c.states.preview).filter({ visible: true }).first()).toBeVisible();
 
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);

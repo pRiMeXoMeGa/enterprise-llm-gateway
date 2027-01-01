@@ -14,6 +14,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { localDay } from "@/lib/dates";
 import { splitAddress } from "@/lib/provider-address";
+import { ModelsInRegion } from "@/pages/catalog";
 import { PersonChoice } from "@/pages/projects";
 
 export type Account = Schemas["Account"];
@@ -35,9 +36,11 @@ type Choice = (typeof CHOICES)[number];
 const inOrg = (org: string) => ({ organization_id: org });
 const page = (cursor: string | undefined) => ({ limit: 200, ...(cursor ? { cursor } : {}) });
 
-function useAccounts(org: string) {
+/** The organization's provider accounts; only for people who may read them. */
+export function useAccounts(org: string, enabled = true) {
   return useQuery({
     queryKey: ["org", org, "accounts"],
+    enabled,
     queryFn: () =>
       everyPage((cursor) =>
         call(
@@ -102,6 +105,8 @@ export function ModelsPage({ me, org }: { me: NonNullable<Me>; org: Organization
       <div role="tabpanel" id={`${tabs}-panel`} aria-labelledby={`${tabs}-${tab}`}>
         {tab === "accounts" ? (
           <ProviderAccounts org={org} />
+        ) : tab === "models" ? (
+          <ModelsInRegion org={org} />
         ) : (
           <div className="grid gap-1">
             <p className="font-medium">{t("states.comingTitle")}</p>

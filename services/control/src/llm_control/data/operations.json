@@ -431,6 +431,10 @@
   "permission": "keys.read or keys.manage_own",
   "second_factor": false
  },
+ "listApprovedLocations": {
+  "permission": "models.read",
+  "second_factor": false
+ },
  "listAuditEvents": {
   "permission": "audit.read",
   "second_factor": false

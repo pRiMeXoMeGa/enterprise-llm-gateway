@@ -1357,7 +1357,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Look for models in an account */
+        /**
+         * Look for models in an account
+         * @description Asks the account which models it offers now and compares them with the catalog. new: not in the catalog, so the platform owner adds it first. not_allowed: in the catalog, but not chosen for this organization. not_yet: a kind that comes in a later release. ready: can be connected. in_use: connected. missing: connected, but the account no longer offers it. Nothing is saved. 409 account_off, not_allowed_here or provider_refused.
+         */
         post: operations["discoverModels"];
         delete?: never;
         options?: never;
@@ -1455,9 +1458,29 @@ export interface paths {
         put?: never;
         /**
          * Test what a model can do
-         * @description Runs short test calls for each ability. They are recorded as test calls, not as usage.
+         * @description Runs one short call for each ability: chat, streaming, tools, images, documents, fixed answer format and thinking levels, or one embedding. An ability works only when the answer shows the model used it. They are recorded as test calls, not as usage. An answer that the model no longer exists marks it retired at once, and the account's owner is told by email.
          */
         post: operations["testAbilities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organization_id}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the places models may answer from
+         * @description The places the platform owner approved for the region. A connected model names one of them.
+         */
+        get: operations["listApprovedLocations"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3330,6 +3353,8 @@ export interface components {
             code: string;
             name: string;
             status_page_url?: string | null;
+            /** @description Send it back in If-Match when changing the record. */
+            etag: string;
         };
         ProviderInput: {
             code: string;
@@ -3362,7 +3387,8 @@ export interface components {
             first_seen_at: string;
             /** Format: date-time */
             last_seen_at?: string | null;
-            capabilities?: {
+            /** @description What it can do now. Null when nothing is recorded for now. */
+            capabilities: {
                 valid_during?: {
                     /** Format: date-time */
                     from?: string;
@@ -3377,7 +3403,9 @@ export interface components {
                 reasoning_levels?: string[];
                 extra?: Record<string, never>;
                 source_url?: string | null;
-            };
+            } | null;
+            /** @description Send it back in If-Match when changing the record. */
+            etag: string;
         };
         ModelInput: {
             /** Format: uuid */
@@ -3432,7 +3460,7 @@ export interface components {
             source_url?: string | null;
         };
         CapabilitiesInput: {
-            valid_during: {
+            valid_during?: {
                 /** Format: date-time */
                 from?: string;
                 /** Format: date-time */
@@ -3496,13 +3524,16 @@ export interface components {
             model_id: string;
             /** @enum {string} */
             service_tier?: "batch" | "priority" | "reserved" | "standard";
-            valid_during: {
+            valid_during?: {
                 /** Format: date-time */
                 from?: string;
                 /** Format: date-time */
                 until?: string | null;
             };
-            /** @enum {string} */
+            /**
+             * @description provider_price for a public price; contract_price (the default) or internal_rate, the rate of a model we host, for an organization.
+             * @enum {string}
+             */
             basis?: "contract_price" | "internal_rate" | "provider_price";
             source: string;
             lines: components["schemas"]["PriceLine"][];
@@ -3651,6 +3682,10 @@ export interface components {
             approved_by?: string | null;
             /** Format: date-time */
             approved_at?: string | null;
+            /** @description Send it back in If-Match when changing the record. */
+            etag: string;
+            /** @description An approved price covers this moment. Without one the model cannot be used. */
+            has_price: boolean;
         };
         DeploymentInput: {
             /** Format: uuid */
@@ -3662,7 +3697,7 @@ export interface components {
             accepts_formats: string[];
             processing_location: string;
             /** @enum {string} */
-            status?: "disabled" | "enabled" | "preview" | "retired" | "waiting";
+            status?: "waiting" | "preview" | "enabled";
         };
         DeploymentChange: {
             /** Format: uuid */
@@ -3674,7 +3709,7 @@ export interface components {
             accepts_formats?: string[];
             processing_location?: string;
             /** @enum {string} */
-            status?: "disabled" | "enabled" | "preview" | "retired" | "waiting";
+            status?: "waiting" | "preview" | "enabled" | "disabled";
         };
         ProjectModel: {
             /** Format: uuid */
@@ -7340,11 +7375,24 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done. */
-            202: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        items: {
+                            name: string;
+                            /** @enum {string} */
+                            state: "new" | "not_allowed" | "not_yet" | "ready" | "in_use" | "missing";
+                            /** Format: uuid */
+                            model_id: string | null;
+                            kind: string | null;
+                            /** Format: uuid */
+                            deployment_id: string | null;
+                        }[];
+                    };
+                };
             };
             default: components["responses"]["Error"];
         };
@@ -7626,11 +7674,41 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done. */
-            202: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AbilityTest"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listApprovedLocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Location"][];
+                        next_cursor: string | null;
+                    };
+                };
             };
             default: components["responses"]["Error"];
         };

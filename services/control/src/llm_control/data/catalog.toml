@@ -1,0 +1,37 @@
+# The model catalog that comes with this release. Control adds what is missing at each start, and never changes or
+# removes what is already there: the platform owner may have changed it since. Abilities have dates, so old requests
+# keep their meaning: a new period starts where the last one ends.
+#
+# Only the built-in test model is listed. Real providers change their models often, so the platform owner adds
+# those from what an account offers (Models, Add a model), after checking the provider's own documents.
+# test-small is left out on purpose: it is how a new model looks.
+
+[[models]]
+provider = "test-model"
+name = "test-chat"
+made_by = "Test model"
+kind = "chat"
+lifecycle = "available"
+
+[[models.abilities]]
+from = 2026-12-01
+context_tokens = 32000
+max_output_tokens = 4000
+input_media = ["text"]
+supports_tools = false
+supports_streaming = true
+source_url = "https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/tree/main/services/test-model"
+
+[[models]]
+provider = "test-model"
+name = "test-embed"
+made_by = "Test model"
+kind = "embedding"
+lifecycle = "available"
+vector_space = "test-embed"
+
+[[models.abilities]]
+from = 2026-12-01
+context_tokens = 8000
+input_media = ["text"]
+source_url = "https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/tree/main/services/test-model"

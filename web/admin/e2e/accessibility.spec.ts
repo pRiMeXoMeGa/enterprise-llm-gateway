@@ -28,6 +28,7 @@ const PAGES: { path: string; who?: "member" | "admin" | "owner" | "new-owner" }[
   { path: `/organizations/${ORG.id}/models`, who: "admin" },
   { path: `/organizations/${ORG.id}/settings`, who: "owner" },
   { path: "/region/organizations", who: "owner" },
+  { path: "/region/regionModels", who: "owner" },
   { path: "/region", who: "new-owner" },
   { path: "/account", who: "admin" },
   { path: "/no-such-page" },
@@ -78,6 +79,34 @@ test("the phone menu and the account menu meet WCAG 2.2 AA when open", async ({ 
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(result.violations.map((v) => v.id)).toEqual([]);
+});
+
+test("a model's page and adding a model meet WCAG 2.2 AA", async ({ page }) => {
+  const api = new FakeApi();
+  api.who = "admin";
+  api.confirmed = true;
+  const subscription = { id: crypto.randomUUID(), provider_id: api.org.providers[0]?.id };
+  api.org.subscriptions.push(subscription);
+  api.org.accounts.push({
+    id: crypto.randomUUID(),
+    subscription_id: subscription.id,
+    name: "Test model",
+    endpoint_host: "test-model",
+    is_self_hosted: true,
+    status: "active",
+    allowed_here: true,
+    current_secret: null,
+  });
+  const connected = api.org.models.connect("test-embed", "waiting", FAKE.omar);
+  await api.install(page);
+  await page.goto(`/organizations/${ORG.id}/models/${String(connected.id)}`);
+  await expect(page.getByText(en.models.catalog.waitingPrice)).toBeVisible();
+  await check(page);
+  await page.goto(`/organizations/${ORG.id}/models/add`);
+  await page.getByRole("radio", { name: /^test-chat/ }).check();
+  await page.getByRole("button", { name: en.models.catalog.testNow }).click();
+  await expect(page.getByText(en.models.catalog.priceByFinance)).toBeVisible();
+  await check(page);
 });
 
 test("the provider accounts, a secret's panel and the add dialog meet WCAG 2.2 AA", async ({ page }) => {

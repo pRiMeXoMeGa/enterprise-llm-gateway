@@ -18,6 +18,7 @@ import { useLanguage } from "@/i18n";
 import { type MenuItem, ORGANIZATION_MENU, REGION_MENU } from "@/menu";
 import { AccountPage } from "@/pages/account";
 import { AuditPage } from "@/pages/audit";
+import { AddModelPage, ModelDetailPage, mayAddModels } from "@/pages/catalog";
 import { ForgotPasswordPage } from "@/pages/forgot-password";
 import { ComingLater, NotFound, OrganizationHome, RegionHome } from "@/pages/home";
 import { InvitationPage } from "@/pages/invitation";
@@ -27,6 +28,7 @@ import { OrganizationsPage } from "@/pages/organizations";
 import { PeoplePage } from "@/pages/people";
 import { ProjectPage } from "@/pages/project";
 import { ProjectsPage } from "@/pages/projects";
+import { RegionModelsPage } from "@/pages/region-models";
 import { SecondStepPage } from "@/pages/second-step";
 import { SettingsPage } from "@/pages/settings";
 import { ProtectAccountPage, SetupCodePage, SetupEmergencyPage, SetupPage } from "@/pages/setup";
@@ -256,6 +258,50 @@ const teamPage = createRoute({
   },
 });
 
+/** A page of the organization that needs a permission the person may not have. */
+function allowedIn(org: Organization, page: MenuItem["key"]): boolean {
+  return menuIn(org).some((s) => s.items.some((i) => i.key === page));
+}
+
+const addModelPage = createRoute({
+  getParentRoute: () => organization,
+  path: "models/add",
+  component: function AddModel() {
+    const { me, org } = useOrganizationPlace();
+    return (
+      <AppShell me={me} place={{ org, region: false }}>
+        {!org ? (
+          <Loading />
+        ) : mayAddModels(org) ? (
+          <AddModelPage me={me} org={org} />
+        ) : (
+          <Failed error={new ApiFailure(403, "not_allowed")} />
+        )}
+      </AppShell>
+    );
+  },
+});
+
+const modelPage = createRoute({
+  getParentRoute: () => organization,
+  path: "models/$deployment",
+  component: function Model() {
+    const { me, org } = useOrganizationPlace();
+    const { deployment } = modelPage.useParams();
+    return (
+      <AppShell me={me} place={{ org, region: false }}>
+        {!org ? (
+          <Loading />
+        ) : allowedIn(org, "models") ? (
+          <ModelDetailPage key={deployment} me={me} org={org} deploymentId={deployment} />
+        ) : (
+          <Failed error={new ApiFailure(403, "not_allowed")} />
+        )}
+      </AppShell>
+    );
+  },
+});
+
 const region = createRoute({
   getParentRoute: () => frame,
   path: "/region",
@@ -291,6 +337,8 @@ const regionPage = createRoute({
       <AppShell me={me} place={{ region: true }}>
         {page === "organizations" ? (
           <OrganizationsPage />
+        ) : page === "regionModels" ? (
+          <RegionModelsPage />
         ) : (
           <ComingLater title={t(`menu.${page}` as "menu.organizations")} />
         )}
@@ -316,7 +364,14 @@ const routes = root.addChildren([
   frame.addChildren([
     start,
     account,
-    organization.addChildren([organizationHome, organizationPage, projectPage, teamPage]),
+    organization.addChildren([
+      organizationHome,
+      addModelPage,
+      modelPage,
+      organizationPage,
+      projectPage,
+      teamPage,
+    ]),
     region.addChildren([regionHome, regionPage]),
   ]),
 ]);

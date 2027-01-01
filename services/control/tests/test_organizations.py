@@ -25,6 +25,7 @@ from conftest import (
     sign_in,
     signed_in_member,
     token,
+    trial_region,
     user_id_of,
 )
 from llm_control.database import Actor, Database
@@ -733,6 +734,42 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
         "/accounts/{provider_account}/credentials/{credential}/restore",
         {"json": {"reason": "x"}},
     ),
+    "listAllowedModels": ("GET", "/allowed-models", {}),
+    "listApprovedLocations": ("GET", "/locations", {}),
+    "discoverModels": ("POST", "/accounts/{provider_account}/discover", {}),
+    "listDeployments": ("GET", "/deployments", {}),
+    "createDeployment": (
+        "POST",
+        "/deployments",
+        {
+            "json": {
+                "account_id": "{provider_account}",
+                "model_id": "{model}",
+                "provider_model_name": "x",
+                "accepts_formats": ["chat_completions"],
+                "processing_location": "this-computer",
+            }
+        },
+    ),
+    "getDeployment": ("GET", "/deployments/{deployment}", {}),
+    "changeDeployment": (
+        "PATCH",
+        "/deployments/{deployment}",
+        {"json": {"status": "disabled"}, "headers": {"If-Match": "x"}},
+    ),
+    "removeDeployment": ("DELETE", "/deployments/{deployment}", {}),
+    "listAbilityTests": ("GET", "/deployments/{deployment}/ability-tests", {}),
+    "testAbilities": ("POST", "/deployments/{deployment}/ability-tests", {}),
+    "listProjectModels": ("GET", "/projects/{project}/models", {}),
+    "allowProjectModel": ("POST", "/projects/{project}/models", {"json": {"model_id": "{model}"}}),
+    "removeProjectModel": ("DELETE", "/projects/{project}/models/{model}", {}),
+    "listPrices": ("GET", "/prices", {}),
+    "proposeContractPrice": (
+        "POST",
+        "/prices",
+        {"json": {"model_id": "{model}", "source": "x", "lines": [{"unit": "input_token", "usd_per_million": "1"}]}},
+    ),
+    "approveContractPrice": ("POST", "/prices/{price}/approve", {}),
     "listAuditEvents": ("GET", "/audit-events", {"headers": {"Accept": "text/csv"}}),
     "verifyAudit": ("POST", "/audit-events/verify", {}),
 }
@@ -799,8 +836,32 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
             " created_by) values (%s, %s, %s, %s, 'previous', now(), %s)",
             [b, credential, provider_account, f"provider-account-{provider_account}/{'0' * 32}", user],
         )
+    # B's connected model and its price, on the test model, in a trial copy.
+    trial_region(services, database)
+    deployment, price = str(uuid.uuid4()), str(uuid.uuid4())
+    with services.connect(database[0]) as c:
+        (model,) = c.execute("select id from catalog.models where name = 'test-chat'").fetchone() or ()
+        c.execute("insert into gateway.organization_models (organization_id, model_id) values (%s, %s)", [b, model])
+        c.execute(
+            "insert into gateway.deployments (organization_id, id, account_id, model_id, provider_model_name,"
+            " accepts_formats, processing_location) values (%s, %s, %s, %s, 'test-chat', '{chat_completions}',"
+            " 'this-computer')",
+            [b, deployment, provider_account, model],
+        )
+        c.execute(
+            "insert into gateway.project_models (organization_id, project_id, model_id) values (%s, %s, %s)",
+            [b, project, model],
+        )
+        c.execute(
+            "insert into catalog.price_versions (id, model_id, organization_id, valid_during, basis, source,"
+            " proposed_by) values (%s, %s, %s, tstzrange(now() + interval '1 day', null), 'contract_price', 'x', %s)",
+            [price, model, b, user],
+        )
     names = {
         "provider": str(provider),
+        "model": str(model),
+        "deployment": deployment,
+        "price": price,
         "subscription": subscription,
         "provider_account": provider_account,
         "credential": credential,
@@ -833,6 +894,25 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
     )
     assert r.status_code == 404
     assert a_admin.get(ORG.format(a) + "/subscriptions").json()["items"] == []
+    # B's connected model, its tests, its price and its account, asked for at A's own address.
+    for method, path in (
+        ("GET", f"/deployments/{deployment}"),
+        ("DELETE", f"/deployments/{deployment}"),
+        ("GET", f"/deployments/{deployment}/ability-tests"),
+        ("POST", f"/deployments/{deployment}/ability-tests"),
+        ("POST", f"/accounts/{provider_account}/discover"),
+        ("GET", f"/projects/{project}/models"),
+        ("DELETE", f"/projects/{project}/models/{model}"),
+    ):
+        assert a_admin.request(method, ORG.format(a) + path).status_code == 404, path
+    a_finance, _ = signed_in_member(control, services, database, a, "finance_admin")
+    assert a_finance.post(ORG.format(a) + f"/prices/{price}/approve").status_code == 404
+    _, _, made = TRIES["createDeployment"]
+    r = a_admin.post(ORG.format(a) + "/deployments", **fill(made, names))
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "account_id")
+    assert a_admin.get(ORG.format(a) + "/deployments").json()["items"] == []
+    assert price not in {p["id"] for p in a_admin.get(ORG.format(a) + "/prices").json()["items"]}
+    assert a_admin.get(ORG.format(a) + "/allowed-models").json()["items"] == []
 
     # And B's things are still all there, unchanged.
     assert b_admin.get(ORG.format(b) + f"/members/{user}").json()["status"] == "active"

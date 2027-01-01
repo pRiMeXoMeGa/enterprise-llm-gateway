@@ -26,6 +26,7 @@ from conftest import (
     OpenAIStandIn,
     Person,
     Services,
+    TestModelServer,
     address,
     api_routes,
     app_code,
@@ -37,6 +38,7 @@ from conftest import (
     migrated,
     owner_row,
     token,
+    trial_region,
     vault,
 )
 
@@ -51,6 +53,7 @@ NOT_A_CHANGE = {
     "createMicrosoftTenant": "starts the trip to Microsoft; finishMicrosoftSignIn saves the approval",
     "linkMicrosoft": "starts the trip to Microsoft; finishMicrosoftSignIn saves the link",
     "openSetupLink": "only checks the link; createFirstOwner uses it up",
+    "discoverModels": "only asks the account which models it offers, and compares; nothing is kept",
 }
 # Reading operations that still change something: the return from Microsoft and the trip to it.
 CHANGING_READS = {"finishMicrosoftSignIn", "startMicrosoftSignIn"}
@@ -111,6 +114,7 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
     tmp_path: Path,
     microsoft: MicrosoftStandIn,
     openai: OpenAIStandIn,
+    test_model: TestModelServer,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -382,6 +386,123 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
     )
     log.do("removeAccount", lambda: admin.delete(a))
     log.do("removeSubscription", lambda: admin.delete(p))
+
+    # Models ----------------------------------------------------------------------------------------------------------
+    trial_region(services, database)
+    region = "/api/v1/region"
+    chat = next(m for m in admin.get("/api/v1/models", params={"search": "test-chat"}).json()["items"])
+    lab = log.do(
+        "createProvider", lambda: owner.post(region + "/providers", json={"code": "made-up-lab", "name": "Lab"})
+    )
+    log.do(
+        "changeProvider",
+        lambda: owner.patch(
+            region + f"/providers/{lab.json()['id']}",
+            json={"name": "Made-up lab"},
+            headers={"If-Match": lab.json()["etag"]},
+        ),
+    )
+    test_provider = next(x["id"] for x in providers if x["code"] == "test-model")
+    small = log.do(
+        "addCatalogModel",
+        lambda: owner.post(
+            region + "/models",
+            json={"provider_id": test_provider, "name": "test-small", "made_by": "Test model", "kind": "chat"},
+        ),
+    ).json()
+    log.do(
+        "changeCatalogModel",
+        lambda: owner.patch(
+            region + f"/models/{small['id']}", json={"lifecycle": "available"}, headers={"If-Match": small["etag"]}
+        ),
+    )
+    log.do(
+        "setCapabilities",
+        lambda: owner.post(region + f"/models/{small['id']}/capabilities", json={"context_tokens": 32000}),
+    )
+    log.do(
+        "replaceOrganizationModels",
+        lambda: owner.put(region + f"/organizations/{org}/models", json=[chat["id"], small["id"]]),
+    )
+    sub = log.do(
+        "createSubscription",
+        lambda: admin.post(o + "/subscriptions", json={"provider_id": test_provider, "name": "Test model"}),
+    )
+    made = log.do(
+        "createAccount",
+        lambda: admin.post(
+            o + "/accounts",
+            json={
+                "subscription_id": sub.json()["id"],
+                "name": "Test model",
+                "connection_type": "test_model",
+                "sign_in_method": "private_network",
+                "is_self_hosted": True,
+                "plain_http": True,
+                "endpoint_host": test_model.host,
+                "base_path": "/v1",
+                "owner_id": me,
+            },
+        ),
+    )
+    log.do("discoverModels", lambda: admin.post(o + f"/accounts/{made.json()['id']}/discover"))
+    deployment = log.do(
+        "createDeployment",
+        lambda: admin.post(
+            o + "/deployments",
+            json={
+                "account_id": made.json()["id"],
+                "model_id": small["id"],
+                "provider_model_name": "test-small",
+                "accepts_formats": ["chat_completions"],
+                "processing_location": "this-computer",
+            },
+        ),
+    )
+    d = o + f"/deployments/{deployment.json()['id']}"
+    log.do("testAbilities", lambda: admin.post(d + "/ability-tests"))
+    # The platform owner proposes a price; the admin, now also a finance admin, is the second person.
+    price = log.do(
+        "proposeContractPrice",
+        lambda: owner.post(
+            o + "/prices",
+            json={
+                "model_id": small["id"],
+                "basis": "internal_rate",
+                "source": "Our rate",
+                "lines": [{"unit": "input_token", "usd_per_million": "0.10"}],
+            },
+        ),
+    )
+    log.do(
+        "createRoleAssignment",
+        lambda: owner.post(o + "/role-assignments", json={"user_id": me, "role_code": "finance_admin"}),
+    )
+    log.do("approveContractPrice", lambda: admin.post(o + f"/prices/{price.json()['id']}/approve"))
+    public = log.do(
+        "proposePublicPrice",
+        lambda: owner.post(
+            region + "/prices",
+            json={
+                "model_id": chat["id"],
+                "source": "The provider's price page",
+                "lines": [{"unit": "input_token", "usd_per_million": "2"}],
+            },
+        ),
+    )
+    with services.connect(database[0]) as c:  # a second platform owner, for the second person
+        c.execute("insert into identity.platform_owners (user_id) values (%s)", [me])
+    log.do("approvePublicPrice", lambda: admin.post(region + f"/prices/{public.json()['id']}/approve"))
+    with services.connect(database[0]) as c:
+        c.execute("delete from identity.platform_owners where user_id = %s", [me])
+    etag = admin.get(d).headers["etag"]
+    log.do("changeDeployment", lambda: admin.patch(d, json={"status": "preview"}, headers={"If-Match": etag}))
+    log.do(
+        "allowProjectModel",
+        lambda: admin.post(o + f"/projects/{project.json()['id']}/models", json={"model_id": small["id"]}),
+    )
+    log.do("removeProjectModel", lambda: admin.delete(o + f"/projects/{project.json()['id']}/models/{small['id']}"))
+    log.do("removeDeployment", lambda: admin.delete(d))
     log.do("verifyAudit", lambda: admin.post(o + "/audit-events/verify"))
 
     # A person's own account ------------------------------------------------------------------------------------------

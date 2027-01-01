@@ -45,7 +45,13 @@ class Outgoing:
     """A mail to send once the answer has gone out."""
 
     kind: Literal[
-        "verify_email", "already_registered", "reset_password", "choose_password", "emergency_sign_in", "invitation"
+        "verify_email",
+        "already_registered",
+        "reset_password",
+        "choose_password",
+        "emergency_sign_in",
+        "invitation",
+        "model_retired",
     ]
     to: str
     token: str | None = None  # None for already_registered, which links to the reset page without one

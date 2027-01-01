@@ -20,6 +20,7 @@ The [build plan](../build-plan/README.md) says what a step **should** build. The
 | 1.12 | The website, signing in, and your own account | [step-01.12.md](step-01.12.md) |
 | 1.13 | Pages for people, projects, teams, settings and the audit log | [step-01.13.md](step-01.13.md) |
 | 1.14 | Provider accounts and their secrets, kept safe and changed without stopping | [step-01.14.md](step-01.14.md) |
+| 1.15 | Models: finding them, testing what they can do, pricing them with a second person, and retiring them | [step-01.15.md](step-01.15.md) |
 
 A new file is added at the end of every step, named after the step: `step-01.09.md`, `step-01.10.md` and so on.
 
