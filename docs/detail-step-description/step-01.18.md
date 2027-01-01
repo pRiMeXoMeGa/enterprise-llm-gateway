@@ -1,6 +1,6 @@
 # Step 1.18: API keys and tokens
 
-**Finished:** January 1, 2027 · **Pull request:** to come · **Plan:** [release 1, step 1.18](../build-plan/release-1.md#118-api-keys-and-tokens)
+**Finished:** January 1, 2027 · **Pull request:** [#116](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/116) · **Plan:** [release 1, step 1.18](../build-plan/release-1.md#118-api-keys-and-tokens)
 
 ## In one sentence
 
