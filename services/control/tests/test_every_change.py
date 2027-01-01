@@ -81,7 +81,14 @@ class Ledger:
         self.seen: set[str] = set()
 
     def total(self) -> int:
-        (n,) = owner_row(self.services, self.database, "select count(*) from ops.audit_events", [])
+        # Publishing settings follows a change in the background with entries of its own, checked in
+        # test_publishing.py. They are not the call's own entries, so they are not counted here.
+        (n,) = owner_row(
+            self.services,
+            self.database,
+            "select count(*) from ops.audit_events where not (actor_kind = 'system' and action = 'settings.publish')",
+            [],
+        )
         return int(n)
 
     def do(self, name: str, call: Callable[[], Any], entries: int = 1) -> Any:

@@ -29,6 +29,8 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
 
+from llm_shared.published_settings import new_key_pair
+
 if TYPE_CHECKING:
     from llm_shared.secret_store import LocalSecretStore
 
@@ -167,12 +169,19 @@ def control_env(folder: Path, **extra: str) -> dict[str, str]:
         "PLATFORM_DATABASE_PASSWORD_FILE": write_secret(folder, "app_platform", "made-up-z"),
         "SIGN_IN_DATABASE_PASSWORD_FILE": write_secret(folder, "app_sign_in", "made-up-s"),
         "SESSION_KEY_FILE": write_secret(folder, "session_key", "made-up-session-key-" + "0123456789abcdef"),
+        "SETTINGS_SIGNING_KEY_FILE": write_secret(folder, "settings_signing_key", SIGNING_KEY.get_secret_value()),
+        # For the Gateway, when a test starts it with these settings.
+        "SETTINGS_PUBLIC_KEY_FILE": write_secret(folder, "settings_public_key", SIGNING_PUBLIC_KEY),
         "SECRET_STORE_KEY_FILE": write_secret(folder, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
         "SECRET_STORE_PATH": str(folder / "secrets.json"),
         "REGION_FILE": str(region),
         "PUBLIC_URL": "https://uae.example.com",
         **extra,
     }
+
+
+# The signing key of published settings in every test, so a test can check versions with its public half.
+SIGNING_KEY, SIGNING_PUBLIC_KEY = new_key_pair()
 
 
 # People who sign in to Control ---------------------------------------------------------------------------------------

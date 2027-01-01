@@ -33,6 +33,16 @@ Step 5 happens in a single visit to the fast store. Either everything is reserve
 - **What a version holds:** keys as fingerprints, projects, teams, routes, models, prices, limits, budgets and tag rules. Provider secrets are never included, only their address in the vault.
 - **Provider secrets:** read from the vault when needed and kept in memory for at most 5 minutes.
 
+How it is built, from step 1.17:
+
+- **When:** after every saved change of an organization. If nothing the Gateway uses changed, no new version is made. Every 30 seconds Control also goes through all organizations, so a change that could not be sent at once follows soon.
+- **The signature:** Ed25519. The key is made at the first start, and only Control gets it. Each Gateway copy gets the public half, so a stolen copy cannot make a version of its own. A copy can trust more than one public key while a key is being changed.
+- **What is signed:** the organization, the version number and the settings. So no version can be sent to another organization or under another number. An older version never replaces a newer one.
+- **A company that is not active:** its version holds only its status, so its calls stop.
+- **In Valkey:** each organization's newest version, a list of the newest version numbers, and a channel that tells the copies. Each copy reports every few seconds which version it uses and which it refused.
+- **Which copy uses which:** the Gateway has no database login, so the Worker writes each change of version into `ops.gateway_instances`, with an audit entry, and raises one alert for each refused version.
+- **On one computer:** two Gateway copies run, each with its own folder for the copy on disk.
+
 ## Budgets
 
 ### Which budgets apply

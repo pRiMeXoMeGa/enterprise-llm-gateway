@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from conftest import Services, write_secret
 from llm_gateway.app import create_app
 from llm_gateway.settings import GatewaySettings
+from llm_shared.published_settings import new_key_pair
 from llm_shared.secret_store import new_key
 from llm_shared.settings import SettingsError, load
 
@@ -18,6 +19,8 @@ def store(tmp_path: Path) -> dict[str, str]:
     return {
         "SECRET_STORE_KEY_FILE": write_secret(tmp_path, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
         "SECRET_STORE_PATH": str(tmp_path / "secrets.json"),
+        "SETTINGS_PUBLIC_KEY_FILE": write_secret(tmp_path, "settings_public_key", new_key_pair()[1]),
+        "SETTINGS_FOLDER": str(tmp_path / "settings"),
     }
 
 
@@ -38,6 +41,7 @@ def test_the_gateway_refuses_to_start_without_its_secrets() -> None:
     assert caught.value.problems == [
         "SECRET_STORE_KEY_FILE is not set. It must name a file that holds the secret.",
         "VALKEY_PASSWORD_FILE is not set. It must name a file that holds the secret.",
+        "SETTINGS_PUBLIC_KEY_FILE is not set. It must name a file that holds the secret.",
     ]
 
 

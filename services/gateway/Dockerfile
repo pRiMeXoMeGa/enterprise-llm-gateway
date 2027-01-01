@@ -14,7 +14,8 @@ RUN uv sync --locked --no-dev --no-editable --package llm-gateway-service
 FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 RUN python -m pip uninstall --yes --quiet pip  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /app/.venv /app/.venv
-# The secret store's folder, owned by the service user so a new volume starts with the right owner.
-RUN mkdir -p /var/lib/llm-vault && chown 10001:10001 /var/lib/llm-vault
+# The secret store's folder and the folder of the last good settings, owned by the service user so a new
+# volume starts with the right owner.
+RUN mkdir -p /var/lib/llm-vault /var/lib/llm-gateway/settings && chown -R 10001:10001 /var/lib/llm-vault /var/lib/llm-gateway
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001

@@ -338,6 +338,54 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   const calculator = admin.getByRole("heading", { name: en.prices.calculator }).locator("..").locator("..");
   await expect(calculator.getByText("$1.20")).toBeVisible();
 
+  // Step 1.17 is done when a change in the website reaches both Gateway copies within 5 seconds. The change is
+  // made in the website; the copies are watched through Control, which hears from each copy what it uses.
+  const org = /\/organizations\/([0-9a-f-]{36})/.exec(admin.url())?.[1];
+  expect(org).toBeTruthy();
+  const inUse = async () => {
+    const [versions, copies] = await Promise.all(
+      ["settings-releases?limit=1", "gateway-instances"].map(async (what) =>
+        (await admin.request.get(`/api/v1/organizations/${org}/${what}`)).json(),
+      ),
+    );
+    const newest = (versions as { items: { version: number }[] }).items[0]?.version;
+    const used = (copies as { items: { instance_name: string; settings_version: number }[] }).items;
+    return { newest, used: Object.fromEntries(used.map((c) => [c.instance_name, c.settings_version])) };
+  };
+  await expect
+    .poll(async () => Object.keys((await inUse()).used).sort(), { timeout: 30_000 })
+    .toEqual(["gateway-1", "gateway-2"]);
+  const before = (await inUse()).newest ?? 0;
+  await admin.getByRole("link", { name: en.menu.projects }).first().click();
+  await admin.getByRole("button", { name: en.projects.newProject }).click();
+  const another = admin.getByRole("dialog", { name: en.projects.newProject });
+  await another.getByLabel(en.common.name, { exact: true }).fill("Invoices");
+  const changed = Date.now();
+  await another.getByRole("button", { name: en.projects.create }).click();
+  await expect
+    .poll(
+      async () => {
+        const now = await inUse();
+        return (
+          (now.newest ?? 0) > before &&
+          now.used["gateway-1"] === now.newest &&
+          now.used["gateway-2"] === now.newest
+        );
+      },
+      { timeout: 5_000, intervals: [100] },
+    )
+    .toBe(true);
+  expect(Date.now() - changed).toBeLessThan(5_000);
+  // The settings page shows it too.
+  const { newest } = await inUse();
+  await admin.getByRole("link", { name: en.menu.settings }).first().click();
+  const copiesShown = admin.getByRole("table", { name: en.settings.copies });
+  for (const copy of ["gateway-1", "gateway-2"]) {
+    await expect(copiesShown.getByRole("row").filter({ hasText: copy })).toContainText(
+      en.settings.version.replace("{{version}}", String(newest)),
+    );
+  }
+
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);
   expect(blocked).toEqual([]);

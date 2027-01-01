@@ -76,27 +76,49 @@ services:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: migrate } }
     depends_on: { postgres: { condition: service_healthy } }
 
-  # Answers AI calls. It has no database login.
+  # Answers AI calls. It has no database login. Two copies run, as in a region, so that a change of settings
+  # is seen to reach every copy. Each keeps the last good settings on its own disk.
   gateway:
     <<: *service
     build: { context: ., dockerfile: services/gateway/Dockerfile }
     image: llm-gateway/gateway:local
     command: ["python", "-m", "llm_gateway"]
-    environment:
+    environment: &gateway-settings
       <<: *settings
+      GATEWAY_NAME: gateway-1
       VALKEY_PASSWORD_FILE: /run/secrets/llm/valkey_password
       SECRET_STORE_KEY_FILE: /run/secrets/llm/vault_key
+      SETTINGS_PUBLIC_KEY_FILE: /run/secrets/llm/settings_public_key
       SECRET_STORE: ${SECRET_STORE:-local}
       AZURE_KEY_VAULT_URL: ${AZURE_KEY_VAULT_URL:-}
       AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: gateway } }
       - { type: volume, source: vault, target: /var/lib/llm-vault, read_only: true }  # it can only read secrets
+      - { type: volume, source: gateway-1-settings, target: /var/lib/llm-gateway }
     ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
     healthcheck:
       <<: *ready
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
     depends_on: { valkey: { condition: service_healthy } }
+
+  # The second copy. It is reached only inside this computer until a step puts a load balancer in front.
+  gateway-2:
+    <<: *service
+    image: llm-gateway/gateway:local
+    pull_policy: never  # the same image as the first copy
+    command: ["python", "-m", "llm_gateway"]
+    environment:
+      <<: *gateway-settings
+      GATEWAY_NAME: gateway-2
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: gateway } }
+      - { type: volume, source: vault, target: /var/lib/llm-vault, read_only: true }
+      - { type: volume, source: gateway-2-settings, target: /var/lib/llm-gateway }
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+    depends_on: { valkey: { condition: service_healthy }, gateway: { condition: service_started } }
 
   control:
     <<: *service
@@ -110,6 +132,7 @@ services:
       PLATFORM_DATABASE_PASSWORD_FILE: /run/secrets/llm/app_platform
       SIGN_IN_DATABASE_PASSWORD_FILE: /run/secrets/llm/app_sign_in
       SESSION_KEY_FILE: /run/secrets/llm/session_key
+      SETTINGS_SIGNING_KEY_FILE: /run/secrets/llm/settings_signing_key
       TRUST_PROXY: "true"  # Control is reached only through the website, which passes the caller's address
       SIGN_IN_SLOW_AFTER: ${SIGN_IN_SLOW_AFTER:-3}
       SIGN_IN_LOCK_AFTER: ${SIGN_IN_LOCK_AFTER:-10}
@@ -217,3 +240,5 @@ volumes:
   audit-fingerprints:
   postgres-data:
   valkey-data:
+  gateway-1-settings:  # each Gateway copy's last good settings, so it can start while Valkey is away
+  gateway-2-settings:

@@ -191,6 +191,20 @@ test("settings show the region, which cannot change, and the company sign-in", a
   expect(api.calls.some((c) => c.method === "POST" && c.path.endsWith("/domains"))).toBe(true);
 });
 
+test("settings show which version of the settings each Gateway copy uses", async ({ page }, info) => {
+  await open(page, at("settings"));
+  // A table on a computer, a list of cards on a phone.
+  const [shape, item] =
+    info.project.name === "phone" ? (["list", "listitem"] as const) : (["table", "row"] as const);
+  const copies = page.getByRole(shape, { name: en.settings.copies });
+  await expect(copies.getByRole(item).filter({ hasText: "gateway-1" })).toContainText("Version 4");
+  await expect(copies.getByRole(item).filter({ hasText: "gateway-2" })).toContainText("Version 3");
+  const versions = page.getByRole(shape, { name: en.settings.versions });
+  await expect(versions.getByRole(item).filter({ hasText: "Version" })).toHaveCount(
+    info.project.name === "phone" ? 2 : 3,
+  );
+});
+
 test("a platform owner sees the warning until there are two emergency accounts", async ({ page }) => {
   await open(page, at("settings"), "owner");
   await expect(page.getByText(en.settings.needTwo_one)).toBeVisible();

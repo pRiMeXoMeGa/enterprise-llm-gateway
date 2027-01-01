@@ -10,6 +10,10 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from pydantic import SecretStr
+
+from llm_shared.published_settings import Signer, new_key_pair
+
 # One database login for each part. They are created by schema.sql without a password; migrate gives each one.
 LOGINS = ("app_sign_in", "app_control", "app_worker", "app_reporting", "app_platform", "app_prompt_reader")
 CONTROL_LOGINS = ("app_sign_in", "app_control", "app_reporting", "app_platform", "app_prompt_reader")
@@ -49,6 +53,10 @@ def create_secrets(root: Path) -> None:
     logins = {login: _existing_or_new(root / "migrate" / login) for login in LOGINS}
     vault_key = _existing_or_new(root / "control" / "vault_key", _new_key)
     session_key = _existing_or_new(root / "control" / "session_key")
+    # Signs published settings. Only Control has it; the Gateway gets the public half.
+    signing_key = _existing_or_new(
+        root / "control" / "settings_signing_key", lambda: new_key_pair()[0].get_secret_value()
+    )
 
     files = {
         "postgres/password": owner,
@@ -59,6 +67,8 @@ def create_secrets(root: Path) -> None:
         "control/vault_key": vault_key,
         "control/valkey_password": valkey,
         "control/session_key": session_key,
+        "control/settings_signing_key": signing_key,
+        "gateway/settings_public_key": Signer(SecretStr(signing_key)).public_key,
         "worker/valkey_password": valkey,
         "worker/app_worker": logins["app_worker"],
         **{f"migrate/{login}": value for login, value in logins.items()},

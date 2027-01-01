@@ -154,6 +154,7 @@ export function SettingsPage({ me, org }: { me: NonNullable<Me>; org: Organizati
         </div>
       </form>
       <CompanySignIn org={org} canEdit={canSignIn} />
+      {org.permissions.includes("settings.read") && <Published org={org} />}
       {me.platform_owner && <EmergencyAccounts />}
       <Section title={t("settings.kept")} text={t("settings.keptText")}>
         <div className="grid gap-3">
@@ -484,6 +485,90 @@ function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }
       )}
       <FormMessage error={error} />
       {confirmDialog}
+    </Section>
+  );
+}
+
+/** The settings the Gateway uses: each published version, and which one each copy uses now. From step 1.17. */
+function Published({ org }: { org: Organization }) {
+  const { t } = useTranslation();
+  const { moment } = useDates();
+  const path = { organization_id: org.id };
+  // Looked at again every few seconds, so a change is seen to reach each copy.
+  const copies = useQuery({
+    queryKey: ["org", org.id, "gateway-instances"],
+    queryFn: () =>
+      call(
+        api.GET("/organizations/{organization_id}/gateway-instances", {
+          params: { path, query: { limit: 50 } },
+        }),
+      ),
+    refetchInterval: 5000,
+  });
+  const versions = useQuery({
+    queryKey: ["org", org.id, "settings-releases"],
+    queryFn: () =>
+      call(
+        api.GET("/organizations/{organization_id}/settings-releases", {
+          params: { path, query: { limit: 5 } },
+        }),
+      ),
+    refetchInterval: 5000,
+  });
+  const newest = versions.data?.items[0]?.version;
+  return (
+    <Section title={t("settings.published")} text={t("settings.publishedText")}>
+      {copies.isPending || versions.isPending ? (
+        <Loading rows={2} />
+      ) : copies.isError || versions.isError ? (
+        <Failed error={copies.error ?? versions.error} />
+      ) : (
+        <div className="grid gap-4">
+          {copies.data.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("settings.noCopies")}</p>
+          ) : (
+            <DataTable
+              caption={t("settings.copies")}
+              rows={copies.data.items}
+              rowKey={(c) => c.instance_name}
+              columns={[
+                { key: "name", title: t("settings.copy"), cell: (c) => c.instance_name },
+                {
+                  key: "version",
+                  title: t("settings.inUse"),
+                  cell: (c) => (
+                    <Badge tone={c.settings_version === newest ? "good" : "quiet"}>
+                      {t("settings.version", { version: c.settings_version })}
+                    </Badge>
+                  ),
+                },
+                { key: "since", title: t("settings.since"), cell: (c) => moment(c.confirmed_at) },
+              ]}
+            />
+          )}
+          {versions.data.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("settings.noVersions")}</p>
+          ) : (
+            <DataTable
+              caption={t("settings.versions")}
+              rows={versions.data.items}
+              rowKey={(v) => String(v.version)}
+              columns={[
+                {
+                  key: "version",
+                  title: t("settings.versionTitle"),
+                  cell: (v) => t("settings.version", { version: v.version }),
+                },
+                {
+                  key: "published",
+                  title: t("settings.publishedAt"),
+                  cell: (v) => (v.published_at ? moment(v.published_at) : t("settings.notPublished")),
+                },
+              ]}
+            />
+          )}
+        </div>
+      )}
     </Section>
   );
 }
