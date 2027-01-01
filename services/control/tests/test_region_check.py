@@ -43,7 +43,7 @@ def problems(db: Database, region: str = "uae", url: AnyHttpUrl = LOCAL) -> list
 
 
 @pytest.mark.services
-def test_the_first_start_writes_the_region_row_with_an_audit_entry(
+def test_the_first_start_writes_the_region_row_and_the_trial_place_with_audit_entries(
     services: Services, tmp_path: Path, fresh_database: str
 ) -> None:
     db = platform(services, fresh_database, migrated(services, fresh_database, tmp_path / "logins"))
@@ -57,8 +57,24 @@ def test_the_first_start_writes_the_region_row_with_an_audit_entry(
             ("uae", "http://localhost:8080", "Asia/Dubai", "AED", True)
         ]
         assert c.execute(
-            "select organization_id, actor_kind, action, after_value->>'code' from ops.audit_events"
-        ).fetchall() == [(None, "system", "region.create", "uae")]
+            "select organization_id, actor_kind, action, after_value->>'code' from ops.audit_events order by position"
+        ).fetchall() == [
+            (None, "system", "region.create", "uae"),
+            (None, "system", "location.create", "this-computer"),
+        ]
+        # A trial starts with the test model's place, "this computer", so the test model can be used at once.
+        assert c.execute("select code, trial_only from ops.approved_locations").fetchall() == [("this-computer", True)]
+
+
+@pytest.mark.services
+def test_a_copy_that_is_no_trial_gets_no_trial_place(services: Services, tmp_path: Path, fresh_database: str) -> None:
+    db = platform(services, fresh_database, migrated(services, fresh_database, tmp_path / "logins"))
+    try:
+        check_region(db, load_region("uae"), LOCAL, trial=False)
+    finally:
+        db.close()
+    with services.connect(fresh_database) as c:
+        assert c.execute("select count(*) from ops.approved_locations").fetchone() == (0,)
 
 
 @pytest.mark.services
@@ -80,7 +96,7 @@ def test_a_database_of_another_region_stops_the_start(services: Services, tmp_pa
         " 'https://other.example.com'. A copy never moves to another region."
     ]
     with services.connect(fresh_database) as c:
-        assert c.execute("select count(*) from ops.audit_events").fetchone() == (1,), "a refused start writes nothing"
+        assert c.execute("select count(*) from ops.audit_events").fetchone() == (2,), "a refused start writes nothing"
 
 
 @pytest.mark.services
@@ -93,9 +109,9 @@ def test_an_approved_location_outside_the_file_stops_the_start(
         with services.connect(fresh_database) as c:
             c.execute(
                 "insert into ops.approved_locations (code, description, checked_at, source_url)"
-                " values ('aws-eu-west-1', 'Amazon in Ireland', now(), 'https://example.com'),"
-                " ('this-computer', 'The test model', now(), 'https://example.com')"
+                " values ('aws-eu-west-1', 'Amazon in Ireland', now(), 'https://example.com')"
             )
+            c.execute("update ops.approved_locations set trial_only = false where code = 'this-computer'")
         found = problems(db)
     finally:
         db.close()

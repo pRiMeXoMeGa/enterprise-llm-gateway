@@ -1439,6 +1439,15 @@ $$;
 revoke execute on function gateway.credentials_due(timestamptz) from public;
 grant execute on function gateway.credentials_due(timestamptz) to app_control;
 
+-- Whether any company has connected a catalog model: yes or no, nothing else. The platform owner may not change
+-- the provider, kind or name of a model in use.
+create function catalog.model_is_connected(model uuid) returns boolean
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select exists (select from gateway.deployments d where d.model_id = model)
+$$;
+revoke execute on function catalog.model_is_connected(uuid) from public;
+grant execute on function catalog.model_is_connected(uuid) to app_platform;
+
 -- Proving a domain removes other organizations' unproved claims to it. Only the organization that proved it may.
 create function tenancy.remove_unproved_claims(claimed citext) returns int
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$

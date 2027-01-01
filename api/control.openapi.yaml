@@ -3369,6 +3369,10 @@ paths:
       - Providers and models
       summary: Look for models in an account
       x-permission: providers.manage
+      description: 'Asks the account which models it offers now and compares them with the catalog. new: not in the catalog,
+        so the platform owner adds it first. not_allowed: in the catalog, but not chosen for this organization. not_yet: a
+        kind that comes in a later release. ready: can be connected. in_use: connected. missing: connected, but the account
+        no longer offers it. Nothing is saved. 409 account_off, not_allowed_here or provider_refused.'
       parameters:
       - name: organization_id
         in: path
@@ -3381,8 +3385,53 @@ paths:
         schema:
           type: string
       responses:
-        '202':
+        '200':
           description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                      - name
+                      - state
+                      - model_id
+                      - kind
+                      - deployment_id
+                      properties:
+                        name:
+                          type: string
+                        state:
+                          type: string
+                          enum:
+                          - new
+                          - not_allowed
+                          - not_yet
+                          - ready
+                          - in_use
+                          - missing
+                        model_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        kind:
+                          type:
+                          - string
+                          - 'null'
+                        deployment_id:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/accounts/{account_id}/credentials:
@@ -3730,7 +3779,10 @@ paths:
       - Providers and models
       summary: Test what a model can do
       x-permission: models.manage
-      description: Runs short test calls for each ability. They are recorded as test calls, not as usage.
+      description: 'Runs one short call for each ability: chat, streaming, tools, images, documents, fixed answer format and
+        thinking levels, or one embedding. An ability works only when the answer shows the model used it. They are recorded
+        as test calls, not as usage. An answer that the model no longer exists marks it retired at once, and the account''s
+        owner is told by email.'
       parameters:
       - name: organization_id
         in: path
@@ -3743,8 +3795,56 @@ paths:
         schema:
           type: string
       responses:
-        '202':
+        '200':
           description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AbilityTest'
+        default:
+          $ref: '#/components/responses/Error'
+  /organizations/{organization_id}/locations:
+    get:
+      operationId: listApprovedLocations
+      tags:
+      - Providers and models
+      summary: List the places models may answer from
+      x-permission: models.read
+      description: The places the platform owner approved for the region. A connected model names one of them.
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                - next_cursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Location'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/allowed-models:
@@ -8831,6 +8931,7 @@ components:
       - id
       - code
       - name
+      - etag
       properties:
         id:
           type: string
@@ -8843,6 +8944,9 @@ components:
           type:
           - string
           - 'null'
+        etag:
+          type: string
+          description: Send it back in If-Match when changing the record.
     ProviderInput:
       type: object
       additionalProperties: false
@@ -8882,6 +8986,8 @@ components:
       - kind
       - lifecycle
       - first_seen_at
+      - etag
+      - capabilities
       properties:
         id:
           type: string
@@ -8935,7 +9041,10 @@ components:
           - 'null'
           format: date-time
         capabilities:
-          type: object
+          type:
+          - object
+          - 'null'
+          description: What it can do now. Null when nothing is recorded for now.
           properties:
             valid_during:
               type: object
@@ -8974,6 +9083,9 @@ components:
               type:
               - string
               - 'null'
+        etag:
+          type: string
+          description: Send it back in If-Match when changing the record.
     ModelInput:
       type: object
       additionalProperties: false
@@ -9126,19 +9238,15 @@ components:
     CapabilitiesInput:
       type: object
       additionalProperties: false
-      required:
-      - valid_during
+      required: []
       properties:
         valid_during:
           type: object
+          additionalProperties: false
+          description: From when, now or later. Without from, it starts now.
           properties:
             from:
               type: string
-              format: date-time
-            until:
-              type:
-              - string
-              - 'null'
               format: date-time
         context_tokens:
           type:
@@ -9281,7 +9389,6 @@ components:
       additionalProperties: false
       required:
       - model_id
-      - valid_during
       - source
       - lines
       properties:
@@ -9312,6 +9419,8 @@ components:
           - contract_price
           - internal_rate
           - provider_price
+          description: provider_price for a public price; contract_price (the default) or internal_rate, the rate of a model
+            we host, for an organization.
         source:
           type: string
         lines:
@@ -9663,6 +9772,8 @@ components:
       - accepts_formats
       - processing_location
       - status
+      - etag
+      - has_price
       properties:
         organization_id:
           type: string
@@ -9704,6 +9815,12 @@ components:
           - string
           - 'null'
           format: date-time
+        etag:
+          type: string
+          description: Send it back in If-Match when changing the record.
+        has_price:
+          type: boolean
+          description: An approved price covers this moment. Without one the model cannot be used.
     DeploymentInput:
       type: object
       additionalProperties: false
@@ -9722,6 +9839,7 @@ components:
           format: uuid
         provider_model_name:
           type: string
+          description: Exactly the name of the model in the catalog, with no line breaks.
         service_tier:
           type: string
         accepts_formats:
@@ -9733,11 +9851,9 @@ components:
         status:
           type: string
           enum:
-          - disabled
-          - enabled
-          - preview
-          - retired
           - waiting
+          - preview
+          - enabled
     DeploymentChange:
       type: object
       additionalProperties: false
@@ -9751,6 +9867,7 @@ components:
           format: uuid
         provider_model_name:
           type: string
+          description: Exactly the name of the model in the catalog, with no line breaks.
         service_tier:
           type: string
         accepts_formats:
@@ -9762,11 +9879,10 @@ components:
         status:
           type: string
           enum:
-          - disabled
-          - enabled
-          - preview
-          - retired
           - waiting
+          - preview
+          - enabled
+          - disabled
     ProjectModel:
       type: object
       required:

@@ -139,6 +139,8 @@ class Guard:
                 raise NOT_FOUND
             return Acting(me, actor, organization_id, frozenset({REGION}), True)
         if organization_id is None:
+            if need.permission == "signed_in":  # the same for every signed-in person, such as the model catalog
+                return Acting(me, actor, None, frozenset(), owner)
             raise LookupError(f"{request.scope['route'].name!r} needs {need.permission} without an organization.")
         found = await asyncio.to_thread(self._permissions.of, me.user_id, organization_id)
         if found is None:

@@ -642,6 +642,57 @@ def openai(tmp_path_factory: pytest.TempPathFactory) -> Iterator[OpenAIStandIn]:
     thread.join(5)
 
 
+class TestModelServer:
+    """The built-in test model, running for real on this computer, as a server of our own without a key."""
+
+    __test__ = False  # not a test class, despite its name
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+        self.host = f"127.0.0.1:{port}"
+
+
+@pytest.fixture(scope="session")
+def test_model() -> Iterator[TestModelServer]:
+    import uvicorn
+
+    from llm_test_model.app import create_app
+    from llm_test_model.settings import TestModelSettings
+
+    server_of = TestModelServer(_free_port())
+    app = create_app(TestModelSettings(slow_seconds=0))
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=server_of.port, log_config=None, access_log=False)
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert server.started, "the test model did not start"
+    yield server_of
+    server.should_exit = True
+    thread.join(5)
+
+
+def trial_region(services: Services, database: tuple[str, Path]) -> None:
+    """Makes the copy a trial, as a first start with the test model does, with the place "this computer"."""
+    from llm_shared.region import TRIAL_LOCATION
+
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into ops.region (code, web_address, time_zone, currency, is_trial)"
+            " values ('uae', 'https://uae.example.com', 'Asia/Dubai', 'AED', true) on conflict do nothing"
+        )
+        c.execute("update ops.region set is_trial = true")
+        c.execute(
+            "insert into ops.approved_locations (code, description, checked_at, source_url, trial_only)"
+            " values (%s, 'This computer, for trying the product only', now(), 'docs/architecture/regions.md', true)"
+            " on conflict do nothing",
+            [TRIAL_LOCATION],
+        )
+
+
 def vault(tmp_path: Path, *, writable: bool = False) -> LocalSecretStore:
     """The same secret store Control uses in this test, as the Gateway reads it: read only, unless asked."""
     from llm_shared.secret_store import LocalSecretStore

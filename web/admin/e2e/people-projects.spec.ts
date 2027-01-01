@@ -286,6 +286,21 @@ test("a platform owner creates an organization and brings back a suspended one",
   });
 });
 
+test("a platform owner makes a member of a company its finance admin", async ({ page }) => {
+  const api = await open(page, "/region/organizations", "owner");
+  api.confirmed = true;
+  const o = en.organizations;
+  const panel = page.getByRole("region", { name: o.finance });
+  await panel.getByLabel(o.company, { exact: true }).selectOption({ label: ORG.name });
+  await panel.getByLabel(o.person, { exact: true }).selectOption({ label: "Omar Example" });
+  await panel.getByRole("button", { name: o.makeFinance }).click();
+  await expect(panel.getByRole("status")).toHaveText(o.madeFinance.replace("{{name}}", "Omar Example"));
+  expect(api.calls.find((c) => c.method === "POST" && c.path.endsWith("/role-assignments"))?.body).toEqual({
+    user_id: FAKE.omar,
+    role_code: "finance_admin",
+  });
+});
+
 test("the account page names my roles", async ({ page }) => {
   await open(page, "/account", "project-admin");
   await expect(page.getByText(`${en.roles.project_admin.name}, ${en.account.oneProject}`)).toBeVisible();

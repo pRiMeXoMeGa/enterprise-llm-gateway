@@ -26,6 +26,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg.types.range import Range
 from redis.asyncio import Redis
 from sqlalchemy.pool import QueuePool
 
@@ -47,6 +48,14 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     # Control switches off, in the vault, old provider secrets ten minutes after they were replaced. It finds them
     # through gateway.credentials_due, which shows only where they are, and changes each in its own organization.
     "credentials.revoke_due": frozenset({"app_control"}),
+    # The model catalog that comes with a release, loaded at each start: only what is missing is added.
+    "catalog.load": frozenset({"app_platform"}),
+    # The model catalog is the same for the whole region, and every signed-in person may read it.
+    "catalog.read": frozenset({"app_control"}),
+    # The platform owner's catalog, the models each organization may use, and public prices.
+    "region.catalog": frozenset({"app_platform"}),
+    "region.organization_models": frozenset({"app_platform"}),
+    "region.prices": frozenset({"app_platform"}),
     # Accounts with email and password. People do not belong to an organization, so this work spans the region.
     "account.sign_up": frozenset({"app_sign_in"}),
     "account.verify_email": frozenset({"app_sign_in"}),
@@ -107,6 +116,24 @@ Unreachable = psycopg.OperationalError
 Taken = psycopg.errors.UniqueViolation
 # A row that another row still points to, or a reference to a row that does not exist.
 InUse = psycopg.errors.ForeignKeyViolation
+# Two periods of the same thing would overlap, and an exclusion rule of the table refused the row.
+Overlaps = psycopg.errors.ExclusionViolation
+# A period as the database keeps it, such as the time a price is valid.
+Period = Range
+
+
+def json_value(value: object) -> Jsonb:
+    """A value for a jsonb column, kept as it is."""
+    return Jsonb(value)
+
+
+def with_columns(template: LiteralString, columns: Sequence[str]) -> sql.Composed:
+    """A query whose column names the code chose from a fixed list: `{names}` becomes the names and `{values}`
+    one placeholder for each, both with a comma before each, so a template may already hold other columns."""
+    return sql.SQL(template).format(
+        names=sql.SQL("").join(sql.SQL(", ") + sql.Identifier(c) for c in columns),
+        values=sql.SQL("").join(sql.SQL(", ") + sql.Placeholder() for _ in columns),
+    )
 
 
 class MissingAudit(Exception):

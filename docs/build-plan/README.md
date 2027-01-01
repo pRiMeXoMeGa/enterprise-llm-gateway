@@ -10,6 +10,7 @@ The complete plan for building the product with Claude Code: 80 steps in three r
 | [Release 3](release-3.md) | 15 steps: agents, quality, forecasts and trust |
 | [Later ideas](enhancements.md) | E1 to E14, none approved yet |
 | [Progress](progress.md) | What is done |
+| [How a step is built](step-workflow.md) | Every point of a step, from the first reading to the merge |
 | [Coverage](coverage.md) | Which step builds each feature and page |
 
 ## For the owner: how to start
@@ -55,6 +56,8 @@ Tips:
 - Claude Code can build all of release 1 without any provider account. Real accounts are only needed for the live tests.
 
 ## For Claude Code: how to do a step
+
+The short version follows. Every point in detail, from the first reading to the merge, is in [How a step is built](step-workflow.md).
 
 1. Read the step, the steps it needs, and every document it links to.
 2. Write a short plan: files, tests, and open questions. Ask the owner only what the documents do not answer.

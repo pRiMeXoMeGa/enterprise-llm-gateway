@@ -5,7 +5,7 @@ import { FAKE, FakeOrganization } from "./fake-org";
 // Made-up people and organizations only.
 
 export const ORG = { id: "0b8a3c1e-6c2f-4f7a-9d55-1f3e2a4b5c6d", name: "Northwind Traders" };
-const USER = {
+export const USER = {
   id: "5f1e2d3c-4b5a-4968-8776-655443322110",
   display_name: "Dana Fictional",
   contact_email: "dana@northwind.example",
@@ -122,6 +122,16 @@ const PERMISSIONS = {
     "alerts.read",
     "settings.read",
   ],
+  finance_admin: [
+    "organization.read",
+    "projects.read",
+    "models.read",
+    "prices.read",
+    "prices.manage",
+    "budgets.read",
+    "budgets.manage",
+    "cost.read",
+  ],
   analyst: [
     "organization.read",
     "projects.read",
@@ -133,7 +143,8 @@ const PERMISSIONS = {
   ],
 };
 
-type Who = "nobody" | "member" | "admin" | "owner" | "new-owner" | "project-admin" | "auditor" | "analyst";
+type Who =
+  "nobody" | "member" | "admin" | "owner" | "new-owner" | "project-admin" | "auditor" | "analyst" | "finance";
 
 export class FakeApi {
   who: Who = "nobody";
@@ -157,6 +168,7 @@ export class FakeApi {
       owner: "organization_admin",
       auditor: "auditor",
       analyst: "analyst",
+      finance: "finance_admin",
     } as const;
     const projectRole = own[this.who as keyof typeof own];
     const orgRole = whole[this.who as keyof typeof whole];
@@ -208,7 +220,7 @@ export class FakeApi {
     if (key === "POST /auth/refresh" && signedIn) this.sessionEnded = false;
     if (this.sessionEnded && !path.startsWith("/auth/")) return fail(401, "not_signed_in");
 
-    if (/^\/(organizations|region)\//.test(path)) {
+    if (/^\/(organizations|region)\/|^\/models$/.test(path)) {
       // Like the server: the list of names needs members.read or projects.manage, in any project.
       const mine = this.me()?.organizations[0];
       const held = [...(mine?.permissions ?? []), ...Object.values(mine?.project_permissions ?? {}).flat()];
@@ -220,6 +232,9 @@ export class FakeApi {
       // Like the server: changing a provider account or its secret asks for a fresh code first.
       if (method !== "GET" && /\/accounts(\/[^/]+(\/credentials)?)?$/.test(path) && !this.confirmed)
         return fail(403, "confirm_it_is_you");
+      // So do approving a price and choosing an organization's models.
+      if (/\/prices\/[^/]+\/approve$|^\/region\/organizations\/[^/]+\/models$/.test(path) && method !== "GET")
+        if (!this.confirmed) return fail(403, "confirm_it_is_you");
       const url = new URL(request.url());
       const found = this.org.answer(
         method,

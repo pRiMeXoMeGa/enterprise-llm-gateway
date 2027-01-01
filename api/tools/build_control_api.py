@@ -157,8 +157,29 @@ schemas["Subscription"]["required"].append("etag")
 schemas["Price"]["properties"]["lines"] = {"type": "array", "items": ref("PriceLine")}
 schemas["PriceInput"]["properties"]["lines"] = {"type": "array", "minItems": 1, "items": ref("PriceLine")}
 schemas["PriceInput"]["required"].append("lines")
-schemas["Model"]["properties"]["capabilities"] = {"type": "object", "properties": {
-    c["name"]: field(c) for c in COLUMNS["catalog.model_capabilities"] if c["name"] not in ("id", "model_id")}}
+schemas["Model"]["properties"]["capabilities"] = {"type": ["object", "null"], "description": "What it can do now. Null when nothing is recorded for now.",
+    "properties": {c["name"]: field(c) for c in COLUMNS["catalog.model_capabilities"] if c["name"] not in ("id", "model_id")}}
+etag_field = {"type": "string", "description": "Send it back in If-Match when changing the record."}
+for k in ("Model", "Provider", "Deployment"):
+    schemas[k]["properties"]["etag"] = etag_field
+    schemas[k]["required"].append("etag")
+schemas["Model"]["required"].append("capabilities")
+schemas["Deployment"]["properties"]["has_price"] = {"type": "boolean", "description": "An approved price covers this moment. Without one the model cannot be used."}
+schemas["Deployment"]["required"].append("has_price")
+for k in ("DeploymentInput", "DeploymentChange"):
+    schemas[k]["properties"]["provider_model_name"]["description"] = "Exactly the name of the model in the catalog, with no line breaks."
+schemas["DeploymentInput"]["properties"]["status"]["enum"] = ["waiting", "preview", "enabled"]
+schemas["DeploymentChange"]["properties"]["status"]["enum"] = ["waiting", "preview", "enabled", "disabled"]
+# A period is sent with from and until. Without from, it starts now; a price starts when it is approved, at the earliest.
+for k in ("PriceInput", "CapabilitiesInput"):
+    schemas[k]["required"].remove("valid_during")
+# A period of abilities has only a start: the next period ends it, so nothing already asked changes meaning.
+schemas["CapabilitiesInput"]["properties"]["valid_during"] = {
+    "type": "object", "additionalProperties": False, "description": "From when, now or later. Without from, it starts now.",
+    "properties": {"from": {"type": "string", "format": "date-time"}}}
+schemas["PriceInput"]["properties"]["basis"]["description"] = "provider_price for a public price; contract_price (the default) or internal_rate, the rate of a model we host, for an organization."
+for k in ("ModelInput",):
+    schemas[k]["required"] = [x for x in schemas[k]["required"] if x != "lifecycle"]
 ids = {"type": "array", "items": {"type": "string", "format": "uuid"}, "description": "Models this key may use. Empty means every model the project may use."}
 for k in ("ApiKey", "ApiKeyInput"):
     schemas[k]["properties"]["model_ids"] = ids
@@ -403,7 +424,13 @@ paths[O + "/subscriptions/{subscription_id}"]["delete"] = {**paths[O + "/subscri
     "description": "Refused with 409 in_use while it has accounts."}
 op("post", O + "/accounts/{account_id}/test", "testAccount", "Test the connection", "providers.manage", reply=obj(is_working="b", message="s"), status=200,
    notes="One small call with the current secret, through the region check. An account that fails the region check is switched off.")
-op("post", O + "/accounts/{account_id}/discover", "discoverModels", "Look for models in an account", "providers.manage", status=202)
+found_model = obj(name="s", state={"type": "string", "enum": ["new", "not_allowed", "not_yet", "ready", "in_use", "missing"]},
+                  model_id={"type": ["string", "null"], "format": "uuid"}, kind={"type": ["string", "null"]}, deployment_id={"type": ["string", "null"], "format": "uuid"})
+op("post", O + "/accounts/{account_id}/discover", "discoverModels", "Look for models in an account", "providers.manage", status=200,
+   reply=obj(items={"type": "array", "items": found_model}),
+   notes="Asks the account which models it offers now and compares them with the catalog. new: not in the catalog, so the platform owner adds it first. "
+         "not_allowed: in the catalog, but not chosen for this organization. not_yet: a kind that comes in a later release. ready: can be connected. "
+         "in_use: connected. missing: connected, but the account no longer offers it. Nothing is saved. 409 account_off, not_allowed_here or provider_refused.")
 op("get", O + "/accounts/{account_id}/credentials", "listCredentials", "List secret versions, never the secrets", "providers.read", reply="Credential", paged=True)
 op("post", O + "/accounts/{account_id}/credentials", "saveCredential", "Save or rotate a secret", "credentials.manage", body=obj(secret="secret", rotate_by_={"type": "string", "format": "date"}), reply="Credential", step_up=True,
    notes="The change of a secret in three moves. 1: the new secret is tested with one small call, and refused with 422 secret_not_working if it does not work. "
@@ -415,7 +442,12 @@ op("post", O + "/accounts/{account_id}/credentials/{credential_id}/restore", "re
          "and then becomes the active one again; the one it replaces becomes previous.")
 crud(O + "/deployments", "deployment", "deployments", "Deployment", "models.read", "models.manage", "lcgud", filters=["account_id", "status"])
 op("get", O + "/deployments/{deployment_id}/ability-tests", "listAbilityTests", "Show what a model could do when tested", "models.read", reply="AbilityTest", paged=True)
-op("post", O + "/deployments/{deployment_id}/ability-tests", "testAbilities", "Test what a model can do", "models.manage", status=202, notes="Runs short test calls for each ability. They are recorded as test calls, not as usage.")
+op("post", O + "/deployments/{deployment_id}/ability-tests", "testAbilities", "Test what a model can do", "models.manage", status=200, reply=obj(items={"type": "array", "items": ref("AbilityTest")}),
+   notes="Runs one short call for each ability: chat, streaming, tools, images, documents, fixed answer format and thinking levels, or one embedding. "
+         "An ability works only when the answer shows the model used it. They are recorded as test calls, not as usage. "
+         "An answer that the model no longer exists marks it retired at once, and the account's owner is told by email.")
+op("get", O + "/locations", "listApprovedLocations", "List the places models may answer from", "models.read", reply=obj(items={"type": "array", "items": ref("Location")}, next_cursor={"type": ["string", "null"]}),
+   notes="The places the platform owner approved for the region. A connected model names one of them.")
 op("get", O + "/allowed-models", "listAllowedModels", "List models the organization may use", "models.read", reply="OrganizationModel", paged=True, notes="Set by the platform owner. Deployments and projects stay inside this list.")
 op("get", "/models", "listCatalogModels", "List the model catalog", "signed_in", reply="Model", paged=True, filters=["search", "kind", "lifecycle"])
 op("get", "/models/{model_id}", "getCatalogModel", "Show a model and its abilities", "signed_in", reply="Model")

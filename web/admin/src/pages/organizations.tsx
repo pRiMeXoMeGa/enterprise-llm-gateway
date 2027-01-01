@@ -132,10 +132,112 @@ export function OrganizationsPage() {
             />
           )}
         </div>
-        <NewOrganization />
+        <div className="grid content-start gap-6">
+          <NewOrganization />
+          {rows.length > 0 && <FinanceAdmins organizations={rows.filter((o) => o.status === "active")} />}
+        </div>
       </div>
       {acting && <SuspendOrRestore {...acting} onDone={() => setActing(null)} />}
     </div>
+  );
+}
+
+/** Only a platform owner gives the finance admin role, and a platform owner belongs to no company, so the role is
+ * given here. */
+function FinanceAdmins({ organizations }: { organizations: OrganizationRecord[] }) {
+  const { t } = useTranslation();
+  const [confirmed, confirmDialog] = useConfirmed();
+  const [org, setOrg] = useState(organizations[0]?.id ?? "");
+  const [person, setPerson] = useState("");
+  const people = useQuery({
+    queryKey: ["region", "member-names", org],
+    enabled: Boolean(org),
+    queryFn: () =>
+      everyPage((cursor) =>
+        call(
+          api.GET("/organizations/{organization_id}/member-names", {
+            params: { path: { organization_id: org }, query: { limit: 200, ...(cursor ? { cursor } : {}) } },
+          }),
+        ),
+      ),
+  });
+  const give = useMutation({
+    mutationFn: () =>
+      confirmed(() =>
+        call(
+          api.POST("/organizations/{organization_id}/role-assignments", {
+            params: { path: { organization_id: org } },
+            body: { user_id: person, role_code: "finance_admin" },
+          }),
+        ),
+      ),
+  });
+  const name = people.data?.find((p) => p.user_id === person)?.display_name ?? "";
+  const selectStyle = "h-9 rounded-md border bg-background px-3 text-sm";
+  return (
+    <SidePanel title={t("organizations.finance")}>
+      <p className="text-sm text-muted-foreground">{t("organizations.financeText")}</p>
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (person) give.mutate();
+        }}
+      >
+        <Field label={t("organizations.company")}>
+          {(control) => (
+            <select
+              {...control}
+              className={selectStyle}
+              value={org}
+              onChange={(e) => {
+                setOrg(e.target.value);
+                setPerson("");
+                give.reset();
+              }}
+            >
+              {organizations.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t("organizations.person")}>
+          {(control) => (
+            <select
+              {...control}
+              className={selectStyle}
+              value={person}
+              onChange={(e) => {
+                setPerson(e.target.value);
+                give.reset();
+              }}
+            >
+              <option value="">{t("organizations.choosePerson")}</option>
+              {(people.data ?? []).map((p) => (
+                <option key={p.user_id} value={p.user_id}>
+                  {p.display_name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {give.isSuccess && (
+          <p role="status" className="text-sm">
+            {t("organizations.madeFinance", { name })}
+          </p>
+        )}
+        <FormMessage error={give.error ?? people.error} />
+        <div>
+          <Button type="submit" disabled={!person || give.isPending}>
+            {t("organizations.makeFinance")}
+          </Button>
+        </div>
+      </form>
+      {confirmDialog}
+    </SidePanel>
   );
 }
 

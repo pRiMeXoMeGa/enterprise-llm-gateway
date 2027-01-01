@@ -127,6 +127,7 @@ class MailSender:
             "choose_password": f"{base}/choose-password#token={outgoing.token}",
             "already_registered": f"{base}/reset-password",
             "invitation": f"{base}/invitation#token={outgoing.token}",
+            "model_retired": f"{base}/models",
         }
         words = {
             "minutes": str(int(RESET_PASSWORD_LINK.total_seconds() // 60)),

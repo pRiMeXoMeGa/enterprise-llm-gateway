@@ -19,6 +19,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -141,6 +142,18 @@ UPDATE_ACCOUNT = (
 )
 
 
+@dataclass(frozen=True)
+class Connection:
+    target: Target
+    secret: SecretStr | None
+    secret_off: bool  # the vault refuses the active secret
+    is_on: bool
+    allowed_here: bool
+    provider_id: UUID
+    owner_id: UUID
+    name: str
+
+
 # Stands for an active secret that the vault refuses, so the test says so instead of calling without it.
 SWITCHED_OFF = SecretStr("")
 
@@ -184,6 +197,11 @@ class Providers:
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     ) -> None:
         self._db, self._store, self._calls, self._region, self._today = db, store, calls, region, today
+
+    @property
+    def calls(self) -> ProviderCalls:
+        """The checked calls to providers, for the model work."""
+        return self._calls
 
     # Records ----------------------------------------------------------------------------------------------------
 
@@ -514,6 +532,27 @@ class Providers:
             answer = await self._calls.test(target, secret)
         await asyncio.to_thread(self._save_test, org, actor, account_id, answer)
         return answer
+
+    def connection(self, org: UUID, actor: Actor, account_id: UUID) -> Connection:
+        """How to reach an account, for the model work: its address, its active secret, and whether it may be
+        used now. Raises NOT_FOUND for an account of another organization."""
+        target, secret = self._for_test(org, actor, account_id)
+        with self._db.read(org, actor) as tx:
+            row = self._account(tx, account_id)
+            sub = tx.row(
+                "select provider_id from gateway.provider_subscriptions where id = %s", [row["subscription_id"]]
+            )
+        assert sub is not None
+        return Connection(
+            target,
+            None if secret is SWITCHED_OFF else secret,
+            secret_off=secret is SWITCHED_OFF,
+            is_on=row["status"] == "active",
+            allowed_here=self._allowed(row),
+            provider_id=sub["provider_id"],
+            owner_id=row["owner_id"],
+            name=row["name"],
+        )
 
     def _for_test(self, org: UUID, actor: Actor, account_id: UUID) -> tuple[Target, SecretStr | None]:
         """The account's address and its active secret; SWITCHED_OFF when the vault refuses that secret."""

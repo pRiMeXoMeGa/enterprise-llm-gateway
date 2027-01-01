@@ -85,3 +85,16 @@ account with this email address:
 The invitation works for {days} days, and only for this email address. If you did not expect it, you can ignore
 this mail.
 """
+
+[model_retired]
+subject = "The model {model} was withdrawn"
+text = """
+Hello,
+
+The provider answered that the model {model}, connected through the account "{account}", no longer exists. It is
+now marked as retired, so no call goes to it any more.
+
+Open Models to connect a model that takes its place:
+
+{link}
+"""

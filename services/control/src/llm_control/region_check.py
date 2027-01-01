@@ -34,6 +34,19 @@ def check_region(db: Database, region: Region, public_url: AnyHttpUrl, *, trial:
                 values,
             )
             tx.audit("region.create", "region", region.name, after=values, reason="The first start of this copy")
+            if trial:
+                # The test model's place, so a trial can use the test model at once. It exists only in a trial.
+                place = {
+                    "code": TRIAL_LOCATION,
+                    "description": "This computer, for trying the product only",
+                    "source_url": "docs/architecture/regions.md",
+                }
+                tx.execute(
+                    "insert into ops.approved_locations (code, description, checked_at, source_url, trial_only)"
+                    " values (%(code)s, %(description)s, now(), %(source_url)s, true)",
+                    place,
+                )
+                tx.audit("location.create", "location", TRIAL_LOCATION, after=place, reason="A trial copy")
         else:
             row["currency"] = row["currency"].strip()
             for name, want in expected.items():

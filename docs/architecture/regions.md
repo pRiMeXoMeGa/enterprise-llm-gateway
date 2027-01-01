@@ -23,6 +23,7 @@ Each region runs a complete, separate copy of the product. The UAE copy is built
 - The database accepts a model only if its processing location is on the approved list. See [Database](database.md).
 - Network rules block calls to any address outside the approved list.
 - A provider account whose address the region file does not list is saved, but switched off, and it cannot be switched on. Its test call never goes out.
+- A model can be connected only if it answers from an approved location, is in the region's catalog and on the company's list, and it can be used only with an approved price. A copy for trying the product approves one more place at its first start, "this computer", for the test model. A real copy never has it.
 - Email, alerts and error tracking follow the same rule, or carry no customer data.
 - Staff who support several regions sign in to each one separately.
 
