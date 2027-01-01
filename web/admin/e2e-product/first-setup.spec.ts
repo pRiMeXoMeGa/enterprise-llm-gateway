@@ -367,7 +367,9 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
       async () => {
         const now = await inUse();
         return (
-          now.newest > before && now.used["gateway-1"] === now.newest && now.used["gateway-2"] === now.newest
+          (now.newest ?? 0) > before &&
+          now.used["gateway-1"] === now.newest &&
+          now.used["gateway-2"] === now.newest
         );
       },
       { timeout: 5_000, intervals: [100] },
