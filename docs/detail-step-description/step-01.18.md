@@ -40,6 +40,18 @@ Until now the Gateway refused every call, because it could not know who was call
 - The website: the page makes a key, shows it once, replaces and revokes, on a phone and on a computer, and passes the accessibility check.
 - On the real product, started with one command: a key made in the website lists the project's models with the official OpenAI library.
 
+## What the review found
+
+A separate reviewer checked the step and tried to break it. Keeping companies apart held up: another company's keys cannot be seen, changed or made, and no key or token reached a log, a trace, an error or the audit log. It found these, and each was fixed with a test:
+
+- **An issuer that was down was asked for every call.** When a company's cloud did not answer, every token call asked it again and waited up to 5 seconds. Fifty calls arriving together asked it a hundred times. Now it is asked at most once a minute, one question at a time, and the answer must come whole within 5 seconds and be small.
+- **A server error for a platform owner.** A platform owner who is not a member of the company could try to make a key and got a server error. Now they are told to make one for a service account, and the page does not offer it.
+- **Replacing skipped the checks.** A key could be replaced in an archived project, or keep a removed team. Now a replacement is checked as a new key is.
+- **A key of a removed team** went on working and counting for that team. Now it stops.
+- **Buttons for people who may only read.** An auditor saw Replace and Revoke, which would only be refused. Now those buttons show only to people who may use them.
+
+One question is left for the owner: a developer may choose any team of their project for a key, also one they are not in.
+
 ## Where to find it
 
 - Keys in Control: `services/control/src/llm_control/api_keys.py` and `api_keys_api.py`

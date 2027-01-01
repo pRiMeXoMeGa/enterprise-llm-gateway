@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, call } from "@/api/client";
 import {
   everyPage,
+  type Me,
   type Organization,
   refreshOrg,
   useMemberNames,
@@ -31,10 +32,22 @@ const START_DAYS = 90;
 const LONGEST_DAYS = 365;
 const START_OVERLAP_HOURS = 24;
 
-/** Whether the person may make keys in this project: for anyone in it, or for themselves. */
+const holds = (org: Organization, project: string, permission: string) =>
+  org.permissions.includes(permission) ||
+  ((org.project_permissions as Record<string, string[]>)[project] ?? []).includes(permission);
+
+/** Whether the person may make keys of their own in this project. Someone without a role here, such as a platform
+ * owner who is not a member, has no keys of their own. */
 export function mayMakeKeys(org: Organization, project: string): boolean {
-  const own = (org.project_permissions as Record<string, string[]>)[project] ?? [];
-  return MAKES.some((p) => org.permissions.includes(p) || own.includes(p));
+  return org.roles.length > 0 && MAKES.some((p) => holds(org, project, p));
+}
+
+/** Whether the person may replace or revoke this key: any key of a project where they manage keys, or their own. */
+export function mayChange(org: Organization, me: string, key: ApiKey): boolean {
+  return (
+    holds(org, key.project_id, "keys.manage") ||
+    (key.user_id === me && holds(org, key.project_id, "keys.manage_own"))
+  );
 }
 
 /** A key is in use, replaced and still working for a while, revoked, or past its end. */
@@ -44,7 +57,7 @@ export function stateOf(key: ApiKey, now = Date.now()): "active" | "replaced" | 
   return key.replaced_by ? "replaced" : "active";
 }
 
-export function KeysPage({ org }: { org: Organization }) {
+export function KeysPage({ me, org }: { me: NonNullable<Me>; org: Organization }) {
   const { t } = useTranslation();
   const { day, moment } = useDates();
   const [confirmed, confirmDialog] = useConfirmed();
@@ -150,7 +163,7 @@ export function KeysPage({ org }: { org: Organization }) {
           actions={(k) => {
             const state = stateOf(k);
             const inUse = state === "active";
-            const works = inUse || state === "replaced";
+            const works = (inUse || state === "replaced") && mayChange(org, me.user.id, k);
             return (
               works && (
                 <div className="flex flex-wrap justify-end gap-2">

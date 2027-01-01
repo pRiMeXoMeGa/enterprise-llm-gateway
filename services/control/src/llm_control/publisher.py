@@ -124,7 +124,7 @@ def build(tx: Transaction) -> dict[str, Any]:
             " where t.status = 'active' order by t.id"
         ),
         "prices": prices,
-        # Keys as fingerprints only. A key stops being here when it is revoked or its project or owner stops;
+        # Keys as fingerprints only. A key stops being here when it is revoked or its project, team or owner stops;
         # the Gateway checks its end itself, as time passes without any change.
         "api_keys": tx.rows(
             "select k.id, encode(k.key_hash, 'hex') as fingerprint, k.project_id, k.team_id, k.user_id,"
@@ -133,6 +133,8 @@ def build(tx: Transaction) -> dict[str, Any]:
             "  order by km.model_id) as model_ids"
             " from gateway.api_keys k join tenancy.projects p on p.id = k.project_id and p.status = 'active'"
             " where k.revoked_at is null and k.expires_at > now()"
+            " and (k.team_id is null or exists (select from tenancy.teams t"
+            "  where t.id = k.team_id and t.status = 'active'))"
             " and (k.user_id is null or exists (select from tenancy.organization_members m"
             "  where m.user_id = k.user_id and m.status = 'active'))"
             " and (k.service_account_id is null or exists (select from tenancy.service_accounts s"

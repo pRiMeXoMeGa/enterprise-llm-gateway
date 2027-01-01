@@ -206,7 +206,7 @@ function OrganizationPageBody({
     case "audit":
       return <AuditPage org={org} />;
     case "keys":
-      return <KeysPage org={org} />;
+      return <KeysPage me={me} org={org} />;
     case "models":
       return <ModelsPage me={me} org={org} />;
     case "settings":

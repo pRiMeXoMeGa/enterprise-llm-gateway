@@ -54,6 +54,8 @@ class PublishedSettings:
         # Who each key fingerprint and each workload belongs to, across every organization held.
         self._keys: dict[str, UUID] = {}
         self._workloads: dict[tuple[str, str, str], UUID] = {}
+        self._keys_by_org: dict[UUID, list[str]] = {}
+        self._workloads_by_org: dict[UUID, list[tuple[str, str, str]]] = {}
 
     def get(self, organization_id: UUID) -> Release | None:
         return self._held.get(organization_id)
@@ -81,14 +83,20 @@ class PublishedSettings:
         return (release, found) if found is not None else None
 
     def _hold(self, release: Release) -> None:
-        """Switches one organization to this version, and its keys and workloads with it."""
+        """Switches one organization to this version, and its keys and workloads with it. Only that organization's
+        entries change, so taking a version costs the same however many organizations there are. Nothing here
+        waits, so a call never sees a half-made switch."""
         org, snapshot = release.organization_id, release.snapshot
-        keys = {fp: o for fp, o in self._keys.items() if o != org}
-        keys.update({k["fingerprint"]: org for k in snapshot.get("api_keys", [])})
-        workloads = {w: o for w, o in self._workloads.items() if o != org}
-        workloads.update({(w["issuer"], w["subject"], w["audience"]): org for w in snapshot.get("workloads", [])})
-        self._held[org] = release  # one assignment: a call sees the whole old or the whole new
-        self._keys, self._workloads = keys, workloads
+        for fp in self._keys_by_org.pop(org, ()):
+            self._keys.pop(fp, None)
+        for w in self._workloads_by_org.pop(org, ()):
+            self._workloads.pop(w, None)
+        keys = [k["fingerprint"] for k in snapshot.get("api_keys", [])]
+        workloads = [(w["issuer"], w["subject"], w["audience"]) for w in snapshot.get("workloads", [])]
+        self._keys.update(dict.fromkeys(keys, org))
+        self._workloads.update(dict.fromkeys(workloads, org))
+        self._keys_by_org[org], self._workloads_by_org[org] = keys, workloads
+        self._held[org] = release
 
     def versions(self) -> dict[UUID, int]:
         return {org: r.version for org, r in self._held.items()}

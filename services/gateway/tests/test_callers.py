@@ -7,11 +7,12 @@ import socket
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import openai
 import pytest
 import uvicorn
@@ -26,7 +27,7 @@ from llm_gateway.call.identify import Identifier
 from llm_gateway.errors import GatewayError
 from llm_gateway.published import PublishedSettings
 from llm_gateway.settings import GatewaySettings
-from llm_gateway.tokens import Tokens
+from llm_gateway.tokens import Tokens, web_fetch
 from llm_shared.published_settings import Signer, Verifier, new_key_pair
 from llm_shared.secret_store import new_key
 from llm_shared.settings import load
@@ -370,3 +371,109 @@ def test_the_official_openai_library_lists_the_models_of_a_key(running: tuple[st
     assert client.models.retrieve("test-embed").id == "test-embed"
     with pytest.raises(openai.AuthenticationError):
         openai.OpenAI(base_url=address, api_key="gw_uae_made-up", max_retries=0).models.list()
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_an_issuer_that_is_down_is_asked_at_most_once_a_minute(tmp_path: Path) -> None:
+    issuer = Issuer(rsa())
+    published = holding(tmp_path, 1, snapshot([], [WORKLOAD]))
+    asked: list[str] = []
+
+    async def down(address: str) -> Any:
+        asked.append(address)
+        raise ValueError("unreachable")
+
+    clock = Clock()
+    tokens = Tokens(published, ["login.example.com"], down, clock=clock)
+    for _ in range(20):
+        assert refused(published, issuer.token(), tokens=tokens) == ("invalid_key", False)
+    assert len(asked) == 1
+    clock.now += 61
+    refused(published, issuer.token(), tokens=tokens)
+    assert len(asked) == 2
+
+
+def test_old_keys_are_used_while_the_issuer_is_down_without_asking_it_for_every_call(tmp_path: Path) -> None:
+    issuer = Issuer(rsa())
+    published = holding(tmp_path, 1, snapshot([], [WORKLOAD]))
+    clock = Clock()
+    up = True
+
+    async def fetch(address: str) -> Any:
+        if not up:
+            issuer.asked.append("down")
+            raise ValueError("unreachable")
+        return await issuer.fetch(address)
+
+    tokens = Tokens(published, ["login.example.com"], fetch, clock=clock)
+    identify(published, issuer.token(), tokens=tokens)
+    up, clock.now = False, clock.now + 3601
+    for _ in range(10):
+        assert identify(published, issuer.token(), tokens=tokens).identified
+    assert issuer.asked.count("down") == 1
+
+
+def test_calls_arriving_together_fetch_an_issuers_keys_once(tmp_path: Path) -> None:
+    issuer = Issuer(rsa())
+    published = holding(tmp_path, 1, snapshot([], [WORKLOAD]))
+
+    async def slow(address: str) -> Any:
+        await asyncio.sleep(0.05)
+        return await issuer.fetch(address)
+
+    tokens = Tokens(published, ["login.example.com"], slow)
+    identifier = Identifier(published, "uae", tokens)
+
+    async def many() -> None:
+        calls = [Call("chat", "r", authorization=f"Bearer {issuer.token()}") for _ in range(50)]
+        await asyncio.gather(*(identifier.run(c) for c in calls))
+        assert all(c.identified for c in calls)
+
+    asyncio.run(many())
+    assert len(issuer.asked) == 2  # the OpenID address and the keys
+
+
+def test_an_issuers_answer_is_read_within_a_size_and_a_time_limit() -> None:
+    async def huge(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"[" + b"0," * 600_000 + b"0]")
+
+    async def dripping(request: httpx.Request) -> httpx.Response:
+        async def body() -> AsyncIterator[bytes]:
+            for _ in range(100):
+                await asyncio.sleep(0.05)
+                yield b" "
+
+        return httpx.Response(200, content=body())
+
+    async def ask(handler: Any) -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await web_fetch(client, seconds=0.5)("https://login.example.com/keys")
+
+    with pytest.raises(ValueError, match="too large"):
+        asyncio.run(ask(huge))
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        asyncio.run(ask(dripping))
+    assert time.monotonic() - started < 2
+
+
+def test_a_new_version_of_one_organization_leaves_the_keys_of_others_alone(tmp_path: Path) -> None:
+    from llm_shared.published_settings import to_text
+
+    other = uuid.uuid4()
+    mine, theirs, newer = a_key(), a_key(), a_key()
+    published = holding(tmp_path, 1, snapshot([key_row(mine)]))
+    assert published.offer(other, to_text(SIGNER.sign(other, 1, snapshot([key_row(theirs)]))))
+    assert published.offer(ORG, to_text(SIGNER.sign(ORG, 2, snapshot([key_row(newer)]))))
+    assert refused(published, mine) == ("invalid_key", False)
+    found = identify(published, theirs).caller
+    assert found is not None and found.organization_id == other
+    found = identify(published, newer).caller
+    assert found is not None and found.organization_id == ORG

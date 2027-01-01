@@ -193,3 +193,37 @@ def test_a_suspended_owner_or_an_archived_project_takes_the_key_out(lab: Lab) ->
     )
     assert archived.status_code == 200, archived.text
     wait_for_keys(lab, lambda ks: ks == [])
+
+
+def test_a_platform_owner_who_is_not_a_member_is_told_to_use_a_service_account(lab: Lab) -> None:
+    project, _ = setup(lab)
+    r = create(lab.owner, lab, project)
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == "not_allowed"
+
+
+def test_replacing_a_key_checks_its_settings_as_making_one_does(lab: Lab) -> None:
+    project, _ = setup(lab)
+    team = lab.admin.post(lab.path + "/teams", json={"project_id": project["id"], "name": "Blue"}).json()
+    with_team = create(lab.admin, lab, project, team_id=team["id"]).json()["record"]
+    plain = create(lab.admin, lab, project).json()["record"]
+    assert lab.admin.delete(lab.path + f"/teams/{team['id']}").status_code in (200, 204)
+    r = lab.admin.post(lab.path + f"/api-keys/{with_team['id']}/rotate", json={"overlap_hours": 1})
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "team_id"), r.text
+    etag = lab.admin.get(lab.path + f"/projects/{project['id']}").headers["etag"]
+    archived = lab.admin.patch(
+        lab.path + f"/projects/{project['id']}", json={"status": "archived"}, headers={"If-Match": etag}
+    )
+    assert archived.status_code == 200, archived.text
+    r = lab.admin.post(lab.path + f"/api-keys/{plain['id']}/rotate", json={"overlap_hours": 1})
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "project_archived"), r.text
+
+
+def test_a_key_of_a_removed_team_leaves_the_published_settings(lab: Lab) -> None:
+    project, _ = setup(lab)
+    team = lab.admin.post(lab.path + "/teams", json={"project_id": project["id"], "name": "Blue"}).json()
+    with_team = create(lab.admin, lab, project, team_id=team["id"]).json()["record"]
+    plain = create(lab.admin, lab, project).json()["record"]
+    wait_for_keys(lab, lambda ks: {k["id"] for k in ks} == {with_team["id"], plain["id"]})
+    assert lab.admin.delete(lab.path + f"/teams/{team['id']}").status_code in (200, 204)
+    wait_for_keys(lab, lambda ks: [k["id"] for k in ks] == [plain["id"]])

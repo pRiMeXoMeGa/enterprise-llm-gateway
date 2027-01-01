@@ -10,8 +10,10 @@
   of that project, for whose usage the call then counts.
 """
 
+import asyncio
 import base64
 import json
+import math
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -34,6 +36,7 @@ LEEWAY_SECONDS = 60
 KEYS_KEEP = 3600  # seconds: an issuer's keys are fetched again after this
 KEYS_RETRY = 60  # seconds: at most this often when a token names a key not yet known
 MOST_BYTES = 1_000_000
+FETCH_SECONDS = 5  # for the whole answer, not for each part of it
 
 Fetch = Callable[[str], Awaitable[Any]]
 
@@ -47,21 +50,34 @@ def _part(text: str, index: int) -> dict[str, Any]:
     return value
 
 
-def web_fetch(client: httpx.AsyncClient) -> Fetch:
+def web_fetch(client: httpx.AsyncClient, seconds: float = FETCH_SECONDS) -> Fetch:
+    """Asks an issuer, within one deadline for the whole answer and a limit on its size."""
+
     async def fetch(address: str) -> Any:
-        answer = await client.get(address)
-        answer.raise_for_status()
-        if len(answer.content) > MOST_BYTES:
-            raise ValueError("too large")
-        return answer.json()
+        async with asyncio.timeout(seconds), client.stream("GET", address) as answer:
+            answer.raise_for_status()
+            body = bytearray()
+            async for part in answer.aiter_bytes():
+                body += part
+                if len(body) > MOST_BYTES:
+                    raise ValueError("too large")
+        return json.loads(body)
 
     return fetch
 
 
 class Tokens:
-    def __init__(self, published: PublishedSettings, issuer_hosts: list[str], fetch: Fetch) -> None:
-        self._published, self._hosts, self._fetch = published, issuer_hosts, fetch
-        self._keys: dict[str, tuple[KeySet, float]] = {}
+    def __init__(
+        self,
+        published: PublishedSettings,
+        issuer_hosts: list[str],
+        fetch: Fetch,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._published, self._hosts, self._fetch, self._clock = published, issuer_hosts, fetch, clock
+        self._keys: dict[str, tuple[KeySet, float]] = {}  # an issuer's keys, and when they were fetched
+        self._tried: dict[str, float] = {}  # when an issuer was last asked, whatever it answered
+        self._asking: dict[str, asyncio.Lock] = {}  # one question to each issuer at a time
 
     async def caller(self, text: str, asked_project: str | None, asked_team: str | None) -> Caller:
         try:
@@ -112,23 +128,36 @@ class Tokens:
         if not isinstance(made, int | float) or token.claims["exp"] - made > LONGEST_SECONDS:
             raise GatewayError("invalid_key")  # not short-lived
 
-    async def _keys_of(self, issuer: str, key_id: str) -> KeySet:
-        now = time.monotonic()
+    def _wanted(self, issuer: str, key_id: str) -> bool:
+        """Whether newer keys are wanted: none yet, an hour old, or a token names a key not known yet."""
         held = self._keys.get(issuer)
-        known = held is not None and any(k.kid == key_id for k in held[0].keys)
-        if held is None or now - held[1] > KEYS_KEEP or (not known and now - held[1] > KEYS_RETRY):
-            try:
-                found = await self._fetch(issuer.rstrip("/") + "/.well-known/openid-configuration")
-                address = found["jwks_uri"]
-                parts = urlsplit(address)
-                # The keys must come from a listed issuer host too, never from an address the answer chose.
-                if not isinstance(address, str) or not token_issuer_allowed(
-                    f"{parts.scheme}://{parts.netloc}", self._hosts
-                ):
-                    raise ValueError("the keys are not at a listed host")
-                held = (KeySet.import_key_set(await self._fetch(address)), now)
-                self._keys[issuer] = held
-            except httpx.HTTPError, ValueError, KeyError, TypeError, JoseError:
-                if held is None:
-                    raise GatewayError("invalid_key") from None  # the issuer cannot be reached: nobody is let in
+        return held is None or self._clock() - held[1] > KEYS_KEEP or not any(k.kid == key_id for k in held[0].keys)
+
+    async def _keys_of(self, issuer: str, key_id: str) -> KeySet:
+        if self._wanted(issuer, key_id):
+            # One question to an issuer at a time: a call that comes meanwhile waits for its answer. And at most
+            # one a minute, whatever it answered, so an issuer that is down or slow is not asked for every call.
+            async with self._asking.setdefault(issuer, asyncio.Lock()):
+                now = self._clock()
+                if self._wanted(issuer, key_id) and now - self._tried.get(issuer, -math.inf) >= KEYS_RETRY:
+                    self._tried[issuer] = now
+                    await self._fetch_keys(issuer)
+        held = self._keys.get(issuer)
+        if held is None:
+            raise GatewayError("invalid_key")  # the issuer could not be reached: nobody is let in
         return held[0]
+
+    async def _fetch_keys(self, issuer: str) -> None:
+        """Keeps the issuer's keys if it answers; otherwise the keys it gave before stay in use."""
+        try:
+            found = await self._fetch(issuer.rstrip("/") + "/.well-known/openid-configuration")
+            address = found["jwks_uri"]
+            parts = urlsplit(address)
+            # The keys must come from a listed issuer host too, never from an address the answer chose.
+            if not isinstance(address, str) or not token_issuer_allowed(
+                f"{parts.scheme}://{parts.netloc}", self._hosts
+            ):
+                raise ValueError("the keys are not at a listed host")
+            self._keys[issuer] = (KeySet.import_key_set(await self._fetch(address)), self._clock())
+        except httpx.HTTPError, ValueError, KeyError, TypeError, JoseError, TimeoutError:
+            pass

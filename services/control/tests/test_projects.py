@@ -620,6 +620,14 @@ def test_a_project_role_opens_no_page_outside_projects(
 
 
 PROJECT_TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "listApiKeys": ("GET", "/api-keys?project_id={project}", {}),
+    "createApiKey": (
+        "POST",
+        "/api-keys",
+        {"json": {"project_id": "{project}", "name": "x", "expires_at": "2027-06-01T00:00:00Z"}},
+    ),
+    "rotateApiKey": ("POST", "/api-keys/{api_key}/rotate", {"json": {"overlap_hours": 1}}),
+    "revokeApiKey": ("DELETE", "/api-keys/{api_key}", {}),
     "listProjects": ("GET", "/projects", {}),
     "getProject": ("GET", "/projects/{project}", {}),
     "changeProject": ("PATCH", "/projects/{project}", {"json": {"name": "x"}, "headers": {"If-Match": "x"}}),
@@ -672,7 +680,16 @@ def test_a_project_admin_can_do_nothing_to_another_project(
         json={"issuer": ISSUER, "subject": "app-" + uuid.uuid4().hex},
     )
     assert workload.status_code == 201, workload.text
+    api_key = str(uuid.uuid4())
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into gateway.api_keys (organization_id, id, project_id, user_id, name, key_prefix, last_four,"
+            " key_hash, created_by, expires_at) values (%s, %s, %s, %s, 'Batch', 'gw_uae_abcd', 'wxyz', %s, %s,"
+            " now() + interval '1 day')",
+            [org, api_key, theirs["id"], me, uuid.uuid4().bytes * 2, me],
+        )
     names = {
+        "api_key": api_key,
         "project": theirs["id"],
         "team": team.json()["id"],
         "account": account.json()["id"],
@@ -684,8 +701,8 @@ def test_a_project_admin_can_do_nothing_to_another_project(
         r = pa.request(method, o + fill(path, names), **fill(extra, names))
         if (method == "GET" and "?" in path) or name == "listProjects":
             ids = [x["id"] for x in r.json()["items"]]
-            assert names["project"] not in ids and names["team"] not in ids and names["account"] not in ids, name
-        elif name in ("createTeam", "createServiceAccount"):  # the project is named in the body
+            assert not {names["project"], names["team"], names["account"], api_key} & set(ids), name
+        elif name in ("createTeam", "createServiceAccount", "createApiKey"):  # the project is named in the body
             assert (r.status_code, r.json()["error"]["param"]) == (422, "project_id"), name
         else:
             assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found"), name

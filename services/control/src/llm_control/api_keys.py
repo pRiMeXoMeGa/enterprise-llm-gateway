@@ -165,7 +165,8 @@ class ApiKeys:
             items = [_record(r, self._models(tx, r["id"])) for r in shown.items]
         return Page(items, shown.next_cursor)
 
-    def _check(self, tx: Transaction, rights: Rights, fields: dict[str, Any]) -> None:
+    def _check(self, tx: Transaction, rights: Rights, fields: dict[str, Any], *, new_end: bool = True) -> None:
+        """What a key needs, when it is made and when it is replaced. A replacement keeps the old end."""
         project = fields["project_id"]
         found = tx.row("select status from tenancy.projects where id = %s for share", [project])
         if found is None or not rights.manages_own(project):
@@ -197,7 +198,7 @@ class ApiKeys:
         if len(allowed) != len(wanted):
             raise _invalid("model_ids", "Choose models that this project may use.")
         now = datetime.now(UTC)
-        if not now + timedelta(minutes=5) <= fields["expires_at"] <= now + LONGEST:
+        if new_end and not now + timedelta(minutes=5) <= fields["expires_at"] <= now + LONGEST:
             raise _invalid("expires_at", "Choose an end between five minutes and one year from now.")
 
     def _insert(self, tx: Transaction, org: UUID, actor: Actor, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -238,6 +239,14 @@ class ApiKeys:
         }
         with self._db.change(org, actor) as tx:
             self._check(tx, rights, fields)
+            member = tx.row(
+                "select from tenancy.organization_members where user_id = %s and status = 'active'", [actor.id]
+            )
+            if fields.get("service_account_id") is None and member is None:
+                # A platform owner may manage keys here without being a member, but has no keys of their own.
+                raise ApiError(
+                    403, "not_allowed", "Only members have keys of their own here. Make one for a service account."
+                )
             key, record = self._insert(tx, org, actor, fields)
             tx.audit("api_key.create", "api_key", record["id"], after=record)
         return key, record
@@ -260,6 +269,7 @@ class ApiKeys:
                 "allowed_ips": [str(n) for n in old["allowed_ips"]],
                 "model_ids": self._models(tx, key_id),
             }
+            self._check(tx, rights, fields, new_end=False)  # the project, team and models must still be usable
             key, record = self._insert(tx, org, actor, fields)
             ends = tx.row(
                 "update gateway.api_keys set replaced_by = %s, expires_at = least(expires_at, now() + %s)"

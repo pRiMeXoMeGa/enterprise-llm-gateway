@@ -95,6 +95,14 @@ test("replacing a key keeps the old one working for the chosen hours; revoking s
   expect(api.calls.filter((c) => c.method === "DELETE" && c.path.includes("/api-keys/"))).toHaveLength(1);
 });
 
+test("someone who may only read keys sees them, without buttons to change them", async ({ page }) => {
+  await open(page, "auditor");
+  await expect(page.getByText("gw_uae_Qx7m…k2Pz").filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: en.keys.revoke })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: en.keys.rotate })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: en.keys.new })).toHaveCount(0);
+});
+
 test("a developer makes keys only in their own project; an analyst does not see keys", async ({ page }) => {
   await open(page, "member");
   await page.getByRole("button", { name: en.keys.new }).click();
