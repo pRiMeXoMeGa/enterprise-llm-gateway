@@ -19,6 +19,9 @@ class GatewaySettings(ServiceSettings, ValkeySettings, SecretStoreSettings, froz
     settings_public_key: SecretFile
     # Where this copy keeps the last good version of every organization, so it can start without Valkey.
     settings_folder: Path = Path("/var/lib/llm-gateway/settings")
+    # Whether to believe the X-Real-IP header of the proxy in front of this copy, for the caller's address. Off:
+    # the address the connection comes from, which a caller cannot choose.
+    trust_proxy: bool = False
     # Where traces are sent, over OpenTelemetry's web format, for example http://collector:4318/v1/traces. Off
     # when empty. Like every address, it must be inside the region.
     traces_url: AnyHttpUrl | None = None

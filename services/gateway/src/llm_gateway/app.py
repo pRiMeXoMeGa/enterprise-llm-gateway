@@ -5,12 +5,15 @@ import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
+from llm_gateway.call.identify import Identifier
 from llm_gateway.calls import calls_router
 from llm_gateway.errors import install_errors
 from llm_gateway.published import PublishedSettings
 from llm_gateway.settings import GatewaySettings
+from llm_gateway.tokens import Tokens, web_fetch
 from llm_gateway.traces import start_traces
 from llm_shared import valkey
 from llm_shared.health import health_router
@@ -25,6 +28,10 @@ def create_app(settings: GatewaySettings) -> FastAPI:
     verifier = Verifier(settings.settings_public_key.get_secret_value().splitlines())
     published = PublishedSettings(verifier, settings.settings_folder, settings.gateway_name)
     tracer, stop_traces = start_traces(settings)
+    region = settings.region_settings()
+    # Only to fetch the signing keys of approved token issuers, which the region file lists.
+    issuers = httpx.AsyncClient(timeout=5, follow_redirects=False)
+    identifier = Identifier(published, region.name, Tokens(published, region.token_issuer_hosts, web_fetch(issuers)))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -36,11 +43,12 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             await following
         await store.aclose()
         stop_traces()
+        await issuers.aclose()
 
     app = FastAPI(title="Gateway API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.published = published
     install_errors(app)
-    app.include_router(calls_router(tracer))
+    app.include_router(calls_router(tracer, identifier, published, settings.trust_proxy))
     app.include_router(health_router({"valkey": valkey.ping_check(store), "secret_store": readiness_check(secrets)}))
     app.add_middleware(RequestIdMiddleware)
     return app

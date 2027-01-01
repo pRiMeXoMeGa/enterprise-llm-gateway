@@ -25,6 +25,7 @@ const PAGES: { path: string; who?: "member" | "admin" | "owner" | "new-owner" }[
   { path: `/organizations/${ORG.id}/projects/${FAKE.help}`, who: "admin" },
   { path: `/organizations/${ORG.id}/teams/${FAKE.search}`, who: "admin" },
   { path: `/organizations/${ORG.id}/audit`, who: "admin" },
+  { path: `/organizations/${ORG.id}/keys`, who: "admin" },
   { path: `/organizations/${ORG.id}/models`, who: "admin" },
   { path: `/organizations/${ORG.id}/settings`, who: "owner" },
   { path: "/region/organizations", who: "owner" },

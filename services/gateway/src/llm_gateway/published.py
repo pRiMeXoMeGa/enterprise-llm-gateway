@@ -17,6 +17,7 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -50,9 +51,52 @@ class PublishedSettings:
         self._verifier, self._folder, self.name = verifier, folder, name
         self._held: dict[UUID, Release] = {}
         self.refused: dict[UUID, Refusal] = {}
+        # Who each key fingerprint and each workload belongs to, across every organization held.
+        self._keys: dict[str, UUID] = {}
+        self._workloads: dict[tuple[str, str, str], UUID] = {}
+        self._keys_by_org: dict[UUID, list[str]] = {}
+        self._workloads_by_org: dict[UUID, list[tuple[str, str, str]]] = {}
 
     def get(self, organization_id: UUID) -> Release | None:
         return self._held.get(organization_id)
+
+    def key(self, fingerprint: str) -> tuple[Release, dict[str, Any]] | None:
+        """The version and the key with this fingerprint, if an active organization has it."""
+        release = self._held.get(self._keys.get(fingerprint, UUID(int=0)))
+        if release is None:
+            return None
+        found = next((k for k in release.snapshot.get("api_keys", []) if k["fingerprint"] == fingerprint), None)
+        return (release, found) if found is not None else None
+
+    def workload(self, issuer: str, subject: str, audience: str) -> tuple[Release, dict[str, Any]] | None:
+        release = self._held.get(self._workloads.get((issuer, subject, audience), UUID(int=0)))
+        if release is None:
+            return None
+        found = next(
+            (
+                w
+                for w in release.snapshot.get("workloads", [])
+                if (w["issuer"], w["subject"], w["audience"]) == (issuer, subject, audience)
+            ),
+            None,
+        )
+        return (release, found) if found is not None else None
+
+    def _hold(self, release: Release) -> None:
+        """Switches one organization to this version, and its keys and workloads with it. Only that organization's
+        entries change, so taking a version costs the same however many organizations there are. Nothing here
+        waits, so a call never sees a half-made switch."""
+        org, snapshot = release.organization_id, release.snapshot
+        for fp in self._keys_by_org.pop(org, ()):
+            self._keys.pop(fp, None)
+        for w in self._workloads_by_org.pop(org, ()):
+            self._workloads.pop(w, None)
+        keys = [k["fingerprint"] for k in snapshot.get("api_keys", [])]
+        workloads = [(w["issuer"], w["subject"], w["audience"]) for w in snapshot.get("workloads", [])]
+        self._keys.update(dict.fromkeys(keys, org))
+        self._workloads.update(dict.fromkeys(workloads, org))
+        self._keys_by_org[org], self._workloads_by_org[org] = keys, workloads
+        self._held[org] = release
 
     def versions(self) -> dict[UUID, int]:
         return {org: r.version for org, r in self._held.items()}
@@ -76,7 +120,7 @@ class PublishedSettings:
             except ValueError:
                 continue
             try:
-                self._held[organization_id] = self._verifier.verify(file.read_bytes(), organization_id)
+                self._hold(self._verifier.verify(file.read_bytes(), organization_id))
                 loaded += 1
             except (BadRelease, OSError) as e:
                 self._refuse(organization_id, None, f"The copy on disk cannot be used: {e}")
@@ -93,7 +137,7 @@ class PublishedSettings:
         if held is not None and release.version <= held.version:
             return False  # an older or the same version, for example from a Valkey restored from a backup
         self._save(release)
-        self._held[organization_id] = release  # one assignment: a call sees the whole old or the whole new
+        self._hold(release)
         self.refused.pop(organization_id, None)
         return True
 

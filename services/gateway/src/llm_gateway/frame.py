@@ -24,10 +24,17 @@ class Stage:
     run: Callable[[Call], Awaitable[None]]
 
 
-STAGES = tuple(
-    Stage(m.__name__.rsplit(".", 1)[1], m.run)
-    for m in (identify, check, route, estimate, reserve, attempt, reply, settle, record)
-)
+def stages(identifier: identify.Identifier) -> tuple[Stage, ...]:
+    """The nine steps in order. The first one needs the published settings, so it is made with them."""
+    return (
+        Stage("identify", identifier.run),
+        *(
+            Stage(m.__name__.rsplit(".", 1)[1], m.run)
+            for m in (check, route, estimate, reserve, attempt, reply, settle, record)
+        ),
+    )
+
+
 AFTER = ("settle", "record")  # also run when an earlier step stopped the call
 
 

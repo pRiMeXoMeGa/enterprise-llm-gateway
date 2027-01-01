@@ -57,6 +57,10 @@ PROJECT_SCOPED = frozenset(
         "listWorkloadIdentities",
         "createWorkloadIdentity",
         "removeWorkloadIdentity",
+        "listApiKeys",
+        "createApiKey",
+        "rotateApiKey",
+        "revokeApiKey",
     }
 )
 # Open to a project role in any of its projects: the names of active people, for choosing team members.

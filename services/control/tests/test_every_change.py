@@ -10,6 +10,7 @@ import re
 import secrets
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -343,6 +344,21 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
     )
     log.do("removeWorkloadIdentity", lambda: admin.delete(s + f"/workload-identities/{workload.json()['id']}"))
     log.do("removeServiceAccount", lambda: admin.delete(s))
+    # API keys: made, replaced (the new key and the replacement each leave one entry), revoked.
+    key = log.do(
+        "createApiKey",
+        lambda: admin.post(
+            o + "/api-keys",
+            json={
+                "project_id": project.json()["id"],
+                "name": "Billing job",
+                "expires_at": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+            },
+        ),
+    )
+    k = o + f"/api-keys/{key.json()['record']['id']}"
+    newer = log.do("rotateApiKey", lambda: admin.post(k + "/rotate", json={"overlap_hours": 1}), entries=2)
+    log.do("revokeApiKey", lambda: admin.delete(o + f"/api-keys/{newer.json()['record']['id']}"))
     # Providers -------------------------------------------------------------------------------------------------------
     first, second, earlier = (f"made-up-key-{secrets.token_hex(12)}" for _ in range(3))
     openai.keys.update({first, second, earlier})

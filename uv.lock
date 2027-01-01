@@ -800,6 +800,8 @@ version = "0.1.0"
 source = { editable = "services/gateway" }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
+    { name = "joserfc" },
     { name = "llm-shared" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
@@ -809,6 +811,8 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = "==0.168.4" },
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "joserfc", specifier = "==1.8.0" },
     { name = "llm-shared", editable = "packages/shared" },
     { name = "opentelemetry-api", specifier = "==1.46.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = "==1.46.2" },

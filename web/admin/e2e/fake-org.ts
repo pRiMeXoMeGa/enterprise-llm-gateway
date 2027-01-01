@@ -149,6 +149,28 @@ export class FakeOrganization {
   regionOrganizations: Json[] = [
     { id: ids.other, name: "Falcon Logistics", slug: "falcon", status: "suspended", created_at: ISO },
   ];
+  // One key of Omar's in Customer help. A new key is made-up too: "gw_uae_" and random letters.
+  apiKeys: Json[] = [
+    {
+      organization_id: ids.org,
+      id: newId(),
+      project_id: ids.help,
+      team_id: null,
+      user_id: ids.omar,
+      service_account_id: null,
+      name: "Help desk bot",
+      key_prefix: "gw_uae_Qx7m",
+      last_four: "k2Pz",
+      allowed_ips: [],
+      created_by: ids.omar,
+      created_at: ISO,
+      expires_at: "2027-06-01T00:00:00Z",
+      revoked_at: null,
+      replaced_by: null,
+      last_used_at: "2026-12-31T10:00:00Z",
+      model_ids: [],
+    },
+  ];
   emergencyAccounts = [
     { user_id: newId(), display_name: "Emergency one", last_used_at: null, has_second_factor: true },
   ];
@@ -164,6 +186,27 @@ export class FakeOrganization {
           ? this.projects.find((p) => p.data.id === (id ?? ids.help))
           : this.people.find((p) => p.data.user_id === id);
     record?.change(patch);
+  }
+
+  private newKey(settings: Json): { key: string; record: Json } {
+    const key = `gw_uae_made-up-${String(++counter).padStart(36, "x")}`;
+    const record = {
+      ...settings,
+      organization_id: ids.org,
+      id: newId(),
+      user_id: this.actor(),
+      service_account_id: null,
+      key_prefix: key.slice(0, 11),
+      last_four: key.slice(-4),
+      created_by: this.actor(),
+      created_at: new Date().toISOString(),
+      revoked_at: null,
+      replaced_by: null,
+      last_used_at: null,
+      model_ids: (settings.model_ids as string[] | undefined) ?? [],
+    };
+    this.apiKeys.unshift(record);
+    return { key, record };
   }
 
   private log(
@@ -339,6 +382,38 @@ export class FakeOrganization {
         this.invitations = this.invitations.filter((i) => i.id !== id);
         this.log("invitation.remove", "invitation", id, null, null);
         return ok(undefined, 204);
+      case "GET /api-keys":
+        return page(this.apiKeys);
+      case "POST /api-keys": {
+        const made = this.newKey({
+          project_id: b.project_id,
+          team_id: b.team_id ?? null,
+          name: b.name,
+          allowed_ips: ((b.allowed_ips as string[]) ?? []).map((a) => (a.includes("/") ? a : `${a}/32`)),
+          expires_at: b.expires_at,
+          model_ids: b.model_ids ?? [],
+        });
+        this.log("api_key.create", "api_key", String(made.record.id), null, { name: b.name });
+        return ok(made, 201);
+      }
+      case "POST /api-keys/:id/rotate": {
+        const old = this.apiKeys.find((k) => k.id === id);
+        if (!old) return fail(404, "not_found");
+        if (old.revoked_at || old.replaced_by) return fail(409, "key_not_active");
+        const made = this.newKey({ ...old });
+        old.replaced_by = made.record.id;
+        old.expires_at = new Date(Date.now() + Number(b.overlap_hours) * 3_600_000).toISOString();
+        this.log("api_key.rotate", "api_key", String(old.id), null, { replaced_by: made.record.id });
+        return ok(made, 201);
+      }
+      case "DELETE /api-keys/:id": {
+        const found = this.apiKeys.find((k) => k.id === id);
+        if (!found) return fail(404, "not_found");
+        if (found.revoked_at) return fail(409, "key_not_active");
+        found.revoked_at = new Date().toISOString();
+        this.log("api_key.revoke", "api_key", String(found.id), null, null);
+        return ok(undefined, 204);
+      }
       case "GET /projects":
         return page(this.projects.map((p) => p.data));
       case "POST /projects": {
