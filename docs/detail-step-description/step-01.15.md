@@ -1,6 +1,6 @@
 # Step 1.15: Model catalog, abilities and retirement
 
-**Finished:** January 1, 2027 · **Pull request:** to follow · **Plan:** [release 1, step 1.15](../build-plan/release-1.md#115-model-catalog-abilities-and-retirement)
+**Finished:** January 1, 2027 · **Pull request:** [#112](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/112) · **Plan:** [release 1, step 1.15](../build-plan/release-1.md#115-model-catalog-abilities-and-retirement)
 
 ## In one sentence
 
