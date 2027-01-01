@@ -22,6 +22,7 @@ def test_control_names_every_missing_secret() -> None:
         "PLATFORM_DATABASE_PASSWORD_FILE",
         "SIGN_IN_DATABASE_PASSWORD_FILE",
         "SESSION_KEY_FILE",
+        "SETTINGS_SIGNING_KEY_FILE",
     ]
 
 

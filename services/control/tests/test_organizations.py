@@ -764,6 +764,9 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "allowProjectModel": ("POST", "/projects/{project}/models", {"json": {"model_id": "{model}"}}),
     "removeProjectModel": ("DELETE", "/projects/{project}/models/{model}", {}),
     "listPrices": ("GET", "/prices", {}),
+    "listReleases": ("GET", "/settings-releases", {}),
+    "getRelease": ("GET", "/settings-releases/1", {}),
+    "listInstances": ("GET", "/gateway-instances", {}),
     "proposeContractPrice": (
         "POST",
         "/prices",
@@ -935,6 +938,20 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
     r = a_admin.post(ORG.format(a) + "/deployments", **fill(made, names))
     assert (r.status_code, r.json()["error"]["param"]) == (422, "account_id")
     assert a_admin.get(ORG.format(a) + "/deployments").json()["items"] == []
+    # B's published settings and B's Gateway copies, asked for at A's own address: only A's own are there.
+    with services.connect(database[0]) as c:
+        c.execute(
+            "insert into ops.gateway_instances (organization_id, instance_name, settings_version)"
+            " values (%s, 'b-1', 1)",
+            [b],
+        )
+    for path in ("/settings-releases", "/gateway-instances"):
+        found = a_admin.get(ORG.format(a) + path).json()["items"]
+        assert all(i["organization_id"] == str(a) for i in found), path
+    b_versions = b_admin.get(ORG.format(b) + "/settings-releases").json()["items"]
+    for v in b_versions:
+        shown = a_admin.get(ORG.format(a) + f"/settings-releases/{v['version']}")
+        assert shown.status_code == 404 or shown.json()["organization_id"] == str(a)
     assert price not in {p["id"] for p in a_admin.get(ORG.format(a) + "/prices").json()["items"]}
     assert a_admin.get(ORG.format(a) + "/allowed-models").json()["items"] == []
 

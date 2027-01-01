@@ -95,6 +95,9 @@ class ControlSettings(
     sign_in_database_password: SecretFile
     # Signs the session cookie. Created at random on the first start.
     session_key: SecretFile
+    # Signs every published settings version. Created on the first start; only Control has it. The Gateway
+    # has its public half, so a Gateway copy cannot make a version of its own.
+    settings_signing_key: SecretFile
     # A session ends after this many hours without use, and this many days after sign-in in any case.
     session_idle_hours: int = Field(12, ge=1, le=720)
     session_max_days: int = Field(30, ge=1, le=365)

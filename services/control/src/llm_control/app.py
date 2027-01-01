@@ -44,6 +44,9 @@ from llm_control.projects import Projects
 from llm_control.projects_api import projects_router
 from llm_control.providers import Providers
 from llm_control.providers_api import providers_router
+from llm_control.publisher import Publisher
+from llm_control.releases import Releases
+from llm_control.releases_api import releases_router
 from llm_control.second_steps import SecondSteps
 from llm_control.sessions import SessionLimits, Sessions
 from llm_control.settings import ControlSettings
@@ -55,6 +58,7 @@ from llm_shared import valkey
 from llm_shared.errors import install_error_handlers
 from llm_shared.health import health_router
 from llm_shared.logs import RequestIdMiddleware
+from llm_shared.published_settings import Signer
 from llm_shared.secret_store import open_store, readiness_check
 
 log = logging.getLogger(__name__)
@@ -66,6 +70,10 @@ def create_app(settings: ControlSettings) -> FastAPI:
     db = Database(settings)
     sign_in_db = Database(settings.login("app_sign_in", settings.sign_in_database_password))
     platform_db = Database(settings.login("app_platform", settings.platform_database_password), size=2)
+    publisher = Publisher(db, platform_db, store, Signer(settings.settings_signing_key))
+    # Published settings follow every saved change of an organization, and of the whole region.
+    db.after_change(publisher.changed)
+    platform_db.after_change(publisher.changed)
     sessions = Sessions(
         sign_in_db,
         SessionLimits(
@@ -124,8 +132,9 @@ def create_app(settings: ControlSettings) -> FastAPI:
         loaded = await asyncio.to_thread(load_the_catalog)
         loading = asyncio.create_task(asyncio.sleep(0) if loaded else load_the_catalog_later())
         revoking = asyncio.create_task(revoke_old_secrets())
+        publishing = asyncio.create_task(publisher.run())
         yield
-        for task in (revoking, loading):
+        for task in (publishing, revoking, loading):
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -175,6 +184,8 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app.include_router(providers_router(guard, providers))
     app.include_router(models_router(guard, models))
     app.include_router(prices_router(guard, models, Prices(db, platform_db)))
+    app.include_router(releases_router(guard, Releases(db)))
+    app.state.publisher = publisher
     app.state.providers = providers  # for the clean-up loop's test
     app.state.platform_database = platform_db  # for the test that loads the catalog again
 

@@ -555,6 +555,34 @@ export class FakeOrganization {
       }
       case "GET /region/emergency-accounts":
         return ok(this.emergencyAccounts);
+      // Published settings: version 4 is the newest; the second copy has not switched yet.
+      case "GET /settings-releases":
+        return page(
+          [4, 3].map((version) => ({
+            organization_id: ids.org,
+            version,
+            snapshot: {},
+            signing_key_name: "ed25519-made-up",
+            kind: "automatic",
+            created_at: "2027-01-01T09:00:00Z",
+            published_at: "2027-01-01T09:00:00Z",
+          })),
+        );
+      case "GET /gateway-instances":
+        return page([
+          {
+            organization_id: ids.org,
+            instance_name: "gateway-1",
+            settings_version: 4,
+            confirmed_at: "2027-01-01T09:00:02Z",
+          },
+          {
+            organization_id: ids.org,
+            instance_name: "gateway-2",
+            settings_version: 3,
+            confirmed_at: "2026-12-31T17:00:00Z",
+          },
+        ]);
       default:
         return this.models.answer(key, rest.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? [], query, b, ifMatch);
     }

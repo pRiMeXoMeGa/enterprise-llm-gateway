@@ -4,7 +4,10 @@ import base64
 import stat
 from pathlib import Path
 
+from pydantic import SecretStr
+
 from llm_control.init_secrets import LOGINS, create_secrets
+from llm_shared.published_settings import Signer
 
 
 def read_all(root: Path) -> dict[str, str]:
@@ -32,7 +35,13 @@ def test_each_part_gets_only_the_secrets_it_needs(tmp_path: Path) -> None:
         "gateway/vault_key",
     } <= files
     assert {f"migrate/{login}" for login in LOGINS} <= files
-    assert {f for f in files if f.startswith("gateway/")} == {"gateway/valkey_password", "gateway/vault_key"}
+    # The Gateway gets the public half of the settings key only, so it cannot sign a version of its own.
+    assert {f for f in files if f.startswith("gateway/")} == {
+        "gateway/valkey_password",
+        "gateway/vault_key",
+        "gateway/settings_public_key",
+    }
+    assert [f for f in files if f.endswith("settings_signing_key")] == ["control/settings_signing_key"]
 
 
 def test_secrets_are_long_random_and_different(tmp_path: Path) -> None:
@@ -76,6 +85,32 @@ def test_a_copy_from_an_earlier_version_gets_the_new_secrets(tmp_path: Path) -> 
     assert {k: v for k, v in after.items() if "vault_key" not in k} == {
         k: v for k, v in before.items() if "vault_key" not in k
     }
+
+
+def test_the_gateway_gets_the_public_half_of_controls_signing_key(tmp_path: Path) -> None:
+    create_secrets(tmp_path)
+    s = read_all(tmp_path)
+    assert Signer(SecretStr(s["control/settings_signing_key"])).public_key == s["gateway/settings_public_key"]
+    other = tmp_path / "other"
+    create_secrets(other)
+    assert read_all(other)["control/settings_signing_key"] != s["control/settings_signing_key"]
+
+
+def test_a_copy_from_before_gets_a_signing_key_and_a_lost_public_half_comes_back(tmp_path: Path) -> None:
+    create_secrets(tmp_path)
+    for name in ("control/settings_signing_key", "gateway/settings_public_key"):
+        (tmp_path / name).chmod(0o644)
+        (tmp_path / name).unlink()
+    create_secrets(tmp_path)
+    s = read_all(tmp_path)
+    assert Signer(SecretStr(s["control/settings_signing_key"])).public_key == s["gateway/settings_public_key"]
+    kept = s["control/settings_signing_key"]
+    (tmp_path / "gateway/settings_public_key").chmod(0o644)
+    (tmp_path / "gateway/settings_public_key").unlink()
+    create_secrets(tmp_path)
+    again = read_all(tmp_path)
+    assert again["control/settings_signing_key"] == kept  # the key is never changed by a start
+    assert Signer(SecretStr(kept)).public_key == again["gateway/settings_public_key"]
 
 
 def test_a_second_start_keeps_the_secrets(tmp_path: Path) -> None:

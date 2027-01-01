@@ -16,7 +16,8 @@ event loop. FastAPI runs plain `def` endpoints in threads, so they can use this 
 
 import asyncio
 import json
-from collections.abc import Iterator, Sequence
+import logging
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from typing import Any, Literal, LiteralString, cast
@@ -35,7 +36,13 @@ from llm_shared import valkey
 from llm_shared.health import Check
 from llm_shared.logs import clean
 
+log = logging.getLogger(__name__)
+
 type Query = LiteralString | sql.SQL | sql.Composed
+# Told, after a change is saved, which organizations it changed. None: something of the whole region changed.
+type AfterChange = Callable[[set[UUID | None]], None]
+# Publishing a settings version is itself a change, but it changes no setting.
+NOT_A_SETTING = frozenset({"settings_release"})
 type Params = Sequence[Any] | dict[str, Any]
 
 # Work across the whole region, by name, and the only logins that may do it.
@@ -149,6 +156,7 @@ class Transaction:
         self.actor = actor
         self.writable = writable
         self._audited = False
+        self.changed: set[UUID | None] = set()
 
     def rows(self, query: Query, params: Params = ()) -> list[dict[str, Any]]:
         with self._connection.cursor(row_factory=dict_row) as cursor:
@@ -187,6 +195,8 @@ class Transaction:
         that adds a member or a role: the entry then belongs to that organization's own log.
         """
         a = actor or self.actor
+        if is_write and succeeded and resource_kind not in NOT_A_SETTING:
+            self.changed.add(organization_id or self.organization_id)
         self.execute(
             "insert into ops.audit_events (organization_id, actor_kind, actor_id, action, is_write, succeeded,"
             " resource_kind, resource_id, before_value, after_value, reason, ip_address, session_id)"
@@ -244,6 +254,11 @@ class Database:
         self._pool = QueuePool(
             cast(Any, connect), pool_size=size, max_overflow=size, timeout=10, recycle=1800, reset_on_return="rollback"
         )
+        self._after_change: list[AfterChange] = []
+
+    def after_change(self, tell: AfterChange) -> None:
+        """Tells `tell` about every saved change, after it is saved. So published settings follow each change."""
+        self._after_change.append(tell)
 
     def read(self, organization_id: UUID, actor: Actor) -> AbstractContextManager[Transaction]:
         return self._open(_needs(organization_id), actor, writable=False)
@@ -280,6 +295,12 @@ class Database:
             raise
         finally:
             pooled.close()
+        if tx.changed:
+            for tell in self._after_change:
+                try:
+                    tell(tx.changed)
+                except Exception:  # the change is saved; the periodic check publishes it later
+                    log.exception("Could not pass on a saved change")
 
     def ping(self) -> None:
         """For the readiness check: the login works. It touches no table."""
