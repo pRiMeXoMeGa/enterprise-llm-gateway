@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dollars, inForce, latestPerAbility, modelState, priceLines, priceText } from "./model-state";
+import {
+  dollars,
+  inForce,
+  latestPerAbility,
+  modelState,
+  priceFor,
+  priceLines,
+  priceText,
+} from "./model-state";
 
 const deployment = { status: "waiting", has_price: false };
 
@@ -79,5 +87,33 @@ describe("priceLines", () => {
       { unit: "output_token", usd_per_million: "0.40" },
     ]);
     expect(priceLines({ input: "", cached: "", output: "" })).toEqual([]);
+  });
+});
+
+describe("priceFor", () => {
+  const at = "2027-01-10T00:00:00Z";
+  const price = (
+    id: string,
+    model: string,
+    organization_id: string | null,
+    from = "2027-01-01T00:00:00Z",
+  ) => ({
+    id,
+    model_id: model,
+    organization_id,
+    status: "approved",
+    valid_during: { from, until: null },
+  });
+  it("takes the company's contract price before the public price, as the cost does", () => {
+    const found = priceFor([price("public", "m", null), price("contract", "m", "org")], "m", at);
+    expect(found?.id).toBe("contract");
+  });
+  it("falls back to the public price, and finds nothing for another model", () => {
+    expect(priceFor([price("public", "m", null)], "m", at)?.id).toBe("public");
+    expect(priceFor([price("public", "m", null)], "other", at)).toBeUndefined();
+  });
+  it("skips a contract price that has not started", () => {
+    const later = price("contract", "m", "org", "2027-02-01T00:00:00Z");
+    expect(priceFor([price("public", "m", null), later], "m", at)?.id).toBe("public");
   });
 });

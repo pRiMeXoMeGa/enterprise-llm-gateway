@@ -1548,11 +1548,34 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List prices, including contract prices */
+        /**
+         * List prices, including contract prices
+         * @description Public prices of the region and this organization's contract prices. As text/csv: one row for each line of every price found, with provider and model by name, so the file can be imported elsewhere.
+         */
         get: operations["listPrices"];
         put?: never;
         /** Propose a contract price */
         post: operations["proposeContractPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organization_id}/prices/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose prices from a file
+         * @description A text/csv file of up to 1 MB and 2,000 lines, with the columns of the exported file; provider, model, unit, usd_per_million and source are needed. One proposal for each model, tier, kind, start and source. Nothing is saved unless every line is right: 422 names the line. Only proposes: a second person still approves each price.
+         */
+        post: operations["importPrices"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1579,6 +1602,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organization_id}/prices/{price_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline a proposed contract price
+         * @description The person who proposed it may also take it back. 409 not_proposed for a price that is no longer proposed.
+         */
+        post: operations["declineContractPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organization_id}/cost-estimate": {
         parameters: {
             query?: never;
@@ -1588,7 +1631,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Calculate a cost */
+        /**
+         * Calculate a cost
+         * @description The price in force at the moment given, or now: the organization's contract price first, then the public price. 409 no_price without one. Exact US dollars with ten decimals; display_total is only for showing, in the organization's currency.
+         */
         post: operations["estimateCost"];
         delete?: never;
         options?: never;
@@ -2765,6 +2811,23 @@ export interface paths {
          * @description Refused for the person who proposed it. Asks for the second factor again if the last check is more than 10 minutes old.
          */
         post: operations["approvePublicPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/region/prices/{price_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a proposed public price */
+        post: operations["declinePublicPrice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4281,6 +4344,8 @@ export interface components {
             servers: string;
             /** @description Decimal text, so nothing is lost to rounding. */
             cost_usd: string;
+            /** @enum {string} */
+            source: "cloud_bill" | "estimate" | "manual";
         };
         Warning: {
             /** Format: uuid */
@@ -4543,6 +4608,57 @@ export interface components {
             from_input_tokens?: number;
             /** @description Decimal text, so nothing is lost to rounding. */
             usd_per_million: string;
+        };
+        EstimateInput: {
+            /** Format: uuid */
+            model_id: string;
+            /**
+             * @default standard
+             * @enum {string}
+             */
+            service_tier: "standard" | "batch" | "priority" | "reserved";
+            /** @description What one request uses, for each unit. */
+            quantities: {
+                [key: string]: number | string;
+            };
+            /**
+             * @description How many such requests, for example in a day.
+             * @default 1
+             */
+            requests: number;
+            /**
+             * Format: date-time
+             * @description The moment whose price is used. Now without it.
+             */
+            at?: string;
+        };
+        CostEstimate: {
+            /** Format: uuid */
+            price_id: string;
+            basis: string;
+            /** Format: date-time */
+            at: string;
+            lines: {
+                unit: string;
+                quantity: string;
+                /** @description The step used: chosen by the input of one request, for all its units. */
+                from_input_tokens: number;
+                usd_per_million: string;
+                /** @description US dollars, exact, with ten decimals. */
+                cost_usd: string;
+            }[];
+            /** @description Units asked for that the price does not cover. Then the totals are null, never 0. */
+            unpriced_units: string[];
+            /** @description US dollars, exact, with ten decimals. */
+            total_usd: string | null;
+            /** @description US dollars, exact, with ten decimals. */
+            per_request_usd: string | null;
+            /** @description The organization's currency for showing amounts. */
+            currency: string;
+            /** @description The total in that currency with two decimals, from the latest rate on or before the day. Null in US dollars or without a rate. */
+            display_total: string | null;
+            /** Format: date */
+            rate_date: string | null;
         };
         AttemptDetail: components["schemas"]["Attempt"] & {
             cost_lines?: components["schemas"]["CostLine"][];
@@ -7863,6 +7979,35 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    importPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Price"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     approveContractPrice: {
         parameters: {
             query?: never;
@@ -7887,6 +8032,37 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    declineContractPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+                price_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Saved in the audit log. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Price"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     estimateCost: {
         parameters: {
             query?: never;
@@ -7898,12 +8074,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** Format: uuid */
-                    model_id: string;
-                    quantities: Record<string, never>;
-                    on_date?: string;
-                };
+                "application/json": components["schemas"]["EstimateInput"];
             };
         };
         responses: {
@@ -7913,10 +8084,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        total_usd: string;
-                        lines: Record<string, never>[];
-                    };
+                    "application/json": components["schemas"]["CostEstimate"];
                 };
             };
             default: components["responses"]["Error"];
@@ -10622,6 +10790,36 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Price"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    declinePublicPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                price_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Saved in the audit log. */
+                    reason: string;
+                };
+            };
+        };
         responses: {
             /** @description Done. */
             200: {

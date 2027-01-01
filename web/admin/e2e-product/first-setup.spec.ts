@@ -332,6 +332,12 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
   await admin.getByRole("tab", { name: en.models.tabs.models }).click();
   await expect(admin.getByText(c.states.preview).filter({ visible: true }).first()).toBeVisible();
 
+  // The Prices tab shows the price in force, and the server works out a day exactly:
+  // 5,000 requests of 1,200 tokens in and 300 out, at $0.10 and $0.40 per million, are $0.60 + $0.60.
+  await admin.getByRole("tab", { name: en.models.tabs.prices }).click();
+  const calculator = admin.getByRole("heading", { name: en.prices.calculator }).locator("..").locator("..");
+  await expect(calculator.getByText("$1.20")).toBeVisible();
+
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);
   expect(blocked).toEqual([]);

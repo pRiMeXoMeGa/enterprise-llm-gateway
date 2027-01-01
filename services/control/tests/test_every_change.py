@@ -54,6 +54,7 @@ NOT_A_CHANGE = {
     "linkMicrosoft": "starts the trip to Microsoft; finishMicrosoftSignIn saves the link",
     "openSetupLink": "only checks the link; createFirstOwner uses it up",
     "discoverModels": "only asks the account which models it offers, and compares; nothing is kept",
+    "estimateCost": "only calculates a cost; nothing is kept",
 }
 # Reading operations that still change something: the return from Microsoft and the trip to it.
 CHANGING_READS = {"finishMicrosoftSignIn", "startMicrosoftSignIn"}
@@ -479,6 +480,10 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
         lambda: owner.post(o + "/role-assignments", json={"user_id": me, "role_code": "finance_admin"}),
     )
     log.do("approveContractPrice", lambda: admin.post(o + f"/prices/{price.json()['id']}/approve"))
+    log.do(
+        "estimateCost",
+        lambda: admin.post(o + "/cost-estimate", json={"model_id": small["id"], "quantities": {"input_token": 100}}),
+    )
     public = log.do(
         "proposePublicPrice",
         lambda: owner.post(
@@ -502,7 +507,80 @@ def test_done_when_every_operation_that_changes_something_leaves_exactly_one_ent
         lambda: admin.post(o + f"/projects/{project.json()['id']}/models", json={"model_id": small["id"]}),
     )
     log.do("removeProjectModel", lambda: admin.delete(o + f"/projects/{project.json()['id']}/models/{small['id']}"))
+    # Prices are declined, proposed from a file, and the region's exchange rates added.
+    waiting = log.do(
+        "proposeContractPrice",
+        lambda: owner.post(
+            o + "/prices",
+            json={
+                "model_id": small["id"],
+                "source": "Contract 2",
+                "lines": [{"unit": "input_token", "usd_per_million": "1"}],
+            },
+        ),
+    )
+    log.do(
+        "declineContractPrice",
+        lambda: admin.post(o + f"/prices/{waiting.json()['id']}/decline", json={"reason": "Not signed yet"}),
+    )
+    csv_file = (
+        "provider,model,unit,usd_per_million,source\n"
+        "test-model,test-small,input_token,0.20,Contract 3\ntest-model,test-small,output_token,0.80,Contract 3\n"
+    )
+    log.do(
+        "importPrices",
+        lambda: admin.post(o + "/prices/import", content=csv_file, headers={"Content-Type": "text/csv"}),
+    )
+    other_public = log.do(
+        "proposePublicPrice",
+        lambda: owner.post(
+            region + "/prices",
+            json={
+                "model_id": chat["id"],
+                "source": "Old page",
+                "lines": [{"unit": "input_token", "usd_per_million": "3"}],
+            },
+        ),
+    )
+    log.do(
+        "declinePublicPrice",
+        lambda: owner.post(region + f"/prices/{other_public.json()['id']}/decline", json={"reason": "Old page"}),
+    )
+    log.do(
+        "addExchangeRate",
+        lambda: owner.post(
+            region + "/exchange-rates",
+            json={"currency": "AED", "rate_date": "2027-01-01", "units_per_usd": "3.6725", "source": "Central bank"},
+        ),
+    )
     log.do("removeDeployment", lambda: admin.delete(d))
+    # A hosting cost keeps its connected model, so it comes on a model connected again.
+    again = log.do(
+        "createDeployment",
+        lambda: admin.post(
+            o + "/deployments",
+            json={
+                "account_id": made.json()["id"],
+                "model_id": small["id"],
+                "provider_model_name": "test-small",
+                "accepts_formats": ["chat_completions"],
+                "processing_location": "this-computer",
+            },
+        ),
+    )
+    log.do(
+        "addHostingCost",
+        lambda: admin.post(
+            o + "/hosting-costs",
+            json={
+                "deployment_id": again.json()["id"],
+                "starts_at": "2027-01-01T00:00:00Z",
+                "ends_at": "2027-01-02T00:00:00Z",
+                "servers": "1",
+                "cost_usd": "48",
+            },
+        ),
+    )
     log.do("verifyAudit", lambda: admin.post(o + "/audit-events/verify"))
 
     # A person's own account ------------------------------------------------------------------------------------------

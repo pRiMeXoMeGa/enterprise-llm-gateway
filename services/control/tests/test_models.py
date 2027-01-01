@@ -6,140 +6,24 @@ Done when: a new model of the test provider is found, tested, priced and allowed
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 import pytest
 from fastapi import FastAPI
 
 from conftest import (
+    REGION,
+    TRIAL,
     Client,
+    Lab,
     Services,
-    TestModelServer,
     mails,
-    new_org,
     new_project,
     owner_row,
     platform_owner,
     signed_in_member,
-    trial_region,
-    user_id_of,
 )
 
 pytestmark = pytest.mark.services
-
-ORG = "/api/v1/organizations/{}"
-REGION = "/api/v1/region"
-TRIAL = "this-computer"
-
-
-class Lab:
-    """A customer with an account at the running test model, its admin, a finance admin and the platform owner."""
-
-    def __init__(
-        self, control: Client, services: Services, database: tuple[str, Path], test_model: TestModelServer
-    ) -> None:
-        trial_region(services, database)
-        self.services, self.database, self.server = services, database, test_model
-        self.owner = platform_owner(control, services, database)
-        self.id = new_org(services, database)
-        self.admin, email = signed_in_member(control, services, database, self.id, "organization_admin")
-        self.admin_email = email
-        self.admin_id = user_id_of(services, database, email)
-        self.finance, _ = signed_in_member(control, services, database, self.id, "finance_admin")
-        self.path = ORG.format(self.id)
-        self.allowed: list[str] = []
-        self.control = control
-
-    def model(self, name: str) -> dict[str, Any]:
-        found: list[dict[str, Any]] = self.admin.get("/api/v1/models", params={"search": name}).json()["items"]
-        return next(m for m in found if m["name"] == name)
-
-    def allow(self, *names: str) -> None:
-        self.allowed += [self.model(n)["id"] for n in names]
-        r = self.owner.put(REGION + f"/organizations/{self.id}/models", json=self.allowed)
-        assert r.status_code == 204, r.text
-
-    def provider(self, code: str) -> str:
-        found = self.admin.get(self.path + "/providers", params={"limit": 100}).json()["items"]
-        return str(next(p["id"] for p in found if p["code"] == code))
-
-    def account(self, **fields: Any) -> dict[str, Any]:
-        sub = self.admin.post(
-            self.path + "/subscriptions",
-            json={"provider_id": self.provider("test-model"), "name": "Test " + uuid.uuid4().hex[:6]},
-        ).json()
-        r = self.admin.post(
-            self.path + "/accounts",
-            json={
-                "subscription_id": sub["id"],
-                "name": "Test model",
-                "connection_type": "test_model",
-                "sign_in_method": "private_network",
-                "is_self_hosted": True,
-                "plain_http": True,
-                "endpoint_host": self.server.host,
-                "base_path": "/v1",
-                "owner_id": self.admin_id,
-                **fields,
-            },
-        )
-        assert r.status_code == 201, r.text
-        return dict(r.json())
-
-    def deploy(self, account: dict[str, Any], name: str = "test-chat", **fields: Any) -> Any:
-        model = self.model(fields.pop("model", name))
-        body = {
-            "account_id": account["id"],
-            "model_id": model["id"],
-            "provider_model_name": name,
-            "accepts_formats": ["embeddings"] if model["kind"] == "embedding" else ["chat_completions"],
-            "processing_location": TRIAL,
-            **fields,
-        }
-        return self.admin.post(self.path + "/deployments", json=body)
-
-    def price(self, name: str, *, approve: bool = True, **fields: Any) -> dict[str, Any]:
-        body = {
-            "model_id": self.model(name)["id"],
-            "valid_during": {},
-            "basis": "internal_rate",
-            "source": "Our rate for the test model",
-            "lines": [
-                {"unit": "input_token", "usd_per_million": "0.10"},
-                {"unit": "cached_input_token", "usd_per_million": "0.01"},
-                {"unit": "output_token", "usd_per_million": "0.40"},
-            ],
-            **fields,
-        }
-        made = self.finance.post(self.path + "/prices", json=body)
-        assert made.status_code == 201, made.text
-        if not approve:
-            return dict(made.json())
-        done = self.owner.post(self.path + f"/prices/{made.json()['id']}/approve")
-        assert done.status_code == 200, done.text
-        return dict(done.json())
-
-    def add_to_catalog(self, name: str, kind: str = "chat") -> dict[str, Any]:
-        """A model the platform owner adds to the catalog and allows for this customer."""
-        made = self.owner.post(
-            REGION + "/models",
-            json={"provider_id": self.provider("test-model"), "name": name, "made_by": "Test model", "kind": kind},
-        )
-        assert made.status_code == 201, made.text
-        self.allow(name)
-        return dict(made.json())
-
-    def change(self, deployment: dict[str, Any] | Any, **changes: Any) -> Any:
-        record = deployment if isinstance(deployment, dict) else deployment.json()
-        path = self.path + f"/deployments/{record['id']}"
-        etag = self.admin.get(path).headers["etag"]
-        return self.admin.patch(path, json=changes, headers={"If-Match": etag})
-
-
-@pytest.fixture
-def lab(control: Client, services: Services, database: tuple[str, Path], test_model: TestModelServer) -> Lab:
-    return Lab(control, services, database, test_model)
-
 
 # The catalog ------------------------------------------------------------------------------------------------------
 

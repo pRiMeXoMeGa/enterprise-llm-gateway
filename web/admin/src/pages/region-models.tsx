@@ -12,7 +12,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 // The platform owner's part of the catalog: which models the region knows, and which of them each company may
-// use. Prices come in a later step.
+// use, and the exchange rates that show amounts in each company's currency. Costs stay in US dollars.
 type CatalogModel = Schemas["Model"];
 const page = (cursor: string | undefined) => ({ limit: 200, ...(cursor ? { cursor } : {}) });
 const KINDS = ["chat", "embedding"] as const;
@@ -74,6 +74,133 @@ export function RegionModelsPage() {
       <Section title={t("regionModels.companies")} text={t("regionModels.companiesText")}>
         <CompanyModels models={catalog.data ?? []} />
       </Section>
+      <Section title={t("regionModels.rates")} text={t("regionModels.ratesText")}>
+        <ExchangeRates />
+      </Section>
+    </div>
+  );
+}
+
+type Rate = Schemas["ExchangeRate"];
+const RATE = /^[0-9]{1,12}(\.[0-9]{1,8})?$/;
+
+function ExchangeRates() {
+  const { t, i18n } = useTranslation();
+  const rates = useQuery({
+    queryKey: ["region", "exchange-rates"],
+    queryFn: () =>
+      call(api.GET("/region/exchange-rates", { params: { query: { limit: 50 } } })) as Promise<{
+        items: Rate[];
+      }>,
+  });
+  const [currency, setCurrency] = useState("");
+  const [day, setDay] = useState(() => new Date().toLocaleDateString("en-CA"));
+  const [rate, setRate] = useState("");
+  const [source, setSource] = useState("");
+  const [tried, setTried] = useState(false);
+  const add = useMutation({
+    mutationFn: () =>
+      call(
+        api.POST("/region/exchange-rates", {
+          body: {
+            currency: currency.trim().toUpperCase(),
+            rate_date: day,
+            units_per_usd: rate.trim(),
+            source: source.trim(),
+          },
+        }),
+      ),
+    onSuccess: async () => {
+      setRate("");
+      setTried(false);
+      await queryClient.invalidateQueries({ queryKey: ["region", "exchange-rates"] });
+    },
+  });
+  const wrongCurrency = !/^[A-Za-z]{3}$/.test(currency.trim()) || currency.trim().toUpperCase() === "USD";
+  const wrongRate = !RATE.test(rate.trim()) || /^[0.]+$/.test(rate.trim());
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!wrongCurrency && !wrongRate && day && source.trim()) add.mutate();
+  };
+  const columns: Column<Rate>[] = [
+    { key: "currency", title: t("regionModels.currency"), cell: (r) => r.currency },
+    { key: "rate", title: t("regionModels.rate"), cell: (r) => r.units_per_usd },
+    {
+      key: "day",
+      title: t("regionModels.rateDate"),
+      cell: (r) => new Date(`${r.rate_date}T00:00:00`).toLocaleDateString(i18n.language),
+      secondary: true,
+    },
+    { key: "source", title: t("regionModels.rateSource"), cell: (r) => r.source, secondary: true },
+  ];
+  if (rates.isPending) return <Loading />;
+  if (rates.isError) return <Failed error={rates.error} onRetry={() => void rates.refetch()} />;
+  return (
+    <div className="grid gap-4">
+      {rates.data.items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("regionModels.noRates")}</p>
+      ) : (
+        <DataTable
+          rows={rates.data.items}
+          columns={columns}
+          rowKey={(r) => `${r.currency}-${r.rate_date}`}
+          caption={t("regionModels.rates")}
+        />
+      )}
+      <form onSubmit={submit} className="grid gap-3 border-t pt-4" noValidate>
+        <h3 className="font-medium">{t("regionModels.addRate")}</h3>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field
+            label={t("regionModels.currency")}
+            hint={t("regionModels.currencyHint")}
+            error={tried && wrongCurrency ? t("regionModels.currencyWrong") : undefined}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                maxLength={3}
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={t("regionModels.rate")}
+            hint={t("regionModels.rateHint")}
+            error={tried && wrongRate ? t("regionModels.rateWrong") : undefined}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="decimal"
+                maxLength={21}
+                value={rate}
+                onChange={(e) => setRate(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t("regionModels.rateDate")}>
+            {(control) => (
+              <Input {...control} type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+            )}
+          </Field>
+        </div>
+        <Field
+          label={t("regionModels.rateSource")}
+          error={tried && !source.trim() ? t("common.required") : undefined}
+        >
+          {(control) => (
+            <Input {...control} maxLength={300} value={source} onChange={(e) => setSource(e.target.value)} />
+          )}
+        </Field>
+        <FormMessage error={add.error} />
+        <div>
+          <Button type="submit" disabled={add.isPending}>
+            {t("regionModels.addRate")}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

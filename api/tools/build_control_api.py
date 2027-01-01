@@ -88,7 +88,7 @@ R = {
     "Request": ("usage.requests", ""),
     "Attempt": ("usage.attempts", ""),
     "CostLine": ("usage.cost_lines", ""),
-    "HostingCost": ("usage.hosting_costs", "deployment_id starts_at ends_at servers cost_usd"),
+    "HostingCost": ("usage.hosting_costs", "deployment_id starts_at ends_at servers cost_usd source"),
     "Warning": ("usage.request_warnings", ""),
     "Conversation": ("usage.playground_conversations", "project_id team_id title is_pinned settings"),
     "SettingsRelease": ("ops.settings_releases", ""),
@@ -173,6 +173,25 @@ schemas["DeploymentChange"]["properties"]["status"]["enum"] = ["waiting", "previ
 # A period is sent with from and until. Without from, it starts now; a price starts when it is approved, at the earliest.
 for k in ("PriceInput", "CapabilitiesInput"):
     schemas[k]["required"].remove("valid_during")
+quantity = {"type": ["integer", "string"], "description": "A whole number, or text with up to four decimals. Never a floating-point number."}
+units = schemas["PriceLine"]["properties"]["unit"]
+schemas["EstimateInput"] = {"type": "object", "additionalProperties": False, "required": ["model_id", "quantities"], "properties": {
+    "model_id": {"type": "string", "format": "uuid"},
+    "service_tier": {"type": "string", "enum": ["standard", "batch", "priority", "reserved"], "default": "standard"},
+    "quantities": {"type": "object", "minProperties": 1, "description": "What one request uses, for each unit.", "propertyNames": units, "additionalProperties": quantity},
+    "requests": {"type": "integer", "minimum": 1, "maximum": 10000000, "default": 1, "description": "How many such requests, for example in a day."},
+    "at": {"type": "string", "format": "date-time", "description": "The moment whose price is used. Now without it."}}}
+money = {"type": "string", "description": "US dollars, exact, with ten decimals."}
+schemas["CostEstimate"] = {"type": "object", "additionalProperties": False, "required": ["price_id", "basis", "at", "lines", "unpriced_units", "total_usd", "per_request_usd", "currency", "display_total", "rate_date"], "properties": {
+    "price_id": {"type": "string", "format": "uuid"}, "basis": {"type": "string"}, "at": {"type": "string", "format": "date-time"},
+    "lines": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["unit", "quantity", "from_input_tokens", "usd_per_million", "cost_usd"], "properties": {
+        "unit": {"type": "string"}, "quantity": {"type": "string"}, "from_input_tokens": {"type": "integer", "description": "The step used: chosen by the input of one request, for all its units."},
+        "usd_per_million": {"type": "string"}, "cost_usd": money}}},
+    "unpriced_units": {"type": "array", "items": {"type": "string"}, "description": "Units asked for that the price does not cover. Then the totals are null, never 0."},
+    "total_usd": {**money, "type": ["string", "null"]}, "per_request_usd": {**money, "type": ["string", "null"]},
+    "currency": {"type": "string", "description": "The organization's currency for showing amounts."},
+    "display_total": {"type": ["string", "null"], "description": "The total in that currency with two decimals, from the latest rate on or before the day. Null in US dollars or without a rate."},
+    "rate_date": {"type": ["string", "null"], "format": "date"}}}
 # A period of abilities has only a start: the next period ends it, so nothing already asked changes meaning.
 schemas["CapabilitiesInput"]["properties"]["valid_during"] = {
     "type": "object", "additionalProperties": False, "description": "From when, now or later. Without from, it starts now.",
@@ -451,10 +470,17 @@ op("get", O + "/locations", "listApprovedLocations", "List the places models may
 op("get", O + "/allowed-models", "listAllowedModels", "List models the organization may use", "models.read", reply="OrganizationModel", paged=True, notes="Set by the platform owner. Deployments and projects stay inside this list.")
 op("get", "/models", "listCatalogModels", "List the model catalog", "signed_in", reply="Model", paged=True, filters=["search", "kind", "lifecycle"])
 op("get", "/models/{model_id}", "getCatalogModel", "Show a model and its abilities", "signed_in", reply="Model")
-op("get", O + "/prices", "listPrices", "List prices, including contract prices", "prices.read", reply="Price", paged=True, filters=["model_id", "status", "on_date"], csv=True)
+op("get", O + "/prices", "listPrices", "List prices, including contract prices", "prices.read", reply="Price", paged=True, filters=["model_id", "status", "on_date"], csv=True,
+   notes="Public prices of the region and this organization's contract prices. As text/csv: one row for each line of every price found, with provider and model by name, so the file can be imported elsewhere.")
+op("post", O + "/prices/import", "importPrices", "Propose prices from a file", "prices.manage", reply=obj(items={"type": "array", "items": ref("Price")}), status=201,
+   notes="A text/csv file of up to 1 MB and 2,000 lines, with the columns of the exported file; provider, model, unit, usd_per_million and source are needed. One proposal for each model, tier, kind, start and source. Nothing is saved unless every line is right: 422 names the line. Only proposes: a second person still approves each price.")
+paths[O + "/prices/import"]["post"]["requestBody"] = {"required": True, "content": {"text/csv": {"schema": {"type": "string"}}}}
 op("post", O + "/prices", "proposeContractPrice", "Propose a contract price", "prices.manage", body="PriceInput", reply="Price")
 op("post", O + "/prices/{price_id}/approve", "approveContractPrice", "Approve a contract price", "prices.manage", reply="Price", status=200, step_up=True, notes="Refused for the person who proposed it.")
-op("post", O + "/cost-estimate", "estimateCost", "Calculate a cost", "prices.read", body=obj(model_id="u", quantities="o", on_date_="s"), reply=obj(total_usd="s", lines={"type": "array", "items": {"type": "object"}}), status=200)
+op("post", O + "/prices/{price_id}/decline", "declineContractPrice", "Decline a proposed contract price", "prices.manage", body=obj(reason=reason), reply="Price", status=200,
+   notes="The person who proposed it may also take it back. 409 not_proposed for a price that is no longer proposed.")
+op("post", O + "/cost-estimate", "estimateCost", "Calculate a cost", "prices.read", body="EstimateInput", reply="CostEstimate", status=200,
+   notes="The price in force at the moment given, or now: the organization's contract price first, then the public price. 409 no_price without one. Exact US dollars with ten decimals; display_total is only for showing, in the organization's currency.")
 
 group("Traffic control", "Routes, keys, limits, budgets and emergency stops. A change reaches every Gateway copy within 10 seconds.")
 crud(O + "/routes", "route", "routes", "Route", "routes.read", "routes.manage", "lcgud", filters=["project_id"])
@@ -558,6 +584,7 @@ op("get", "/region/exchange-rates", "listExchangeRates", "List exchange rates", 
 op("post", "/region/exchange-rates", "addExchangeRate", "Add an exchange rate", "region.manage", body="ExchangeRateInput", reply="ExchangeRate")
 op("post", "/region/prices", "proposePublicPrice", "Propose a public price", "region.manage", body="PriceInput", reply="Price")
 op("post", "/region/prices/{price_id}/approve", "approvePublicPrice", "Approve a public price", "region.manage", reply="Price", status=200, step_up=True, notes="Refused for the person who proposed it.")
+op("post", "/region/prices/{price_id}/decline", "declinePublicPrice", "Decline a proposed public price", "region.manage", body=obj(reason=reason), reply="Price", status=200)
 op("get", "/region/jobs", "listJobs", "Show background jobs", "region.manage", reply="JobRun", paged=True, filters=["job_name", "status"])
 
 P = lambda n, t, d, **k: {"name": n, "in": "query", "description": d, "schema": {"type": t, **k}}

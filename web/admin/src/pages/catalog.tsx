@@ -82,7 +82,7 @@ function useDeployments(org: string) {
   });
 }
 
-function useCatalog() {
+export function useCatalog() {
   return useQuery({
     queryKey: ["catalog"],
     queryFn: () => everyPage((cursor) => call(api.GET("/models", { params: { query: page(cursor) } }))),
@@ -851,7 +851,7 @@ function ChosenModel({
   );
 }
 
-function PriceFields({
+export function PriceFields({
   value,
   onChange,
   hint,
