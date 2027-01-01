@@ -30,6 +30,7 @@ def report(services: Services, database: tuple[str, Path], tmp_path: Path) -> It
     env = {
         **login_env(services, name),
         "DATABASE_PASSWORD_FILE": str(logins / "app_worker"),
+        "VALKEY_USER": "default",
         "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", services.valkey_password),
     }
     db = Database(load(WorkerSettings, env))

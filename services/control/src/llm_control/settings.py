@@ -19,7 +19,7 @@ from llm_shared.settings import (
     TrialSettings,
     trial_problems,
 )
-from llm_shared.valkey import ValkeySettings
+from llm_shared.valkey import ValkeySettings, ValkeyUser
 
 
 class DatabaseSettings(BaseModel, frozen=True):
@@ -87,6 +87,7 @@ class ControlSettings(
     frozen=True,
 ):
     port: Port = 8001
+    valkey_user: ValkeyUser = "control"
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8080")
     database_user: str = "app_control"
     # The platform login, for work across the whole region such as the start check.
@@ -156,6 +157,7 @@ class ControlSettings(
 
 class WorkerSettings(ServiceSettings, LoginSettings, ValkeySettings, AuditSettings, frozen=True):
     port: Port = 8002
+    valkey_user: ValkeyUser = "worker"
     database_user: str = "app_worker"
 
 

@@ -7,6 +7,10 @@ license = "MIT"
 dependencies = [
     "fastapi==0.168.4",
     "llm-shared",
+    # Traces, switched off unless TRACES_URL is set. Apache-2.0, from the OpenTelemetry project (CNCF).
+    "opentelemetry-api==1.46.2",
+    "opentelemetry-exporter-otlp-proto-http==1.46.2",
+    "opentelemetry-sdk==1.46.2",
 ]
 
 [build-system]
