@@ -153,7 +153,7 @@ def test_each_part_can_do_what_its_code_does_as_its_own_user(as_parts: Run, tmp_
         await publisher.put(signer.sign(org, 3, {"organization": {"status": "active"}}))
         published = PublishedSettings(Verifier([SIGNING_PUBLIC_KEY]), tmp_path / "settings", name)
         await published.look(p["gateway"])
-        assert published.versions() == {org: 3}
+        assert published.versions()[org] == 3  # the test Valkey also holds the versions of other tests
         await published.report(p["gateway"])
         assert name in await reports(p["worker"])
         listener = p["gateway"].pubsub()
