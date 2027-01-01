@@ -1,6 +1,6 @@
 # Step 1.17: Published settings and the Gateway frame
 
-**Finished:** to follow · **Pull requests:** part 1 to follow, part 2 to follow · **Plan:** [release 1, step 1.17](../build-plan/release-1.md#117-published-settings-and-the-gateway-frame)
+**Finished:** to follow · **Pull requests:** part 1 [#114](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/114), part 2 to follow · **Plan:** [release 1, step 1.17](../build-plan/release-1.md#117-published-settings-and-the-gateway-frame)
 
 This step is large, so it comes in two parts. Part 1 sends the settings to the Gateway. Part 2 builds the frame of the Gateway that will answer calls.
 
