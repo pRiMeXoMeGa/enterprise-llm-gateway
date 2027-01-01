@@ -69,6 +69,24 @@ export function latestPerAbility<T extends { ability: string; tested_at: string 
 }
 
 /** A price as typed in the form: dollars for one million tokens. */
+/** The price in force for one model at a moment: the company's own contract price first, then the public price,
+ * as the server's calculator chooses it. */
+export function priceFor<
+  T extends { status: string; model_id: string; organization_id?: string | null; valid_during: Period },
+>(prices: T[], model: string, at: string): T | undefined {
+  const mine = prices.filter((p) => p.model_id === model);
+  return (
+    inForce(
+      mine.filter((p) => p.organization_id),
+      at,
+    ) ??
+    inForce(
+      mine.filter((p) => !p.organization_id),
+      at,
+    )
+  );
+}
+
 export type TypedPrice = { input: string; cached: string; output: string };
 export const NO_PRICE: TypedPrice = { input: "", cached: "", output: "" };
 const UNITS = { input: "input_token", cached: "cached_input_token", output: "output_token" } as const;

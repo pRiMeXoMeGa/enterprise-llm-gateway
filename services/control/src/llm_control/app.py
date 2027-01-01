@@ -38,6 +38,8 @@ from llm_control.passwords import leaked, stand_in_hash
 from llm_control.pending_sign_in import PendingSignIns
 from llm_control.people import People
 from llm_control.permissions import NOT_ALLOWED, Permissions
+from llm_control.prices import Prices
+from llm_control.prices_api import prices_router
 from llm_control.projects import Projects
 from llm_control.projects_api import projects_router
 from llm_control.providers import Providers
@@ -172,6 +174,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app.include_router(projects_router(guard, Projects(db, settings.region_settings(), str(settings.public_url))))
     app.include_router(providers_router(guard, providers))
     app.include_router(models_router(guard, models))
+    app.include_router(prices_router(guard, models, Prices(db, platform_db)))
     app.state.providers = providers  # for the clean-up loop's test
     app.state.platform_database = platform_db  # for the test that loads the catalog again
 

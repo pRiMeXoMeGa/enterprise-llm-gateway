@@ -351,20 +351,6 @@ def models_router(guard: Guard, models: Models) -> APIRouter:
         )
         return Response(status_code=204)
 
-    @router.get(org + "/prices", name="listPrices")
-    async def list_prices(
-        acting: acting_as,
-        model_id: UUID | None = None,
-        status: Literal["proposed", "approved", "rejected"] | None = None,
-        on_date: AwareDatetime | None = None,
-        limit: Limit = DEFAULT_LIMIT,
-        cursor: Cursor = None,
-    ) -> dict[str, Any]:
-        found = await asyncio.to_thread(
-            models.list_prices, org_of(acting), acting.actor, model_id, status, on_date, limit, cursor
-        )
-        return found.body()
-
     @router.post(org + "/prices", status_code=201, name="proposeContractPrice")
     async def propose_contract_price(body: PriceInput, acting: acting_as) -> dict[str, Any]:
         return await asyncio.to_thread(models.propose_contract_price, org_of(acting), acting.actor, body.fields())

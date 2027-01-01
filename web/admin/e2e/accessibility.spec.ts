@@ -109,6 +109,45 @@ test("a model's page and adding a model meet WCAG 2.2 AA", async ({ page }) => {
   await check(page);
 });
 
+test("the prices tab and its change dialog meet WCAG 2.2 AA, in light and dark", async ({ page }) => {
+  for (const look of ["light", "dark"] as const) {
+    const api = new FakeApi();
+    api.who = "finance";
+    api.confirmed = true;
+    const chat = api.org.models.model("test-chat");
+    api.org.models.prices.push(
+      {
+        id: crypto.randomUUID(),
+        model_id: chat?.id,
+        organization_id: ORG.id,
+        status: "approved",
+        valid_during: { from: "2026-11-01T00:00:00Z", until: null },
+        lines: [{ unit: "input_token", from_input_tokens: 0, usd_per_million: "2.00000000" }],
+      },
+      {
+        id: crypto.randomUUID(),
+        model_id: chat?.id,
+        organization_id: ORG.id,
+        status: "proposed",
+        source: "Contract 2",
+        proposed_by: FAKE.omar,
+        valid_during: { from: "2027-03-01T00:00:00Z", until: null },
+        lines: [{ unit: "input_token", from_input_tokens: 0, usd_per_million: "1.50000000" }],
+      },
+    );
+    await api.install(page);
+    await page.addInitScript((theme) => localStorage.setItem("llm-gateway-theme", theme), look);
+    await page.goto(`/organizations/${ORG.id}/models`);
+    await page.getByRole("tab", { name: en.models.tabs.prices }).click();
+    await expect(page.getByText("$2.00").filter({ visible: true }).first()).toBeVisible();
+    await check(page);
+    await page.getByRole("button", { name: en.prices.change }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await check(page);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
 test("the provider accounts, a secret's panel and the add dialog meet WCAG 2.2 AA", async ({ page }) => {
   const api = new FakeApi();
   api.who = "admin";

@@ -9,6 +9,7 @@ import binascii
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -53,6 +54,17 @@ def cursor_id(value: str | int | None) -> str:
         return str(UUID(value)) if isinstance(value, str) else str(UUID(""))
     except ValueError:
         raise INVALID_CURSOR from None
+
+
+def cursor_time(value: str | int | None) -> str:
+    """A date or a moment in a cursor, checked before the database reads it."""
+    if isinstance(value, str):
+        for parse in (datetime.fromisoformat, date.fromisoformat):
+            try:
+                return parse(value).isoformat()
+            except ValueError:
+                pass
+    raise INVALID_CURSOR
 
 
 def cursor_number(value: str | int | None) -> int:

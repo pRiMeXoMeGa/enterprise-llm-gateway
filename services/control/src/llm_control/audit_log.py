@@ -25,6 +25,7 @@ from typing import Any
 from uuid import UUID
 
 from llm_control.database import Actor, Database, Transaction
+from llm_control.spreadsheet import cell
 from llm_shared.logs import clean
 from llm_shared.pages import Page, cursor_number, decode_cursor, page
 
@@ -177,12 +178,6 @@ def _record(row: dict[str, Any]) -> dict[str, Any]:
     return shown
 
 
-def _cell(value: Any) -> str:
-    """A cell a spreadsheet shows as text: a formula is never run."""
-    text = "" if value is None else json.dumps(value) if isinstance(value, dict | list) else str(value)
-    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
-
-
 class AuditLog:
     def __init__(self, db: Database, folder: FingerprintFolder, copy_seconds: int) -> None:
         self._db = db  # the admin website's login, one organization at a time
@@ -233,7 +228,7 @@ class AuditLog:
         writer.writerow(FIELDS)
         for row in found.items:
             shown = _record(row)
-            writer.writerow([_cell(shown[k]) for k in FIELDS])
+            writer.writerow([cell(shown[k]) for k in FIELDS])
         return out.getvalue(), found.next_cursor
 
     def _first_broken(self, tx: Transaction, org: UUID, copies: list[Copy]) -> int | None:

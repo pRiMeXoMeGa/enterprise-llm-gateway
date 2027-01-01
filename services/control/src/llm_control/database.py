@@ -56,6 +56,8 @@ REGION_WIDE: dict[str, frozenset[str]] = {
     "region.catalog": frozenset({"app_platform"}),
     "region.organization_models": frozenset({"app_platform"}),
     "region.prices": frozenset({"app_platform"}),
+    # Exchange rates, for showing amounts in each organization's currency. The same for the whole region.
+    "region.exchange_rates": frozenset({"app_platform"}),
     # Accounts with email and password. People do not belong to an organization, so this work spans the region.
     "account.sign_up": frozenset({"app_sign_in"}),
     "account.verify_email": frozenset({"app_sign_in"}),

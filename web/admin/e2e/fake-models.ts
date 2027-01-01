@@ -23,6 +23,7 @@ export class FakeModels {
   tests: Json[] = [];
   prices: Json[] = [];
   projectModels: Json[] = [];
+  rates: Json[] = [];
   readonly locations = [
     { code: "this-computer", description: "This computer, for trying the product only", trial_only: true },
   ];
@@ -156,7 +157,14 @@ export class FakeModels {
       case "GET /locations":
         return page(this.locations);
       case "GET /allowed-models":
-        return page(this.catalog.filter((m) => this.allowed.has(String(m.id))));
+        return page(
+          [...this.allowed].map((m) => ({
+            organization_id: this.org,
+            model_id: m,
+            granted_by: null,
+            granted_at: ISO,
+          })),
+        );
       case "POST /accounts/:id/discover": {
         const inUse = new Map(this.deployments.map((d) => [d.provider_model_name, d.id]));
         return ok({
@@ -240,6 +248,69 @@ export class FakeModels {
         found.approved_by = this.actor();
         this.log("price.approve", "price", id, null);
         return ok(found);
+      }
+      case "POST /prices/:id/decline": {
+        const found = this.prices.find((p) => p.id === id);
+        if (!found) return fail(404, "not_found");
+        if (found.status !== "proposed") return fail(409, "not_proposed");
+        found.status = "rejected";
+        this.log("price.decline", "price", id, b);
+        return ok(found);
+      }
+      case "POST /prices/import": {
+        // The file's lines, one proposal for each model: enough for what the page shows.
+        const rows = String(b.text ?? "")
+          .trim()
+          .split("\n")
+          .slice(1);
+        const models = [...new Set(rows.map((row) => row.split(",")[1]))];
+        const made = models.map((name) =>
+          this.propose(String(this.model(String(name))?.id), this.actor(), "1", "2"),
+        );
+        return ok({ items: made }, 201);
+      }
+      case "POST /cost-estimate": {
+        const price = this.prices.find((p) => p.model_id === b.model_id && p.status === "approved");
+        if (!price) return fail(409, "no_price");
+        const requests = Number(b.requests ?? 1);
+        const quantities = b.quantities as Record<string, string>;
+        // A fake only: the exact formula and its tests are in packages/shared.
+        const lines = Object.entries(quantities).flatMap(([unit, amount]) => {
+          const line = (price.lines as Json[]).find((l) => l.unit === unit);
+          if (!line || Number(amount) === 0) return [];
+          const quantity = Number(amount) * requests;
+          const cost = (quantity * Number(line.usd_per_million)) / 1_000_000;
+          return [
+            {
+              unit,
+              quantity: String(quantity),
+              from_input_tokens: 0,
+              usd_per_million: line.usd_per_million,
+              cost_usd: cost.toFixed(10),
+            },
+          ];
+        });
+        const total = lines.reduce((sum, l) => sum + Number(l.cost_usd), 0);
+        return ok({
+          price_id: price.id,
+          basis: price.basis,
+          at: new Date().toISOString(),
+          lines,
+          unpriced_units: [],
+          total_usd: total.toFixed(10),
+          per_request_usd: (total / requests).toFixed(10),
+          currency: "USD",
+          display_total: null,
+          rate_date: null,
+        });
+      }
+      case "GET /region/exchange-rates":
+        return page([...this.rates].reverse());
+      case "POST /region/exchange-rates": {
+        if (this.rates.some((x) => x.currency === b.currency && x.rate_date === b.rate_date))
+          return fail(409, "rate_added");
+        this.rates.push(b);
+        return ok(b, 201);
       }
       case "GET /projects/:id/models":
         return page(this.projectModels.filter((p) => p.project_id === id));

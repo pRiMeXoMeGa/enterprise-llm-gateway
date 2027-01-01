@@ -27,7 +27,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 - [x] [1.14](release-1.md#114-provider-accounts-and-secrets) Provider accounts and secrets · January 1, 2027 · [PR 111](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/111)
 - [x] [1.15](release-1.md#115-model-catalog-abilities-and-retirement) Model catalog, abilities and retirement · January 1, 2027 · [PR 112](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/112)
-- [ ] [1.16](release-1.md#116-prices-exchange-rates-and-calculator) Prices, exchange rates and calculator
+- [x] [1.16](release-1.md#116-prices-exchange-rates-and-calculator) Prices, exchange rates and calculator · January 1, 2027 · [PR 113](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/113)
 - [ ] [1.17](release-1.md#117-published-settings-and-the-gateway-frame) Published settings and the Gateway frame
 - [ ] [1.18](release-1.md#118-api-keys-and-tokens) API keys and tokens
 - [ ] [1.19](release-1.md#119-first-answer-chat-with-streaming) First answer: chat, with streaming
@@ -321,3 +321,8 @@ One line for each surprise, open question or choice that later steps should know
 | 2027-01-01 | 1.15 | Review: a connected model's name at the provider must be exactly the catalog model's name, at connecting and at every change, so no model comes in under another one's entry or price. Azure's free names may need a list of other names in step 1.21 |
 | 2027-01-01 | 1.15 | Review: abilities start now or later, never in the past, and have no end of their own. A price step has the database's 32-bit limit. A name at the provider has no control characters, so the retirement mail can be sent |
 | 2027-01-01 | 1.15 | Review: the platform owner cannot change a catalog model's provider, kind or name while a company has it connected. Migration 0008 adds `catalog.model_is_connected`, which answers only yes or no, for region-wide work. Only the ability test that retired a model sends the mail |
+| 2027-01-01 | 1.16 | Built: the one cost formula (`llm_shared/cost.py`), the calculator, declining and taking back a proposal, price files in and out (import only proposes), exchange rates by hand on the region page, and hosting costs of our own servers through the API. The Prices tab has the prices in force, the ones waiting, the calculator, Change a price and Earlier prices |
+| 2027-01-01 | 1.16 | Long requests are priced as OpenAI, Anthropic and Google charge them: the input of one request, cached input included, chooses the step, which then prices every unit of that request. A company's contract price comes before the public price. Costs keep ten decimals, rounded half to even |
+| 2027-01-01 | 1.16 | Left for later: buttons for the region's public prices (the API has them), a page for hosting costs (1.23 shows the idle cost), the "last month" line in Change a price (1.23), and automatic price updates, which would be a new outside service and need the owner |
+| 2027-01-01 | 1.16 | Step 1.23 must use `llm_shared.cost.cost_of` for every attempt, and keep a connected model with hosting costs: such a model cannot be removed, because its costs keep it |
+| 2027-01-01 | 1.16 | Review: amounts are plain digits, never exponents (`money_text`); the total of a cost is the sum of its kept lines; a price file is refused line by line with its real line number, keeps `until`, and never reaches the database with control characters; migration 0009 stops hosting costs of one model from overlapping; hand-made cursors get 400 |

@@ -279,6 +279,14 @@
   "permission": "access_reviews.manage",
   "second_factor": false
  },
+ "declineContractPrice": {
+  "permission": "prices.manage",
+  "second_factor": false
+ },
+ "declinePublicPrice": {
+  "permission": "region.manage",
+  "second_factor": false
+ },
  "discoverModels": {
   "permission": "providers.manage",
   "second_factor": false
@@ -389,6 +397,10 @@
  },
  "getTeam": {
   "permission": "projects.read",
+  "second_factor": false
+ },
+ "importPrices": {
+  "permission": "prices.manage",
   "second_factor": false
  },
  "liftStop": {

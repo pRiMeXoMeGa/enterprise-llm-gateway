@@ -986,6 +986,8 @@ create table usage.hosting_costs (
   source         text not null check (source in ('cloud_bill','estimate','manual')),
   primary key (deployment_id, starts_at),
   check (ends_at > starts_at),
+  -- The same time is never counted twice: a new cost may start where the last one ended.
+  constraint one_cost_at_a_time exclude using gist (deployment_id with =, tstzrange(starts_at, ends_at) with &&),
   foreign key (organization_id, deployment_id) references gateway.deployments (organization_id, id)
 );
 

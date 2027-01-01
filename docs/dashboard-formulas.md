@@ -62,7 +62,11 @@ Blocked and cancelled requests are left out of the success rate, because they sa
 | Input tokens | All input, including tokens from the provider's cache |
 | Output tokens | All output, including reasoning |
 | Cached share | Cached input ÷ input |
-| Cost of an attempt | Each token type × the price on that day, added up |
+| Cost of an attempt | Each token type × the price on that day, added up. One place: `packages/shared/src/llm_shared/cost.py` |
+| Price on that day | The company's contract price in force at that moment; without one, the region's public price |
+| Long-request step | Chosen by the input of one request, cached input included; it then prices every unit of that request |
+| Exact amounts | Each line is kept with ten decimals, rounded half to even, and the cost is the sum of those lines, so they always add up. Written as plain digits, never with an exponent. Never floating point |
+| Amount in another currency | Dollars × the latest rate on or before the day, with two decimals. Only for showing |
 | Cost of a request | All its attempts, including failed ones the provider charged for |
 | Cost per successful request | Total cost ÷ successes |
 | Cost without a price | Number of requests with no known price, shown as a notice, never as $0 |

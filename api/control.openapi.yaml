@@ -3961,6 +3961,8 @@ paths:
       - Providers and models
       summary: List prices, including contract prices
       x-permission: prices.read
+      description: 'Public prices of the region and this organization''s contract prices. As text/csv: one row for each line
+        of every price found, with provider and model by name, so the file can be imported elsewhere.'
       parameters:
       - name: organization_id
         in: path
@@ -4034,6 +4036,45 @@ paths:
                 $ref: '#/components/schemas/Price'
         default:
           $ref: '#/components/responses/Error'
+  /organizations/{organization_id}/prices/import:
+    post:
+      operationId: importPrices
+      tags:
+      - Providers and models
+      summary: Propose prices from a file
+      x-permission: prices.manage
+      description: 'A text/csv file of up to 1 MB and 2,000 lines, with the columns of the exported file; provider, model,
+        unit, usd_per_million and source are needed. One proposal for each model, tier, kind, start and source. Nothing is
+        saved unless every line is right: 422 names the line. Only proposes: a second person still approves each price.'
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Price'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
   /organizations/{organization_id}/prices/{price_id}/approve:
     post:
       operationId: approveContractPrice
@@ -4064,15 +4105,21 @@ paths:
                 $ref: '#/components/schemas/Price'
         default:
           $ref: '#/components/responses/Error'
-  /organizations/{organization_id}/cost-estimate:
+  /organizations/{organization_id}/prices/{price_id}/decline:
     post:
-      operationId: estimateCost
+      operationId: declineContractPrice
       tags:
       - Providers and models
-      summary: Calculate a cost
-      x-permission: prices.read
+      summary: Decline a proposed contract price
+      x-permission: prices.manage
+      description: The person who proposed it may also take it back. 409 not_proposed for a price that is no longer proposed.
       parameters:
       - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: price_id
         in: path
         required: true
         schema:
@@ -4085,34 +4132,50 @@ paths:
               type: object
               additionalProperties: false
               required:
-              - model_id
-              - quantities
+              - reason
               properties:
-                model_id:
+                reason:
                   type: string
-                  format: uuid
-                quantities:
-                  type: object
-                on_date:
-                  type: string
+                  minLength: 1
+                  description: Saved in the audit log.
       responses:
         '200':
           description: Done.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required:
-                - total_usd
-                - lines
-                properties:
-                  total_usd:
-                    type: string
-                  lines:
-                    type: array
-                    items:
-                      type: object
+                $ref: '#/components/schemas/Price'
+        default:
+          $ref: '#/components/responses/Error'
+  /organizations/{organization_id}/cost-estimate:
+    post:
+      operationId: estimateCost
+      tags:
+      - Providers and models
+      summary: Calculate a cost
+      x-permission: prices.read
+      description: 'The price in force at the moment given, or now: the organization''s contract price first, then the public
+        price. 409 no_price without one. Exact US dollars with ten decimals; display_total is only for showing, in the organization''s
+        currency.'
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimateInput'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostEstimate'
         default:
           $ref: '#/components/responses/Error'
   /organizations/{organization_id}/routes:
@@ -7425,6 +7488,42 @@ paths:
                 $ref: '#/components/schemas/Price'
         default:
           $ref: '#/components/responses/Error'
+  /region/prices/{price_id}/decline:
+    post:
+      operationId: declinePublicPrice
+      tags:
+      - Region
+      summary: Decline a proposed public price
+      x-permission: region.manage
+      parameters:
+      - name: price_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  description: Saved in the audit log.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Price'
+        default:
+          $ref: '#/components/responses/Error'
   /region/jobs:
     get:
       operationId: listJobs
@@ -9303,6 +9402,8 @@ components:
       properties:
         currency:
           type: string
+          pattern: ^[A-Z]{3}$
+          description: 'Three capital letters, not USD: costs stay in US dollars.'
         rate_date:
           type: string
           format: date
@@ -11387,6 +11488,13 @@ components:
         cost_usd:
           type: string
           description: Decimal text, so nothing is lost to rounding.
+        source:
+          type: string
+          enum:
+          - cloud_bill
+          - estimate
+          - manual
+          default: manual
     Warning:
       type: object
       required:
@@ -12075,6 +12183,135 @@ components:
         usd_per_million:
           type: string
           description: Decimal text, so nothing is lost to rounding.
+    EstimateInput:
+      type: object
+      additionalProperties: false
+      required:
+      - model_id
+      - quantities
+      properties:
+        model_id:
+          type: string
+          format: uuid
+        service_tier:
+          type: string
+          enum:
+          - standard
+          - batch
+          - priority
+          - reserved
+          default: standard
+        quantities:
+          type: object
+          minProperties: 1
+          description: What one request uses, for each unit.
+          propertyNames:
+            type: string
+            enum:
+            - audio_input_token
+            - audio_minute
+            - audio_output_token
+            - cache_write_token
+            - cached_input_token
+            - character
+            - hour
+            - image
+            - image_input_token
+            - input_token
+            - output_token
+            - reasoning_token
+            - search
+          additionalProperties:
+            type:
+            - integer
+            - string
+            description: A whole number, or text with up to four decimals. Never a floating-point number.
+        requests:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+          default: 1
+          description: How many such requests, for example in a day.
+        at:
+          type: string
+          format: date-time
+          description: The moment whose price is used. Now without it.
+    CostEstimate:
+      type: object
+      additionalProperties: false
+      required:
+      - price_id
+      - basis
+      - at
+      - lines
+      - unpriced_units
+      - total_usd
+      - per_request_usd
+      - currency
+      - display_total
+      - rate_date
+      properties:
+        price_id:
+          type: string
+          format: uuid
+        basis:
+          type: string
+        at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - unit
+            - quantity
+            - from_input_tokens
+            - usd_per_million
+            - cost_usd
+            properties:
+              unit:
+                type: string
+              quantity:
+                type: string
+              from_input_tokens:
+                type: integer
+                description: 'The step used: chosen by the input of one request, for all its units.'
+              usd_per_million:
+                type: string
+              cost_usd:
+                type: string
+                description: US dollars, exact, with ten decimals.
+        unpriced_units:
+          type: array
+          items:
+            type: string
+          description: Units asked for that the price does not cover. Then the totals are null, never 0.
+        total_usd:
+          type:
+          - string
+          - 'null'
+          description: US dollars, exact, with ten decimals.
+        per_request_usd:
+          type:
+          - string
+          - 'null'
+          description: US dollars, exact, with ten decimals.
+        currency:
+          type: string
+          description: The organization's currency for showing amounts.
+        display_total:
+          type:
+          - string
+          - 'null'
+          description: The total in that currency with two decimals, from the latest rate on or before the day. Null in US
+            dollars or without a rate.
+        rate_date:
+          type:
+          - string
+          - 'null'
+          format: date
     AttemptDetail:
       allOf:
       - $ref: '#/components/schemas/Attempt'

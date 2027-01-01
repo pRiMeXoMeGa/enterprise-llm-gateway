@@ -35,6 +35,7 @@ from llm_control.database import (
 )
 from llm_control.permissions import NOT_FOUND
 from llm_control.providers import Providers
+from llm_shared.cost import money_text
 from llm_shared.errors import ApiError
 from llm_shared.etag import etag_of, require_match
 from llm_shared.pages import Page, cursor_id, decode_cursor, page
@@ -806,7 +807,7 @@ class Models:
         shown = sorted(lines, key=lambda line: (line["from_input_tokens"], order.get(line["unit"], 99), line["unit"]))
         return {
             **_record(row, PRICE_KEYS),
-            "lines": [{**line, "usd_per_million": str(line["usd_per_million"])} for line in shown],
+            "lines": [{**line, "usd_per_million": money_text(line["usd_per_million"])} for line in shown],
         }
 
     def list_prices(

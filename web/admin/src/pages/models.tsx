@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { localDay } from "@/lib/dates";
 import { splitAddress } from "@/lib/provider-address";
 import { ModelsInRegion } from "@/pages/catalog";
+import { PricesTab } from "@/pages/prices";
 import { PersonChoice } from "@/pages/projects";
 
 export type Account = Schemas["Account"];
@@ -108,10 +109,7 @@ export function ModelsPage({ me, org }: { me: NonNullable<Me>; org: Organization
         ) : tab === "models" ? (
           <ModelsInRegion org={org} />
         ) : (
-          <div className="grid gap-1">
-            <p className="font-medium">{t("states.comingTitle")}</p>
-            <p className="text-sm text-muted-foreground">{t("states.comingText")}</p>
-          </div>
+          <PricesTab me={me} org={org} />
         )}
       </div>
       {mayAdd && <AddAccount me={me} org={org} open={adding} onOpenChange={setAdding} />}

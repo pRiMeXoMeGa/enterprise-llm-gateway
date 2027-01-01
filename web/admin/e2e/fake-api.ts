@@ -204,7 +204,9 @@ export class FakeApi {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/v1", "");
     const method = request.method();
-    const body = request.postDataJSON?.() ?? null;
+    // A price file comes as text/csv, not JSON: it is kept as { text }.
+    const csv = (request.headers()["content-type"] ?? "").startsWith("text/csv");
+    const body = csv ? { text: request.postData() ?? "" } : (request.postDataJSON?.() ?? null);
     this.calls.push({ method, path, body });
     const reply = (status: number, json?: unknown, headers?: Record<string, string>) =>
       route.fulfill({
