@@ -17,7 +17,10 @@ from llm_control.organizations_api import IfMatch, org_of, path_id
 from llm_shared.pages import DEFAULT_LIMIT, Cursor, Limit
 
 Code = Annotated[str, StringConstraints(max_length=60, pattern=r"^[a-z0-9][a-z0-9-]*$")]
-ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+# No line breaks or other control characters: a name goes into mail subjects and logs.
+ModelName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Tokens = Annotated[int, Field(gt=0, le=100_000_000)]
 Kind = Literal["chat", "embedding", "speech_to_text", "text_to_speech", "rerank", "image", "live_voice"]
@@ -104,8 +107,17 @@ class Period(BaseModel, extra="forbid", populate_by_name=True):
         return {"from": self.starts, "until": self.until}
 
 
+class Start(BaseModel, extra="forbid", populate_by_name=True):
+    """When a period of abilities starts. It has no end of its own: the next period ends it."""
+
+    starts: Annotated[AwareDatetime | None, Field(alias="from")] = None
+
+    def given(self) -> dict[str, Any]:
+        return {"from": self.starts}
+
+
 class CapabilitiesInput(BaseModel, extra="forbid"):
-    valid_during: Period = Period()
+    valid_during: Start = Start()
     context_tokens: Tokens | None = None
     max_output_tokens: Tokens | None = None
     input_media: list[Literal["text", "image", "audio", "video", "document"]] = ["text"]
@@ -141,7 +153,7 @@ class ProjectModelInput(BaseModel, extra="forbid"):
 
 class PriceLine(BaseModel, extra="forbid"):
     unit: Unit
-    from_input_tokens: Annotated[int, Field(ge=0)] = 0
+    from_input_tokens: Annotated[int, Field(ge=0, le=2_147_483_647)] = 0  # the database keeps a 32-bit number
     usd_per_million: Dollars
 
 

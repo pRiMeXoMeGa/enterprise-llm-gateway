@@ -9242,14 +9242,11 @@ components:
       properties:
         valid_during:
           type: object
+          additionalProperties: false
+          description: From when, now or later. Without from, it starts now.
           properties:
             from:
               type: string
-              format: date-time
-            until:
-              type:
-              - string
-              - 'null'
               format: date-time
         context_tokens:
           type:
@@ -9842,6 +9839,7 @@ components:
           format: uuid
         provider_model_name:
           type: string
+          description: Exactly the name of the model in the catalog, with no line breaks.
         service_tier:
           type: string
         accepts_formats:
@@ -9869,6 +9867,7 @@ components:
           format: uuid
         provider_model_name:
           type: string
+          description: Exactly the name of the model in the catalog, with no line breaks.
         service_tier:
           type: string
         accepts_formats:

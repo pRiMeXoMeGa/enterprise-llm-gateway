@@ -50,6 +50,12 @@ def _invalid(field: str, message: str) -> ApiError:
 
 
 NO_ACCOUNT = _invalid("account_id", "There is no such account in this organization.")
+NOT_THIS_MODEL = _invalid(
+    "provider_model_name", "The name at the provider must be the name of the model in the catalog."
+)
+ABILITIES_PASSED = _invalid(
+    "valid_during", "Abilities cannot start in the past: that would change what old requests meant."
+)
 MODEL_NOT_ALLOWED = _invalid("model_id", "This organization may not use this model. The platform owner chooses them.")
 NO_MODEL = _invalid("model_id", "There is no such model in the catalog.")
 OTHER_PROVIDER = _invalid("model_id", "This model comes from another provider than the account's.")
@@ -77,6 +83,9 @@ MODELS_IN_USE = ApiError(
     409, "in_use", "A model you would take away is still connected or given to a project. Remove it there first."
 )
 ALREADY_ALLOWED = ApiError(409, "already_allowed", "This project may already use this model.")
+CONNECTED = ApiError(
+    409, "in_use", "A company has connected this model, so its provider, kind and name stay as they are."
+)
 ABILITIES_OVERLAP = ApiError(
     409, "abilities_overlap", "Abilities can only be recorded from after the start of the latest period."
 )
@@ -319,6 +328,12 @@ class Models:
             new = {**old, **changes}
             if new["kind"] == "embedding" and not new["vector_space"]:
                 raise NEEDS_SPACE
+            # A connected model is reached by its name, at its provider, as its kind: those stay while it is in use.
+            moves = any(new[k] != old[k] for k in ("provider_id", "kind", "name"))
+            if moves:
+                found = tx.row("select catalog.model_is_connected(%s) as connected", [model_id])
+                if found and found["connected"]:
+                    raise CONNECTED
             row = tx.row(
                 "update catalog.models set made_by = %(made_by)s, is_open_weight = %(is_open_weight)s,"
                 " kind = %(kind)s, lifecycle = %(lifecycle)s, vector_space = %(vector_space)s,"
@@ -339,7 +354,10 @@ class Models:
     def set_capabilities(self, actor: Actor, model_id: UUID, fields: dict[str, Any]) -> dict[str, Any]:
         """A new period of abilities from a date. The open period before it now ends where this one starts."""
         given = fields.pop("valid_during") or {}
-        start = given.get("from") or datetime.now(UTC)
+        now = datetime.now(UTC)
+        start = given.get("from") or now
+        if start < now:
+            raise ABILITIES_PASSED
         with self._platform.region_wide("region.catalog", actor, writable=True) as tx:
             if tx.row("select from catalog.models where id = %s for update", [model_id]) is None:
                 raise NOT_FOUND
@@ -530,12 +548,15 @@ class Models:
 
     def _check_deployment(self, tx: Transaction, new: dict[str, Any], link: Any, actor: Actor) -> None:
         """Everything a connected model needs, inside the region: refused otherwise."""
-        model = tx.row("select provider_id, lifecycle from catalog.models where id = %s", [new["model_id"]])
+        model = tx.row("select provider_id, name, lifecycle from catalog.models where id = %s", [new["model_id"]])
         allowed = tx.row("select from gateway.organization_models where model_id = %s", [new["model_id"]])
         if model is None or allowed is None:
             raise MODEL_NOT_ALLOWED
         if model["provider_id"] != link.provider_id:
             raise OTHER_PROVIDER
+        # Only the model the catalog names, so a call never goes to a model that was not allowed or priced.
+        if new["provider_model_name"] != model["name"]:
+            raise NOT_THIS_MODEL
         place = tx.row(PLACE_QUERY + " and code = %s", [new["processing_location"]])
         if place is None or (
             new["processing_location"] not in self._region.location_codes()
@@ -658,8 +679,8 @@ class Models:
     async def test_abilities(self, org: UUID, actor: Actor, deployment_id: UUID) -> dict[str, Any]:
         row, kind, link = await asyncio.to_thread(self._for_abilities, org, actor, deployment_id)
         findings = await self._abilities.run(link.target, link.secret, row["provider_model_name"], kind)
-        saved = await asyncio.to_thread(self._save_abilities, org, actor, deployment_id, findings)
-        if findings.withdrawn:
+        saved, retired = await asyncio.to_thread(self._save_abilities, org, actor, deployment_id, findings)
+        if retired:  # only the call that retired it tells the owner, so two tests at once send one mail
             await self._tell_owner(org, actor, link.owner_id, row["provider_model_name"], link.name)
         return saved
 
@@ -674,7 +695,10 @@ class Models:
         self._usable(link)
         return row, model["kind"], link
 
-    def _save_abilities(self, org: UUID, actor: Actor, deployment_id: UUID, findings: Findings) -> dict[str, Any]:
+    def _save_abilities(
+        self, org: UUID, actor: Actor, deployment_id: UUID, findings: Findings
+    ) -> tuple[dict[str, Any], bool]:
+        """The tests saved, and whether this call retired the model."""
         with self._db.change(org, actor) as tx:
             row = self._deployment(tx, deployment_id, lock=True)
             saved = [
@@ -691,7 +715,8 @@ class Models:
                 deployment_id,
                 after={t.ability: t.result for t in findings.tests},
             )
-            if findings.withdrawn and row["status"] != "retired":
+            retired = findings.withdrawn and row["status"] != "retired"
+            if retired:
                 tx.execute("update gateway.deployments set status = 'retired' where id = %s", [deployment_id])
                 tx.audit(
                     "deployment.retire",
@@ -702,7 +727,7 @@ class Models:
                     reason="The provider answered that the model no longer exists.",
                     actor=SYSTEM,
                 )
-        return {"items": [dict(r) for r in saved if r is not None]}
+        return {"items": [dict(r) for r in saved if r is not None]}, retired
 
     async def _tell_owner(self, org: UUID, actor: Actor, owner: UUID, model: str, account: str) -> None:
         def email() -> str | None:

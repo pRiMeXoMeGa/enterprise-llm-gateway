@@ -119,6 +119,16 @@ class Lab:
         assert done.status_code == 200, done.text
         return dict(done.json())
 
+    def add_to_catalog(self, name: str, kind: str = "chat") -> dict[str, Any]:
+        """A model the platform owner adds to the catalog and allows for this customer."""
+        made = self.owner.post(
+            REGION + "/models",
+            json={"provider_id": self.provider("test-model"), "name": name, "made_by": "Test model", "kind": kind},
+        )
+        assert made.status_code == 201, made.text
+        self.allow(name)
+        return dict(made.json())
+
     def change(self, deployment: dict[str, Any] | Any, **changes: Any) -> Any:
         record = deployment if isinstance(deployment, dict) else deployment.json()
         path = self.path + f"/deployments/{record['id']}"
@@ -177,17 +187,28 @@ def test_the_platform_owner_adds_a_found_model_and_records_its_abilities_from_a_
     assert made.status_code == 201, made.text
     assert made.json()["lifecycle"] == "preview"
     m = REGION + f"/models/{made.json()['id']}/capabilities"
-    first = lab.owner.post(
-        m, json={"valid_during": {"from": "2026-12-01T00:00:00Z"}, "context_tokens": 16000, "supports_streaming": True}
-    )
+    first = lab.owner.post(m, json={"valid_during": {}, "context_tokens": 16000, "supports_streaming": True})
     assert first.status_code == 201, first.text
-    later = lab.owner.post(m, json={"valid_during": {"from": "2027-01-01T00:00:00Z"}, "context_tokens": 32000})
+    soon = (datetime.now(UTC) + timedelta(days=30)).replace(microsecond=0)
+    later = lab.owner.post(m, json={"valid_during": {"from": soon.isoformat()}, "context_tokens": 32000})
     assert later.status_code == 201, later.text
     # The first period now ends where the new one starts, so old requests keep what the model could do then.
-    shown = lab.admin.get(f"/api/v1/models/{made.json()['id']}").json()
-    assert shown["capabilities"]["context_tokens"] == 32000
-    earlier = lab.owner.post(m, json={"valid_during": {"from": "2026-12-15T00:00:00Z"}, "context_tokens": 1})
+    periods = owner_row(
+        lab.services,
+        lab.database,
+        "select count(*) filter (where upper(valid_during) = %s) from catalog.model_capabilities where model_id = %s",
+        [soon, made.json()["id"]],
+    )
+    assert periods == (1,)
+    between = soon - timedelta(days=1)
+    earlier = lab.owner.post(m, json={"valid_during": {"from": between.isoformat()}, "context_tokens": 1})
     assert (earlier.status_code, earlier.json()["error"]["code"]) == (409, "abilities_overlap")
+    # Never from a moment that has passed: requests already made keep what the model could do then.
+    past = lab.owner.post(m, json={"valid_during": {"from": "2026-12-31T00:00:00Z"}, "context_tokens": 1})
+    assert (past.status_code, past.json()["error"]["param"]) == (422, "valid_during")
+    # A period of abilities has no end of its own: the next one ends it.
+    ends = lab.owner.post(m, json={"valid_during": {"until": "2030-01-01T00:00:00Z"}, "context_tokens": 1})
+    assert ends.status_code == 422
     # Nobody but the platform owner changes the catalog.
     r = lab.admin.post(REGION + "/models", json={"provider_id": provider, "name": "x", "made_by": "x", "kind": "chat"})
     assert r.status_code == 404  # the region's pages do not exist for anyone else
@@ -238,11 +259,13 @@ def test_a_connected_model_is_in_use_and_one_the_account_no_longer_offers_is_mis
     account = lab.account()
     used = lab.deploy(account)
     assert used.status_code == 201, used.text
-    gone = lab.deploy(account, "test-gone", model="test-chat")
+    gone_name = "gone-" + uuid.uuid4().hex[:8]  # in the catalog, but the test model does not offer it
+    lab.add_to_catalog(gone_name)
+    gone = lab.deploy(account, gone_name)
     assert gone.status_code == 201, gone.text
     found = {x["name"]: x for x in lab.admin.post(lab.path + f"/accounts/{account['id']}/discover").json()["items"]}
     assert (found["test-chat"]["state"], found["test-chat"]["deployment_id"]) == ("in_use", used.json()["id"])
-    assert found["test-gone"]["state"] == "missing"
+    assert found[gone_name]["state"] == "missing"
 
 
 def test_looking_in_an_account_that_is_switched_off_says_why(lab: Lab) -> None:
@@ -286,7 +309,7 @@ def test_a_model_on_an_account_whose_address_the_region_does_not_list_cannot_be_
         )
     r = lab.change(made, status="preview")
     assert (r.status_code, r.json()["error"]["code"]) == (409, "not_allowed_here")
-    r = lab.deploy(account, "test-chat-2", model="test-chat")
+    r = lab.deploy(account)
     assert (r.status_code, r.json()["error"]["code"]) == (409, "not_allowed_here")
     tested = lab.admin.post(lab.path + f"/deployments/{made.json()['id']}/ability-tests")
     assert (tested.status_code, tested.json()["error"]["code"]) == (409, "not_allowed_here")
@@ -383,17 +406,69 @@ def test_an_embedding_model_is_tested_as_one(lab: Lab) -> None:
 def test_a_withdrawn_model_is_retired_at_its_first_such_answer_and_its_owner_is_told(lab: Lab) -> None:
     lab.allow("test-chat")
     account = lab.account()
-    made = lab.deploy(account, "test-gone", model="test-chat").json()
+    gone_name = "gone-" + uuid.uuid4().hex[:8]
+    lab.add_to_catalog(gone_name)
+    made = lab.deploy(account, gone_name).json()
     r = lab.admin.post(lab.path + f"/deployments/{made['id']}/ability-tests")
     assert r.status_code == 200, r.text
     results = {x["ability"]: x["result"] for x in r.json()["items"]}
     assert results["chat"] == "failed"
     shown = lab.admin.get(lab.path + f"/deployments/{made['id']}").json()
     assert shown["status"] == "retired"
-    told = [m for m in mails(lab.services, lab.admin_email) if "test-gone" in m]
-    assert told, "the account's owner hears that the model was withdrawn"
+    told = [m for m in mails(lab.services, lab.admin_email) if gone_name in m]
+    assert len(told) == 1, "the account's owner hears once that the model was withdrawn"
     again = lab.change(shown, status="preview")
     assert (again.status_code, again.json()["error"]["code"]) == (409, "retired")
+
+
+# Findings of the review of step 1.15 --------------------------------------------------------------------------------
+
+
+def test_a_model_is_connected_only_under_its_own_name_at_the_provider(lab: Lab) -> None:
+    lab.allow("test-chat")
+    lab.price("test-chat")
+    account = lab.account()
+    # test-small is not in the catalog: it cannot come in under test-chat's name, or test-chat's price.
+    other = lab.deploy(account, "test-small", model="test-chat")
+    assert (other.status_code, other.json()["error"]["param"]) == (422, "provider_model_name")
+    made = lab.deploy(account)
+    assert made.status_code == 201, made.text
+    renamed = lab.change(made, provider_model_name="test-embed")
+    assert (renamed.status_code, renamed.json()["error"]["param"]) == (422, "provider_model_name")
+
+
+def test_a_name_at_the_provider_has_no_line_breaks(lab: Lab) -> None:
+    lab.allow("test-chat")
+    r = lab.deploy(lab.account(), "test-chat\nBcc: someone@example.com", model="test-chat")
+    assert r.status_code == 422
+
+
+def test_a_price_step_too_large_for_the_database_is_refused_plainly(lab: Lab) -> None:
+    lab.allow("test-chat")
+    r = lab.finance.post(
+        lab.path + "/prices",
+        json={
+            "model_id": lab.model("test-chat")["id"],
+            "source": "Our rate",
+            "lines": [{"unit": "input_token", "from_input_tokens": 10**12, "usd_per_million": "1"}],
+        },
+    )
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_request")  # the common shape, not a 500
+
+
+def test_a_connected_catalog_model_keeps_its_provider_kind_and_name(lab: Lab) -> None:
+    name = "kept-" + uuid.uuid4().hex[:8]
+    model = lab.add_to_catalog(name)
+    made = lab.deploy(lab.account(), name)
+    assert made.status_code == 201, made.text
+    path = REGION + f"/models/{model['id']}"
+    for change in ({"provider_id": lab.provider("openai")}, {"kind": "rerank"}, {"name": name + "-x"}):
+        etag = lab.owner.get(f"/api/v1/models/{model['id']}").json()["etag"]
+        r = lab.owner.patch(path, json=change, headers={"If-Match": etag})
+        assert (r.status_code, r.json()["error"]["code"]) == (409, "in_use"), change
+    etag = lab.owner.get(f"/api/v1/models/{model['id']}").json()["etag"]
+    fine = lab.owner.patch(path, json={"made_by": "Test model, again"}, headers={"If-Match": etag})
+    assert fine.status_code == 200, fine.text
 
 
 # Which projects may use it ------------------------------------------------------------------------------------------

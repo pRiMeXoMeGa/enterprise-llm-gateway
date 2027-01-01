@@ -166,11 +166,17 @@ for k in ("Model", "Provider", "Deployment"):
 schemas["Model"]["required"].append("capabilities")
 schemas["Deployment"]["properties"]["has_price"] = {"type": "boolean", "description": "An approved price covers this moment. Without one the model cannot be used."}
 schemas["Deployment"]["required"].append("has_price")
+for k in ("DeploymentInput", "DeploymentChange"):
+    schemas[k]["properties"]["provider_model_name"]["description"] = "Exactly the name of the model in the catalog, with no line breaks."
 schemas["DeploymentInput"]["properties"]["status"]["enum"] = ["waiting", "preview", "enabled"]
 schemas["DeploymentChange"]["properties"]["status"]["enum"] = ["waiting", "preview", "enabled", "disabled"]
 # A period is sent with from and until. Without from, it starts now; a price starts when it is approved, at the earliest.
 for k in ("PriceInput", "CapabilitiesInput"):
     schemas[k]["required"].remove("valid_during")
+# A period of abilities has only a start: the next period ends it, so nothing already asked changes meaning.
+schemas["CapabilitiesInput"]["properties"]["valid_during"] = {
+    "type": "object", "additionalProperties": False, "description": "From when, now or later. Without from, it starts now.",
+    "properties": {"from": {"type": "string", "format": "date-time"}}}
 schemas["PriceInput"]["properties"]["basis"]["description"] = "provider_price for a public price; contract_price (the default) or internal_rate, the rate of a model we host, for an organization."
 for k in ("ModelInput",):
     schemas[k]["required"] = [x for x in schemas[k]["required"] if x != "lifecycle"]

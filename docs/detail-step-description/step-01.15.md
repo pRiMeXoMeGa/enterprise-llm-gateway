@@ -100,7 +100,15 @@ Every new operation is tested with company A trying to read, change or remove a 
 
 ## What the review found
 
-To follow.
+A separate reviewer checked the step and tried to break it. It found these, and each was fixed with a test that failed first:
+
+- **The most serious:** a company administrator could connect a model under the catalog entry of another one. For example, a model the company was never allowed could come in as an allowed model, and be charged at that model's price. Now the name at the provider must be exactly the name in the catalog, and it cannot be changed to another one later.
+- Abilities could be recorded from a day in the past, which changed what requests already made had meant. Now they start now or later.
+- An end date for a period of abilities was accepted, then quietly dropped. Now it is refused: the next period ends it.
+- A price step larger than the database can hold caused a server error. Now it gets a plain message.
+- The platform owner could change a model's provider, kind or name while companies had it connected. Now that is refused while it is in use. A new database function says only whether any company uses the model, and nothing else about them.
+- A model's name could contain a line break, and then the mail about its retirement could not be sent. Now such a name is refused.
+- Two tests of the same model at the same moment could each send the mail about its retirement. Now only the test that retired it sends the mail. This one was fixed in the code, but not shown with a test, because two calls at exactly the same moment cannot be made reliably in a test.
 
 ## How we know it works
 
@@ -116,6 +124,7 @@ To follow.
 
 ## Where to find it
 
+- Database change: `database/migrations/versions/0008_model_catalog.py`
 - Control: `services/control/src/llm_control/models.py`, `models_api.py`, `abilities.py` and `catalog_file.py`
 - The catalog of this release: `services/control/src/llm_control/data/catalog.toml`
 - Website: `web/admin/src/pages/catalog.tsx` and `region-models.tsx`

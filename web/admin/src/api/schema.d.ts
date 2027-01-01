@@ -3460,11 +3460,10 @@ export interface components {
             source_url?: string | null;
         };
         CapabilitiesInput: {
+            /** @description From when, now or later. Without from, it starts now. */
             valid_during?: {
                 /** Format: date-time */
                 from?: string;
-                /** Format: date-time */
-                until?: string | null;
             };
             context_tokens?: number | null;
             max_output_tokens?: number | null;
@@ -3692,6 +3691,7 @@ export interface components {
             account_id: string;
             /** Format: uuid */
             model_id: string;
+            /** @description Exactly the name of the model in the catalog, with no line breaks. */
             provider_model_name: string;
             service_tier?: string;
             accepts_formats: string[];
@@ -3704,6 +3704,7 @@ export interface components {
             account_id?: string;
             /** Format: uuid */
             model_id?: string;
+            /** @description Exactly the name of the model in the catalog, with no line breaks. */
             provider_model_name?: string;
             service_tier?: string;
             accepts_formats?: string[];
