@@ -195,6 +195,6 @@ test("an auditor sees the accounts, but cannot add one or change a secret", asyn
 
 test("an analyst sees Models, but not the provider accounts", async ({ page }) => {
   await open(page, "analyst");
-  await expect(page.getByRole("heading", { name: en.models.title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: en.models.title, exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: en.models.tabs.accounts })).toHaveCount(0);
 });
