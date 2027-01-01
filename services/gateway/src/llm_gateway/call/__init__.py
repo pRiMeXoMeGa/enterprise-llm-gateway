@@ -17,4 +17,5 @@ class Call:
     identified: bool = False  # the caller is known, so the call is recorded, even when it is refused
     reserved: bool = False  # a cost is reserved, so it must be given back or corrected
     attempts: int = 0  # a request is not an attempt: each try at a model counts here
+    error: str | None = None  # the code of the error that ended the call, for the record
     tracer: Tracer = field(default_factory=NoOpTracer, repr=False)  # set by the frame

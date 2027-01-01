@@ -6,7 +6,9 @@ import stat
 from pathlib import Path
 
 from pydantic import SecretStr
+from pytest import MonkeyPatch
 
+from llm_control import init_secrets
 from llm_control.init_secrets import LOGINS, create_secrets
 from llm_control.settings import ControlSettings, WorkerSettings
 from llm_gateway.settings import GatewaySettings
@@ -166,6 +168,16 @@ def test_a_copy_with_one_shared_valkey_password_gets_one_for_each_part(tmp_path:
     assert shared not in s["valkey/valkey.conf"] and "requirepass" not in s["valkey/valkey.conf"]
     assert "appendonly yes" in s["valkey/valkey.conf"]
     assert not (tmp_path / "control" / "valkey_password").stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+
+
+def test_changed_valkey_rules_are_written_at_the_next_start(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """A later step that needs one more command changes the rules; the files stay read-only throughout."""
+    create_secrets(tmp_path)
+    monkeypatch.setitem(init_secrets.VALKEY_RULES, "worker", init_secrets.VALKEY_RULES["worker"] + " +xadd")
+    create_secrets(tmp_path)
+    conf = (tmp_path / "valkey" / "valkey.conf").read_text(encoding="utf-8")
+    assert "+xadd" in conf
+    assert not (tmp_path / "valkey" / "valkey.conf").stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)
 
 
 def test_a_second_start_keeps_the_secrets(tmp_path: Path) -> None:

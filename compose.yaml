@@ -60,7 +60,8 @@ services:
       <<: *ready
       # As the health user, which may only ask whether Valkey answers.
       test: ["CMD-SHELL", "valkey-cli --no-auth-warning --user health --pass \"$$(cat /run/secrets/llm/health_password)\" ping | grep -q PONG"]
-    depends_on: { init: { condition: service_completed_successfully } }
+    # Restarted after init, so it reads the users that init writes again at every start.
+    depends_on: { init: { condition: service_completed_successfully, restart: true } }
 
   # Brings the database up to date and gives each part its own login, then stops.
   migrate:

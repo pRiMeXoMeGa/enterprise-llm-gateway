@@ -67,6 +67,8 @@ def _replace(path: Path, value: str) -> None:
     part.unlink(missing_ok=True)
     part.write_text(value, encoding="utf-8")
     part.chmod(0o444)
+    if path.exists():
+        path.chmod(0o644)  # Windows cannot replace a read-only file
     os.replace(part, path)
 
 

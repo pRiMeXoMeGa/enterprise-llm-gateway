@@ -164,6 +164,78 @@ def test_a_failure_after_the_reservation_gives_it_back_and_is_recorded() -> None
     assert ran == ["identify", "check", "route", "estimate", "reserve", "attempt", "settle", "record"]
 
 
+def test_an_error_after_the_caller_is_known_is_kept_for_the_record() -> None:
+    seen: list[str | None] = []
+
+    async def records(call: Call) -> None:
+        seen.append(call.error)
+
+    stages = [
+        identifies("identify"),
+        failing("check", "tag_required"),
+        *[quiet(s.name) for s in STAGES[2:8]],
+        Stage("record", records),
+    ]
+    run_with(stages, Call("chat", "r"))
+    assert seen == ["tag_required"]
+
+
+@pytest.mark.parametrize("code", ["request_in_progress", "idempotency_mismatch"])
+def test_a_repeated_call_is_not_saved_again(code: str) -> None:
+    """The API file marks these "not saved": the first call with the same key is the one recorded."""
+    stages = [identifies("identify"), quiet("check"), *[quiet(s.name) for s in STAGES[2:]]]
+    wait = 1 if code == "request_in_progress" else None
+
+    async def fail(_: Call) -> None:
+        raise GatewayError(code, retry_after=wait)
+
+    stages[1] = Stage("check", fail)
+    ran, _, caught = run_with(stages, Call("chat", "r"))
+    assert caught is not None and caught.code == code
+    assert ran == ["identify", "check"]
+
+
+def test_a_cancelled_call_still_gives_back_its_reservation_and_is_recorded() -> None:
+    """For example when the caller goes away while the reply is streaming."""
+
+    async def cancelled(_: Call) -> None:
+        raise asyncio.CancelledError
+
+    stages = [
+        identifies("identify"),
+        *[quiet(s.name) for s in STAGES[1:4]],
+        reserves("reserve"),
+        quiet("attempt"),
+        Stage("reply", cancelled),
+        *[quiet(s.name) for s in STAGES[7:]],
+    ]
+    provider, _ = traced()
+    ran: list[str] = []
+
+    def step(inner: Stage) -> Stage:
+        async def run(c: Call) -> None:
+            ran.append(inner.name)
+            await inner.run(c)
+
+        return Stage(inner.name, run)
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(handle(Call("chat", "r"), [step(s) for s in stages], provider.get_tracer("test")))
+    assert ran[-2:] == ["settle", "record"]
+
+
+def test_a_failed_attempt_leaves_no_words_in_its_span() -> None:
+    async def tries(call: Call) -> None:
+        with attempt(call, "deployment-a"):
+            raise RuntimeError(PROMPT)
+
+    stages = [*[quiet(s.name) for s in STAGES[:5]], Stage("attempt", tries), *[quiet(s.name) for s in STAGES[6:]]]
+    _, spans, caught = run_with(stages, Call("chat", "r"))
+    assert caught is not None and caught.code == "gateway_error"
+    assert "attempt" in names(spans)
+    assert all(PROMPT not in text_of(s) for s in spans.get_finished_spans())
+
+
 def test_each_attempt_is_its_own_span_and_is_counted_apart_from_the_request() -> None:
     async def two_tries(call: Call) -> None:
         with attempt(call, "deployment-a"):

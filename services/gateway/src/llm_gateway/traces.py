@@ -1,7 +1,8 @@
 """OpenTelemetry traces, switched off unless TRACES_URL is set.
 
-The settings of this copy decide alone where traces go: nothing is read from OTEL_ variables, and no
-automatic instrumentation runs, so no library adds what a call contains. The spans hold names, numbers and
+Only TRACES_URL decides where traces go, and it must be inside the region. OpenTelemetry's own OTEL_
+variables can still change how spans are sampled and sent, such as headers or a certificate, but not where.
+No automatic instrumentation runs, so no library adds what a call contains. The spans hold names, numbers and
 error codes only, as frame.py writes them.
 """
 

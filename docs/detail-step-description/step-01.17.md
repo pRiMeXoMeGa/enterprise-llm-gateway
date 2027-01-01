@@ -74,6 +74,16 @@ Publishing leaves an entry in each company's audit log, as every change must. Th
 - A test with a planted database import fails, and passes again once it is gone.
 - Each part's Valkey user is tried: what it must do works, and what it must not do is refused. The same tests fail when the Gateway's user may do everything.
 
+## What the review of part 2 found
+
+A separate reviewer checked part 2. The 22 errors, the database check and the Valkey rules held up: every Valkey command the code uses today is allowed, and nothing more. It found these, and each was fixed with a test:
+
+- **The record did not know how a call ended.** Now the frame keeps the error for step 9. A repeated call with the same idempotency key is not saved again, as the API file says, so no request is counted twice.
+- **A call whose caller went away** skipped giving back its reservation and being recorded. Now both happen in that case too.
+- **New Valkey rules would not reach a running Valkey.** Valkey now restarts after the first-start job, so it always reads the users that job writes.
+- **A crash's words reached the log.** Now the log keeps what failed and where, but not the words, which can hold a prompt.
+- **Smaller points:** an unknown address now answers in the common error shape; an error that asks the caller to wait must say how long; a file could not be replaced on Windows; the documents now say exactly what OpenTelemetry's own settings can change; a comment was in the wrong place.
+
 ## Where to find it
 
 - The signature: `packages/shared/src/llm_shared/published_settings.py`

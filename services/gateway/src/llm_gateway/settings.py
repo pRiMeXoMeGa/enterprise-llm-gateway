@@ -19,10 +19,10 @@ class GatewaySettings(ServiceSettings, ValkeySettings, SecretStoreSettings, froz
     settings_public_key: SecretFile
     # Where this copy keeps the last good version of every organization, so it can start without Valkey.
     settings_folder: Path = Path("/var/lib/llm-gateway/settings")
-    # The name this copy reports, so each copy can be seen apart.
     # Where traces are sent, over OpenTelemetry's web format, for example http://collector:4318/v1/traces. Off
     # when empty. Like every address, it must be inside the region.
     traces_url: AnyHttpUrl | None = None
+    # The name this copy reports, so each copy can be seen apart.
     gateway_name: str = Field(
         default_factory=socket.gethostname, min_length=1, max_length=63, pattern=r"^[A-Za-z0-9._-]+$"
     )
