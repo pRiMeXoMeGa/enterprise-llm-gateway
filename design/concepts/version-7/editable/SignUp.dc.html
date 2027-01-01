@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Create an account</title>
+<script src="./support.js"></script>
+<script src="./3d/sorter3d.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;500;600&family=Funnel+Sans:wght@400;500;600&family=Readex+Pro:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#E4E6E9}
+a{color:#17191C}a:hover{color:#A23208}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #FF5A1F;outline-offset:2px}
+.b{transition:background .15s,transform .15s}.b:active{transform:scale(.97)}.b.p:hover{background:#3A3F46!important;color:#FFFFFF}.b.o:hover{background:#F3F4F6!important;color:#17191C}.b.g:hover{background:#F3F4F6!important}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;font-variant-numeric:tabular-nums}
+input[role=switch]{appearance:none;flex:none;width:48px;height:28px;margin:0;border-radius:99px;background:#8B9098;position:relative;cursor:pointer;transition:background .15s}
+input[role=switch]::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:20px;height:20px;border-radius:50%;background:#FFFFFF}
+input[role=switch]:checked{background:#17191C}input[role=switch]:checked::after{inset-inline-start:24px}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0!important}
+[dir=rtl] *{letter-spacing:0!important}
+@keyframes fall{0%{transform:translateY(-320px);opacity:0}12%{opacity:1}70%{transform:none;animation-timing-function:cubic-bezier(.2,.6,.4,1)}84%{transform:translateY(-10px);animation-timing-function:cubic-bezier(.6,0,.8,.4)}100%{transform:none}}
+@keyframes grow{from{clip-path:inset(0 100% 0 0 round 99px)}to{clip-path:inset(0 round 99px)}}@keyframes growr{from{clip-path:inset(0 0 0 100% round 99px)}to{clip-path:inset(0 round 99px)}}
+@keyframes roll{from{inset-inline-start:0}}@keyframes pop{from{transform:scale(0)}60%{transform:scale(1.18)}}@keyframes print{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}@keyframes ride{from{offset-distance:0%}to{offset-distance:100%}}@keyframes rise{from{transform:scaleY(0)}}
+.fa{animation:fall .8s cubic-bezier(.5,0,.75,.4) both}.gr{animation:grow 1s cubic-bezier(.3,0,.2,1) both}[dir=rtl] .gr{animation-name:growr}.ro{animation:roll 1s cubic-bezier(.35,0,.3,1) both}.pp{transform-box:fill-box;transform-origin:center;animation:pop .35s both}.pr{animation:print 2.4s steps(9) both}.ri{offset-rotate:0deg;animation:ride 4s linear infinite}.up{transform-origin:bottom;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){.fa,.gr,.ro,.pp,.pr,.ri,.up{animation:none!important}.b,input[role=switch]{transition:none}}
+.f3 canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}.f3 canvas:active{cursor:grabbing}html.g3 .f3 .flat{visibility:hidden}html:not(.g3) .f3 canvas{display:none}html:not(.g3) .tag{display:none}.ov .flat{padding-inline-start:30%}
+.tag{position:absolute;left:0;top:0;pointer-events:none}
+.ph,.po,.nv,.pl{display:none}
+@container (max-width:700px){
+.dh,.as,.bgd,.wv{display:none!important}
+.ph{display:flex!important}.pl,.nv,.po{display:block!important}
+.rt{min-height:844px!important}
+.ct{padding:16px 16px 36px!important;gap:14px!important}
+.h1{font-size:42px!important}
+.au{padding:30px 24px 40px!important;justify-content:flex-start!important;border-radius:28px!important;margin:0!important}
+.pg button,.pg .b,button.b,a.b{min-height:44px!important}
+.r{border-radius:24px!important}.px{padding:20px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.sm),select,textarea{font-size:16px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.sm),select{height:48px!important}
+.t{min-width:0!important}
+.t thead{display:none}
+.t tbody,.t tfoot{display:block}
+.t tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 16px;padding:14px 20px;border-bottom:1px solid #E4E6E9}
+.t tbody tr:last-child{border-bottom:0}
+.t tfoot tr{border-top:1px solid #8B9098;border-bottom:0}
+.t th,.t td{display:block;width:auto!important;padding:0!important;border:0!important;background:none!important;text-align:start!important}
+.t th{grid-column:1/-1;font-size:15px}
+.t td[data-l]::before{content:attr(data-l);display:block;font-size:13px;font-weight:400;color:#545962;margin-bottom:2px}
+.t .e{display:none}.t .w{grid-column:1/-1}
+.t tr.on{background:#F3F4F6}
+.gn{display:none!important}.hh{min-height:844px!important}
+.t tfoot td span{text-align:start!important}
+.pt{padding:44px 16px 8px!important}.pg button.av{min-height:0!important}
+.rd{flex-basis:128px!important}
+.hm{min-width:0!important}.hm2{flex-basis:150px!important;padding:16px 18px!important}.hm2 span:nth-child(2){font-size:34px!important}.tabs{align-self:stretch!important;padding:4px!important;gap:0!important}.tabs a{flex:1 1 auto;justify-content:center;padding:0 9px!important;font-size:14px!important;min-height:44px!important}.bub{--u:1.5px!important}.hm .lx{display:none}
+.sc{display:block!important;min-height:0!important;padding:0!important;background:#FFFFFF!important;position:static!important}
+.dl{max-width:none!important;min-height:844px;border-radius:0!important}
+.ov .flat{padding-inline-start:0}.ovm{height:330px!important;margin:0 -16px!important}.ov{display:flex!important;flex-direction:column;gap:12px}.ovt{position:static!important;width:auto!important;order:-1}.ovb{position:static!important}
+.xa span:nth-child(even){display:none}.pg .bigb{font-size:22px!important;min-height:64px!important}
+}
+</style>
+</helmet>
+<div class="pg" style="width: 100%; container-type: inline-size"><div class="rt" style="min-height: 860px; display: flex; flex-wrap: wrap; font-family: 'Funnel Sans', 'Readex Pro', 'Segoe UI', Tahoma, sans-serif; color: #17191C; background: #E4E6E9"><main class="au" style="flex: 1 1 440px; min-width: 0; box-sizing: border-box; margin: 16px; padding: 44px 32px; border-radius: 32px; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #FFFFFF"><div style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 24px"><sc-if value="{{ form }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 26px"><svg role="img" aria-label="LLM Gateway" width="56" height="56" viewBox="0 0 44 44" style="flex: none"><circle cx="22" cy="22" r="22" fill="#FF5A1F"></circle><path d="M0 22h13M31 14.5l8-5M33 22h11M31 29.5l8 5" stroke="#17191C" stroke-width="4.5" stroke-linecap="round"></path><circle cx="22" cy="22" r="7.5" fill="#17191C"></circle></svg><div style="display: flex; flex-direction: column; gap: 12px"><h1 class="h1" style="margin: 0; font-family: 'Funnel Display', 'Readex Pro', sans-serif; font-size: 50px; line-height: 1; font-weight: 500; letter-spacing: -0.03em">Create an account</h1><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #545962">Any email address works, including Gmail.</p></div></div><div style="display: flex; flex-direction: column; gap: 16px"><label style="display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 14px; font-weight: 500">Your name<input type="text" value="" style="height: 46px; box-sizing: border-box; width: 100%; min-width: 0; padding: 0 14px; border: 1.5px solid #8B9098; border-radius: 28px; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 400; color: #17191C"></label><label style="display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 14px; font-weight: 500">Email<input type="email" value="" style="height: 46px; box-sizing: border-box; width: 100%; min-width: 0; padding: 0 14px; border: 1.5px solid #8B9098; border-radius: 28px; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 400; color: #17191C"></label><label style="display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 14px; font-weight: 500">Password<input type="password" value="" style="height: 46px; box-sizing: border-box; width: 100%; min-width: 0; padding: 0 14px; border: 1.5px solid #8B9098; border-radius: 28px; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 400; color: #17191C"><span style="font-size: 13px; line-height: 1.5; font-weight: 400; color: #545962">At least 15 characters. A short sentence is easy to remember.</span></label><button class="b p" type="button" onClick="{{ send }}" style="min-height: 42px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border-radius: 99px; background: var(--ink, #17191C); color: var(--bg, #FFFFFF); border: 0; font: inherit; font-size: 15px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer; width: 100%">Create account</button></div><p style="margin: 0; font-size: 14px; color: #545962">Already have an account? <a href="Main.dc.html">Sign in</a></p></div></sc-if><sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 26px"><svg role="img" aria-label="LLM Gateway" width="56" height="56" viewBox="0 0 44 44" style="flex: none"><circle cx="22" cy="22" r="22" fill="#FF5A1F"></circle><path d="M0 22h13M31 14.5l8-5M33 22h11M31 29.5l8 5" stroke="#17191C" stroke-width="4.5" stroke-linecap="round"></path><circle cx="22" cy="22" r="7.5" fill="#17191C"></circle></svg><div style="display: flex; flex-direction: column; gap: 12px"><h1 class="h1" style="margin: 0; font-family: 'Funnel Display', 'Readex Pro', sans-serif; font-size: 50px; line-height: 1; font-weight: 500; letter-spacing: -0.03em">Check your email</h1><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #545962">If this address can be used, we have sent a link to confirm it. The link works for one hour. After that, your administrator must invite you to an organization.</p></div></div><button class="b o" type="button" onClick="{{ back }}" style="min-height: 42px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border-radius: 99px; background: var(--bg, #FFFFFF); color: var(--ink, #17191C); border: 1.5px solid var(--edge, #8B9098); font: inherit; font-size: 15px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer">Use another address</button></div></sc-if></div></main><aside class="as" style="flex: 1.45 1 640px; min-width: 0; min-height: 860px; display: flex; flex-direction: column"><div class="f3 " role="img" aria-label="A white machine. Balls roll down a spiral, pass one orange gate and are sorted into three glass tubes, one for each model." style="position: relative; flex: 1 1 auto; overflow: hidden"><div class="flat" style="position: absolute; inset: 0; display: grid; place-items: center"><svg aria-hidden="true" viewBox="0 0 640 400" fill="none" stroke-linecap="round" style="display: block; width: 100%; height: 100%; max-width: 760px"><path d="M100 60V345M330 200V345" stroke="#FFFFFF" stroke-width="24"></path><path d="M70 70C230 70 230 120 100 120S-30 170 100 175H300" stroke="#FFFFFF" stroke-width="22"></path><path d="M360 180L470 130M360 186H500M360 195L540 250M330 220L360 330" stroke="#FFFFFF" stroke-width="18"></path><rect x="452" y="150" width="74" height="180" rx="8" stroke="#FFFFFF" stroke-width="5"></rect><path d="M469 316h0M489 316h0M509 316h0M469 298h0M489 298h0M509 298h0M469 280h0M489 280h0M509 280h0M469 262h0M489 262h0M509 262h0M469 244h0M489 244h0M509 244h0M469 226h0M489 226h0M509 226h0M469 208h0M489 208h0" stroke="#17191C" stroke-width="15"></path><rect x="540" y="150" width="74" height="180" rx="8" stroke="#FFFFFF" stroke-width="5"></rect><path d="M557 316h0M577 316h0M597 316h0M557 298h0M577 298h0M597 298h0M557 280h0M577 280h0" stroke="#8B9098" stroke-width="15"></path><path d="M150 64h0M60 112h0M150 166h0M200 167h0" stroke="#17191C" stroke-width="15"></path><path d="M185 84h0M110 167h0" stroke="#8B9098" stroke-width="15"></path><rect x="270" y="140" width="110" height="80" rx="26" fill="#FF5A1F"></rect><circle cx="325" cy="140" r="20" fill="#17191C"></circle><rect x="246" y="92" width="14" height="62" rx="6" fill="#FF5A1F"></rect><path d="M320 352H410" stroke="#FFFFFF" stroke-width="16"></path><path d="M340 336h0M358 336h0M376 336h0M394 336h0" stroke="#FF5A1F" stroke-width="15"></path></svg></div><canvas aria-hidden="true" data-3d="machine" data-bg="#E4E6E9" data-still="1" data-yaw="0.12"></canvas></div><div style="padding: 0 48px 44px 32px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 40px"><p style="margin: 0; flex: 1 1 320px; font-family: 'Funnel Display', 'Readex Pro', sans-serif; font-size: 42px; line-height: 1; font-weight: 500; letter-spacing: -0.03em">Every AI request goes through one gate.</p><p style="margin: 0; flex: 1 1 220px; font-size: 15px; line-height: 1.5; color: #545962">This is the UAE region. Accounts, prompts and records stay in the country.</p></div></aside></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 860}}'>
+class Component extends DCLogic {
+state = { sent: false };
+renderVals() { return { sent: this.state.sent, form: !this.state.sent, send: () => this.setState({ sent: true }), back: () => this.setState({ sent: false }) }; }
+}
+</script>
+</body>
+</html>

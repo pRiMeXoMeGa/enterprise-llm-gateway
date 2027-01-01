@@ -1,5 +1,7 @@
 # Design files
 
+**This is version 1, the design the product is built from.** Versions 2 to 7 are only concepts for possible later use, see [Design concepts](concepts/README.md).
+
 The editable drawings behind the pictures in [Screens](../docs/screens.md). They are drawings only, not part of the product, and all names and figures in them are made up.
 
 - **`canvas.json`** lists all pages, their order and their sections.

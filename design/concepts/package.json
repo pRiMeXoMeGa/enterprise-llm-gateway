@@ -1,0 +1,16 @@
+{
+  "name": "llm-gateway-design-concepts",
+  "description": "Only for the 3D pictures of the design concepts. Not part of the product.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build:5": "esbuild version-5/editable/3d/scenes.js --bundle --format=iife --minify --legal-comments=inline --target=es2022 --outfile=version-5/editable/3d/loom3d.js",
+    "build:6": "esbuild version-6/editable/3d/scenes.js --bundle --format=iife --minify --legal-comments=inline --target=es2022 --outfile=version-6/editable/3d/loom3d.js",
+    "build:7": "esbuild version-7/editable/3d/scenes.js --bundle --format=iife --minify --legal-comments=inline --target=es2022 --outfile=version-7/editable/3d/sorter3d.js",
+    "build": "npm run build:5 && npm run build:6 && npm run build:7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

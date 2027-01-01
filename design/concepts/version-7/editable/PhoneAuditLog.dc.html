@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audit log on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;500;600&family=Funnel+Sans:wght@400;500;600&family=Readex+Pro:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+a{color:#17191C}a:hover{color:#A23208}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #FF5A1F;outline-offset:2px}
+.b{transition:background .15s,transform .15s}.b:active{transform:scale(.97)}.b.p:hover{background:#3A3F46!important;color:#FFFFFF}.b.o:hover{background:#F3F4F6!important;color:#17191C}.b.g:hover{background:#F3F4F6!important}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;font-variant-numeric:tabular-nums}
+input[role=switch]{appearance:none;flex:none;width:48px;height:28px;margin:0;border-radius:99px;background:#8B9098;position:relative;cursor:pointer;transition:background .15s}
+input[role=switch]::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:20px;height:20px;border-radius:50%;background:#FFFFFF}
+input[role=switch]:checked{background:#17191C}input[role=switch]:checked::after{inset-inline-start:24px}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0!important}
+[dir=rtl] *{letter-spacing:0!important}
+@keyframes fall{0%{transform:translateY(-320px);opacity:0}12%{opacity:1}70%{transform:none;animation-timing-function:cubic-bezier(.2,.6,.4,1)}84%{transform:translateY(-10px);animation-timing-function:cubic-bezier(.6,0,.8,.4)}100%{transform:none}}
+@keyframes grow{from{clip-path:inset(0 100% 0 0 round 99px)}to{clip-path:inset(0 round 99px)}}@keyframes growr{from{clip-path:inset(0 0 0 100% round 99px)}to{clip-path:inset(0 round 99px)}}
+@keyframes roll{from{inset-inline-start:0}}@keyframes pop{from{transform:scale(0)}60%{transform:scale(1.18)}}@keyframes print{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}@keyframes ride{from{offset-distance:0%}to{offset-distance:100%}}@keyframes rise{from{transform:scaleY(0)}}
+.fa{animation:fall .8s cubic-bezier(.5,0,.75,.4) both}.gr{animation:grow 1s cubic-bezier(.3,0,.2,1) both}[dir=rtl] .gr{animation-name:growr}.ro{animation:roll 1s cubic-bezier(.35,0,.3,1) both}.pp{transform-box:fill-box;transform-origin:center;animation:pop .35s both}.pr{animation:print 2.4s steps(9) both}.ri{offset-rotate:0deg;animation:ride 4s linear infinite}.up{transform-origin:bottom;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){.fa,.gr,.ro,.pp,.pr,.ri,.up{animation:none!important}.b,input[role=switch]{transition:none}}
+.f3 canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}.f3 canvas:active{cursor:grabbing}html.g3 .f3 .flat{visibility:hidden}html:not(.g3) .f3 canvas{display:none}html:not(.g3) .tag{display:none}.ov .flat{padding-inline-start:30%}
+.tag{position:absolute;left:0;top:0;pointer-events:none}
+.ph,.po,.nv,.pl{display:none}
+@container (max-width:700px){
+.dh,.as,.bgd,.wv{display:none!important}
+.ph{display:flex!important}.pl,.nv,.po{display:block!important}
+.rt{min-height:844px!important}
+.ct{padding:16px 16px 36px!important;gap:14px!important}
+.h1{font-size:42px!important}
+.au{padding:30px 24px 40px!important;justify-content:flex-start!important;border-radius:28px!important;margin:0!important}
+.pg button,.pg .b,button.b,a.b{min-height:44px!important}
+.r{border-radius:24px!important}.px{padding:20px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.sm),select,textarea{font-size:16px!important}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.sm),select{height:48px!important}
+.t{min-width:0!important}
+.t thead{display:none}
+.t tbody,.t tfoot{display:block}
+.t tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 16px;padding:14px 20px;border-bottom:1px solid #E4E6E9}
+.t tbody tr:last-child{border-bottom:0}
+.t tfoot tr{border-top:1px solid #8B9098;border-bottom:0}
+.t th,.t td{display:block;width:auto!important;padding:0!important;border:0!important;background:none!important;text-align:start!important}
+.t th{grid-column:1/-1;font-size:15px}
+.t td[data-l]::before{content:attr(data-l);display:block;font-size:13px;font-weight:400;color:#545962;margin-bottom:2px}
+.t .e{display:none}.t .w{grid-column:1/-1}
+.t tr.on{background:#F3F4F6}
+.gn{display:none!important}.hh{min-height:844px!important}
+.t tfoot td span{text-align:start!important}
+.pt{padding:44px 16px 8px!important}.pg button.av{min-height:0!important}
+.rd{flex-basis:128px!important}
+.hm{min-width:0!important}.hm2{flex-basis:150px!important;padding:16px 18px!important}.hm2 span:nth-child(2){font-size:34px!important}.tabs{align-self:stretch!important;padding:4px!important;gap:0!important}.tabs a{flex:1 1 auto;justify-content:center;padding:0 9px!important;font-size:14px!important;min-height:44px!important}.bub{--u:1.5px!important}.hm .lx{display:none}
+.sc{display:block!important;min-height:0!important;padding:0!important;background:#FFFFFF!important;position:static!important}
+.dl{max-width:none!important;min-height:844px;border-radius:0!important}
+.ov .flat{padding-inline-start:0}.ovm{height:330px!important;margin:0 -16px!important}.ov{display:flex!important;flex-direction:column;gap:12px}.ovt{position:static!important;width:auto!important;order:-1}.ovb{position:static!important}
+.xa span:nth-child(even){display:none}.pg .bigb{font-size:22px!important;min-height:64px!important}
+}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 844px; background: #E4E6E9"><dc-import name="AuditLog" hint-size="100%,844px"></dc-import></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 2807}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
