@@ -770,6 +770,30 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
         {"json": {"model_id": "{model}", "source": "x", "lines": [{"unit": "input_token", "usd_per_million": "1"}]}},
     ),
     "approveContractPrice": ("POST", "/prices/{price}/approve", {}),
+    "declineContractPrice": ("POST", "/prices/{price}/decline", {"json": {"reason": "Mine now"}}),
+    "importPrices": (
+        "POST",
+        "/prices/import",
+        {
+            "content": "provider,model,unit,usd_per_million,source\ntest-model,test-chat,input_token,1,x\n",
+            "headers": {"Content-Type": "text/csv"},
+        },
+    ),
+    "estimateCost": ("POST", "/cost-estimate", {"json": {"model_id": "{model}", "quantities": {"input_token": 1}}}),
+    "listHostingCosts": ("GET", "/hosting-costs", {"headers": {"Accept": "text/csv"}}),
+    "addHostingCost": (
+        "POST",
+        "/hosting-costs",
+        {
+            "json": {
+                "deployment_id": "{deployment}",
+                "starts_at": "2027-01-01T00:00:00Z",
+                "ends_at": "2027-01-02T00:00:00Z",
+                "servers": "1",
+                "cost_usd": "1",
+            }
+        },
+    ),
     "listAuditEvents": ("GET", "/audit-events", {"headers": {"Accept": "text/csv"}}),
     "verifyAudit": ("POST", "/audit-events/verify", {}),
 }
