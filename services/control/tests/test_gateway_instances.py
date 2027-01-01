@@ -88,3 +88,16 @@ def test_a_report_about_an_unknown_company_changes_nothing(lab: Lab, services: S
         services, lab.database, "select count(*) from ops.gateway_instances where instance_name = %s", [name]
     )
     assert rows == 0
+
+
+def test_a_broken_report_does_not_stop_the_others_being_written_down(
+    lab: Lab, services: Services, report: Report
+) -> None:
+    broken, good = "gateway-a" + uuid.uuid4().hex[:8], "gateway-z" + uuid.uuid4().hex[:8]
+    report(broken, {"versions": [1, 2], "refused": "x"})
+    report(broken, {"versions": {str(lab.id): 2**70}, "refused": {}})
+    report(good, {"versions": {str(lab.id): 5}, "refused": {}})
+    (rows,) = owner_row(
+        services, lab.database, "select count(*) from ops.gateway_instances where instance_name = %s", [good]
+    )
+    assert rows == 1

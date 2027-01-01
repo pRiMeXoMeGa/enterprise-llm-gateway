@@ -31,6 +31,15 @@ MOST_BYTES = 5_000_000
 # Only the last part of a name counts, so api_key_id, which names a key, is not taken for one.
 SECRET_NAME = re.compile(r"(^|[._])(api_key|secret|password|private_key|credential_value)$", re.IGNORECASE)
 BROKEN = "The settings could not be published"
+# KEYS: the index, the organization's version. ARGV: organization, number, version as text, channel.
+PUT_IF_NEWER = """
+local there = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0')
+if there >= tonumber(ARGV[2]) then return 0 end
+redis.call('SET', KEYS[2], ARGV[3])
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('PUBLISH', ARGV[4], ARGV[1] .. ':' .. ARGV[2])
+return 1
+"""
 
 
 def _plain(value: object) -> Any:
@@ -85,25 +94,35 @@ def build(tx: Transaction) -> dict[str, Any]:
             "  and c.status = 'active' order by c.created_at desc limit 1) as vault_ref"
             " from gateway.provider_accounts a where a.status = 'active' order by a.id"
         ),
+        # Only what may be used: a connected model of a switched-off account, or a team or model of an archived
+        # project, is left out, so switching something off reaches the Gateway.
         "deployments": tx.rows(
-            "select id, account_id, model_id, provider_model_name, service_tier, accepts_formats,"
-            " processing_location, status from gateway.deployments"
-            " where status in ('preview', 'enabled') order by id"
+            "select d.id, d.account_id, d.model_id, d.provider_model_name, d.service_tier, d.accepts_formats,"
+            " d.processing_location, d.status from gateway.deployments d"
+            " join gateway.provider_accounts a on a.id = d.account_id and a.status = 'active'"
+            " where d.status in ('preview', 'enabled') order by d.id"
         ),
         "project_models": tx.rows(
-            "select project_id, model_id, expires_at from gateway.project_models"
-            " where expires_at is null or expires_at > now() order by project_id, model_id"
+            "select pm.project_id, pm.model_id, pm.expires_at from gateway.project_models pm"
+            " join tenancy.projects p on p.id = pm.project_id and p.status = 'active'"
+            " where pm.expires_at is null or pm.expires_at > now() order by pm.project_id, pm.model_id"
         ),
         "projects": tx.rows(
             "select id, name, environment, data_level, content_logging, content_retention_days, on_mismatch,"
             " default_max_output_tokens from tenancy.projects where status = 'active' order by id"
         ),
-        "teams": tx.rows("select id, project_id, name from tenancy.teams where status = 'active' order by id"),
+        "teams": tx.rows(
+            "select t.id, t.project_id, t.name from tenancy.teams t"
+            " join tenancy.projects p on p.id = t.project_id and p.status = 'active'"
+            " where t.status = 'active' order by t.id"
+        ),
         "prices": prices,
         "budgets": tx.rows(
             "select id, project_id, team_id, user_id, api_key_id, period, time_zone, amount_usd, alert_percents,"
-            " at_limit, cheaper_route_id, cheaper_route_from_percent from gateway.budgets"
-            " where status = 'active' order by id"
+            " at_limit, cheaper_route_id, cheaper_route_from_percent from gateway.budgets b"
+            " where status = 'active' and (project_id is null"
+            "  or exists (select from tenancy.projects p where p.id = b.project_id and p.status = 'active'))"
+            " order by id"
         ),
     }
     plain: dict[str, Any] = _plain(snapshot)
@@ -179,6 +198,7 @@ class Publisher:
             if problems:
                 self._alert(tx, problems)
                 return None if latest is None else _release(latest, organization_id)
+            self._close_alert(tx)
             newest = tx.row("select coalesce(max(version), 0) + 1 as next from ops.settings_releases")
             release = self._signer.sign(organization_id, newest["next"] if newest else 1, snapshot)
             tx.execute(
@@ -212,15 +232,27 @@ class Publisher:
         )
         tx.audit("alert.open", "alert", made["id"] if made else None, after={"title": BROKEN, "problems": problems})
 
+    def _close_alert(self, tx: Transaction) -> None:
+        """Settings can be published again: the alert about broken ones is over."""
+        closed = tx.rows(
+            "update ops.alerts set closed_at = now() where title = %s and closed_at is null returning id", [BROKEN]
+        )
+        for alert in closed:
+            tx.audit("alert.close", "alert", alert["id"], after={"title": BROKEN})
+
     async def put(self, release: Release) -> None:
         """Puts the version in Valkey unless a version as new is there already, then tells the Gateway copies."""
-        org = str(release.organization_id)
-        there = await self._store.hget(INDEX, org)
-        if there is not None and int(there) >= release.version:
-            return
-        await self._store.set(release_key(release.organization_id), to_text(release))
-        await self._store.hset(INDEX, org, release.version)
-        await self._store.publish(CHANNEL, f"{org}:{release.version}")
+        # One step in Valkey, so two copies of Control can never put an older version over a newer one.
+        await self._store.eval(
+            PUT_IF_NEWER,
+            2,
+            INDEX,
+            release_key(release.organization_id),
+            str(release.organization_id),
+            release.version,
+            to_text(release),
+            CHANNEL,
+        )
 
     async def publish(self, organization_id: UUID) -> Release | None:
         release = await asyncio.to_thread(self.in_database, organization_id)

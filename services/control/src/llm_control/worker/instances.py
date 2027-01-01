@@ -45,19 +45,24 @@ class InstanceReports:
 
     async def copy(self, store: Redis) -> None:
         for name, report in (await reports(store)).items():
-            await asyncio.to_thread(self.write_down, name, report)
+            try:
+                await asyncio.to_thread(self.write_down, name, report)
+            except Exception:  # one copy's report never stops the others
+                log.exception("Could not write down a Gateway copy's report", extra={"instance": name})
 
     def write_down(self, name: str, report: dict[str, Any]) -> None:
         """One copy's report: a new version in use, and each refused version, in each organization's own log."""
-        versions = report.get("versions") or {}
-        refused = report.get("refused") or {}
+        versions, refused = report.get("versions"), report.get("refused")
+        if not isinstance(versions, dict) or not isinstance(refused, dict):
+            log.warning("A Gateway copy sent a report that cannot be read", extra={"instance": name})
+            return
         for raw in set(versions) | set(refused):
             now = (versions.get(raw), json.dumps(refused.get(raw), sort_keys=True))
             if self._seen.get((name, raw)) == now:
                 continue
             try:
                 with self._db.change(UUID(raw), SYSTEM) as tx:
-                    if isinstance(versions.get(raw), int):
+                    if isinstance(versions.get(raw), int) and 1 <= versions[raw] < 2**63:
                         _in_use(tx, name, versions[raw])
                     if isinstance(refused.get(raw), dict):
                         _refused(tx, name, refused[raw])

@@ -170,6 +170,8 @@ def control_env(folder: Path, **extra: str) -> dict[str, str]:
         "SIGN_IN_DATABASE_PASSWORD_FILE": write_secret(folder, "app_sign_in", "made-up-s"),
         "SESSION_KEY_FILE": write_secret(folder, "session_key", "made-up-session-key-" + "0123456789abcdef"),
         "SETTINGS_SIGNING_KEY_FILE": write_secret(folder, "settings_signing_key", SIGNING_KEY.get_secret_value()),
+        # For the Gateway, when a test starts it with these settings.
+        "SETTINGS_PUBLIC_KEY_FILE": write_secret(folder, "settings_public_key", SIGNING_PUBLIC_KEY),
         "SECRET_STORE_KEY_FILE": write_secret(folder, "vault_key", base64.urlsafe_b64encode(new_key()).decode()),
         "SECRET_STORE_PATH": str(folder / "secrets.json"),
         "REGION_FILE": str(region),

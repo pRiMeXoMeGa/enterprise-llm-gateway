@@ -14,6 +14,7 @@ from redis.asyncio import Redis
 
 from conftest import (
     REGION,
+    SIGNING_KEY,
     SIGNING_PUBLIC_KEY,
     Client,
     Lab,
@@ -226,3 +227,96 @@ def test_a_new_company_with_its_budget_is_published_without_an_alert(lab: Lab, s
         services, lab.database, "select count(*) from ops.alerts where organization_id = %s", [lab.id]
     )
     assert alerts == 0
+
+
+def etag_change(lab: Lab, path: str, **changes: Any) -> Any:
+    etag = lab.admin.get(lab.path + path).headers["etag"]
+    r = lab.admin.patch(lab.path + path, json=changes, headers={"If-Match": etag})
+    assert r.status_code == 200, r.text
+    return r
+
+
+def test_a_switched_off_account_leaves_the_gateway_with_its_models(lab: Lab, services: Services) -> None:
+    lab.allow("test-chat")
+    account = lab.account()
+    made = lab.deploy(account)
+    assert made.status_code == 201, made.text
+    # Usable for a project: as an approved preview would be.
+    owner_row(
+        services,
+        lab.database,
+        "update gateway.deployments set status = 'preview' where id = %s returning id",
+        [made.json()["id"]],
+    )
+    before = newest(lab)
+    lab.admin.post(lab.path + "/projects", json={"name": "Nudge", "owner_id": str(lab.admin_id)})
+    with_it = newest(lab, before["version"])
+    assert [d["id"] for d in with_it["snapshot"]["deployments"]] == [made.json()["id"]]
+    etag_change(lab, f"/accounts/{account['id']}", status="disabled")
+    without = newest(lab, with_it["version"])
+    assert without["snapshot"]["accounts"] == [] and without["snapshot"]["deployments"] == []
+
+
+def test_an_archived_project_leaves_the_gateway_with_its_teams(lab: Lab) -> None:
+    project = lab.admin.post(lab.path + "/projects", json={"name": "Search", "owner_id": str(lab.admin_id)}).json()
+    team = lab.admin.post(lab.path + "/teams", json={"project_id": project["id"], "name": "Blue"})
+    assert team.status_code == 201, team.text
+    with_it = newest(lab)
+    started = time.monotonic()
+    while not with_it["snapshot"]["teams"] and time.monotonic() - started < 5:
+        time.sleep(0.1)
+        with_it = newest(lab)
+    assert [t["name"] for t in with_it["snapshot"]["teams"]] == ["Blue"]
+    etag_change(lab, f"/projects/{project['id']}", status="archived")
+    without = newest(lab, with_it["version"])
+    assert without["snapshot"]["projects"] == [] and without["snapshot"]["teams"] == []
+
+
+def test_the_alert_is_closed_once_settings_are_published_again(lab: Lab, control: Client, services: Services) -> None:
+    newest(lab)
+    publisher = control().app.state.publisher  # type: ignore[attr-defined]
+    good_build = publisher._build
+
+    def broken(tx: Any) -> dict[str, Any]:
+        snapshot: dict[str, Any] = good_build(tx)
+        snapshot["accounts"].append({"id": "x", "api_key": "made-up"})
+        return snapshot
+
+    publisher._build = broken
+    try:
+        publisher.in_database(lab.id)
+    finally:
+        publisher._build = good_build
+    lab.admin.post(lab.path + "/projects", json={"name": "Fixed", "owner_id": str(lab.admin_id)})
+    publisher.in_database(lab.id)
+    (open_alerts,) = owner_row(
+        services,
+        lab.database,
+        "select count(*) from ops.alerts where organization_id = %s and title = 'The settings could not be published'"
+        " and closed_at is null",
+        [lab.id],
+    )
+    assert open_alerts == 0
+
+
+def test_an_older_version_never_replaces_a_newer_one_in_valkey(services: Services) -> None:
+    from llm_control.publisher import Publisher
+    from llm_shared.published_settings import Signer
+
+    org, signer = uuid.uuid4(), Signer(SIGNING_KEY)
+
+    async def run() -> tuple[bytes | str | None, bytes | str | None]:
+        r = Redis(host=services.valkey_host, port=services.valkey_port, password=services.valkey_password)
+        publisher = Publisher(None, None, r, signer)  # type: ignore[arg-type]
+        try:
+            await publisher.put(signer.sign(org, 6, {"organization": {"status": "active"}}))
+            await publisher.put(signer.sign(org, 5, {"organization": {"status": "active"}}))  # a slower copy
+            return await r.hget(INDEX, str(org)), await r.get(release_key(org))
+        finally:
+            await r.hdel(INDEX, str(org))
+            await r.delete(release_key(org))
+            await r.aclose()
+
+    listed, text = asyncio.run(run())
+    assert listed is not None and int(listed) == 6
+    assert text is not None and Verifier([SIGNING_PUBLIC_KEY]).verify(text, org).version == 6

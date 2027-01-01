@@ -42,7 +42,15 @@ The Gateway answers the AI calls. It must know each company's models, accounts, 
 
 ## What the review found
 
-To follow.
+A separate reviewer checked part 1 and tried to break it. The signature, the numbering, the disk copy, keeping companies apart and working through a Valkey outage all held up. It found these, and each was fixed with a test:
+
+- **Normal states stopped all publishing.** A company with a budget, a switched-off account that still had connected models, or an archived project that still had teams could not be published any more. The Gateway then kept the old settings, so switching off an account never reached it. Now a version simply leaves out what may not be used, and only real mistakes stop it.
+- **An alert that never closed.** The alert "the settings could not be published" now closes once publishing works again.
+- **Two copies of Control** could, for a few seconds, put an older version in Valkey. Now Valkey checks and writes the version in one step.
+- **One broken report** from a Gateway copy stopped the Worker from writing down the others. Now each report is handled on its own.
+- A test of the region check needed the new public key, and a comment on the Settings page was in the wrong place.
+
+Publishing leaves an entry in each company's audit log, as every change must. The tests of the audit log itself switch publishing off, because they check searching and paging with a fixed story.
 
 ## Where to find it
 

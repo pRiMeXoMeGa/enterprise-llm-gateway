@@ -489,7 +489,6 @@ function CompanySignIn({ org, canEdit }: { org: Organization; canEdit: boolean }
   );
 }
 
-/** The region's emergency accounts: platform owners only, as they belong to the region, not to a customer. */
 /** The settings the Gateway uses: each published version, and which one each copy uses now. From step 1.17. */
 function Published({ org }: { org: Organization }) {
   const { t } = useTranslation();
@@ -574,6 +573,7 @@ function Published({ org }: { org: Organization }) {
   );
 }
 
+/** The region's emergency accounts: platform owners only, as they belong to the region, not to a customer. */
 function EmergencyAccounts() {
   const { t } = useTranslation();
   const { day } = useDates();
