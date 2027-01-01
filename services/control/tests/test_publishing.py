@@ -197,3 +197,32 @@ def test_versions_are_numbered_per_company(lab: Lab, services: Services, databas
         services, database, "select min(version) from ops.settings_releases where organization_id = %s", [other]
     )
     assert first == 1
+
+
+def test_only_names_that_hold_a_secret_stop_a_version() -> None:
+    from llm_control.publisher import check
+
+    def snapshot(**extra: Any) -> dict[str, Any]:
+        base: dict[str, Any] = {
+            "organization": {"status": "active"},
+            "models": [],
+            "accounts": [],
+            "deployments": [],
+            "projects": [],
+            "teams": [],
+            "prices": [],
+            "budgets": [{"id": "b", "api_key_id": None, "user_id": None}],
+        }
+        return {**base, **extra}
+
+    assert check(snapshot()) == []  # a budget for one key names the key, it does not hold it
+    for name in ("api_key", "secret", "password", "private_key", "client_secret", "db_password"):
+        assert check(snapshot(accounts=[{"id": "a", name: "x"}])), name
+
+
+def test_a_new_company_with_its_budget_is_published_without_an_alert(lab: Lab, services: Services) -> None:
+    newest(lab)
+    (alerts,) = owner_row(
+        services, lab.database, "select count(*) from ops.alerts where organization_id = %s", [lab.id]
+    )
+    assert alerts == 0

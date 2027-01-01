@@ -28,7 +28,8 @@ log = logging.getLogger(__name__)
 SWEEP_EVERY = 30  # seconds
 MOST_BYTES = 5_000_000
 # Names that would hold a secret. A version holds the address of a secret in the vault, never the secret.
-SECRET_NAME = re.compile(r"secret|password|api_key|private_key|credential_value", re.IGNORECASE)
+# Only the last part of a name counts, so api_key_id, which names a key, is not taken for one.
+SECRET_NAME = re.compile(r"(^|[._])(api_key|secret|password|private_key|credential_value)$", re.IGNORECASE)
 BROKEN = "The settings could not be published"
 
 

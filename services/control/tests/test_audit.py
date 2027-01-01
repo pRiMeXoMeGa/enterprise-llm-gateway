@@ -23,6 +23,20 @@ from conftest import (
 
 pytestmark = pytest.mark.services
 
+
+@pytest.fixture(autouse=True)
+def quiet_publisher(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests check how the log is searched, ordered, paged and exported, with a fixed story of entries.
+    Publishing settings adds entries of its own in the background, at moments no test can foresee, so it is
+    switched off here, in the tests only. test_publishing.py checks that every version leaves its entry."""
+    from llm_control.publisher import Publisher
+
+    async def nothing(self: Publisher, sweep_every: float = 0) -> None:
+        return None
+
+    monkeypatch.setattr(Publisher, "run", nothing)
+
+
 ORG = "/api/v1/organizations/{}"
 
 

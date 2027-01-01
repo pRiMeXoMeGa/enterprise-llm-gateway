@@ -214,7 +214,9 @@ def test_an_organization_is_created_with_its_budget_and_first_admin(
     (actions,) = owner_row(
         services,
         database,
-        "select array_agg(action order by position) from ops.audit_events where organization_id = %s",
+        # Publishing the new company's settings follows in the background, with an entry of its own.
+        "select array_agg(action order by position) from ops.audit_events where organization_id = %s"
+        " and action <> 'settings.publish'",
         [org],
     )
     assert actions == ["organization.create"]
