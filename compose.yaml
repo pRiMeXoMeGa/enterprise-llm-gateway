@@ -47,7 +47,7 @@ services:
     healthcheck: { <<: *ready, test: ["CMD", "pg_isready", "--username=gateway_owner", "--dbname=gateway"] }
     depends_on: { init: { condition: service_completed_successfully } }
 
-  # Valkey saves every write to disk at once, so no queued record is lost.
+  # Valkey saves every write to disk at once, so no queued record is lost. Each part has its own user in it.
   valkey:
     image: valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
     restart: unless-stopped
@@ -58,8 +58,10 @@ services:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: valkey } }
     healthcheck:
       <<: *ready
-      test: ["CMD-SHELL", "valkey-cli --no-auth-warning -a \"$$(sed -n 's/^requirepass //p' /run/secrets/llm/valkey.conf)\" ping | grep -q PONG"]
-    depends_on: { init: { condition: service_completed_successfully } }
+      # As the health user, which may only ask whether Valkey answers.
+      test: ["CMD-SHELL", "valkey-cli --no-auth-warning --user health --pass \"$$(cat /run/secrets/llm/health_password)\" ping | grep -q PONG"]
+    # Restarted after init, so it reads the users that init writes again at every start.
+    depends_on: { init: { condition: service_completed_successfully, restart: true } }
 
   # Brings the database up to date and gives each part its own login, then stops.
   migrate:
@@ -92,6 +94,7 @@ services:
       SECRET_STORE: ${SECRET_STORE:-local}
       AZURE_KEY_VAULT_URL: ${AZURE_KEY_VAULT_URL:-}
       AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      TRACES_URL: ${TRACES_URL:-}
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: gateway } }
       - { type: volume, source: vault, target: /var/lib/llm-vault, read_only: true }  # it can only read secrets

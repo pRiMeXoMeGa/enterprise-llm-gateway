@@ -1,6 +1,6 @@
 # Step 1.17: Published settings and the Gateway frame
 
-**Finished:** to follow · **Pull requests:** part 1 [#114](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/114), part 2 to follow · **Plan:** [release 1, step 1.17](../build-plan/release-1.md#117-published-settings-and-the-gateway-frame)
+**Finished:** January 1, 2027 · **Pull requests:** part 1 [#114](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/114), part 2 [#115](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/115) · **Plan:** [release 1, step 1.17](../build-plan/release-1.md#117-published-settings-and-the-gateway-frame)
 
 This step is large, so it comes in two parts. Part 1 sends the settings to the Gateway. Part 2 builds the frame of the Gateway that will answer calls.
 
@@ -52,10 +52,46 @@ A separate reviewer checked part 1 and tried to break it. The signature, the num
 
 Publishing leaves an entry in each company's audit log, as every change must. The tests of the audit log itself switch publishing off, because they check searching and paging with a fixed story.
 
+## What we built (part 2)
+
+**The frame for every call.** A call to a model goes through nine steps, from "who is calling?" to "write down what it cost". Each step now has its own module, and one frame runs them in order. The later steps fill them in. Until step 1.18 brings keys, every call is refused, because no caller can be known yet.
+
+**Nothing is forgotten after a failure.** If a call fails after money was reserved for it, the reservation is still given back. A call of a known caller is always written down, also when it was refused. A caller who could not be identified is not saved.
+
+**Every error, in one shape.** The Gateway knows all 22 errors of its API file. Each answers with the right status, in the shape that OpenAI's libraries read, with a sign that says whether to try again, and, where it helps, how long to wait. A test compares them with the API file. If something breaks inside, the caller sees only "The gateway failed"; the details go to the log.
+
+**Traces, without prompts.** The Gateway can send traces: a record of how long each step and each attempt at a model took. They are off unless an address is set, and that address must be inside the region, like every other. A trace holds names, numbers and error codes, never a prompt, an answer or the words of an error.
+
+**No database, proven.** The Gateway has no database login. A test now stops the build if its code imports a database library, and checks that a started Gateway has loaded none.
+
+**Each part its own key to Valkey.** Before, all parts shared one Valkey password. Now each has its own user, with only what it needs. The Gateway may read the settings and write its own report, nothing more: it cannot change a setting or read Control's data. Valkey keeps only fingerprints of the passwords. A copy made before gets the new users at its next start.
+
+## How we know it works (part 2)
+
+- Each of the 22 errors answers with its status, its type, its retry sign and, where it should, its wait.
+- The nine steps run in order, each with its own trace entry, and each attempt at a model with its own entry under them.
+- A crash whose words look like a prompt never reaches a trace or the answer.
+- A test with a planted database import fails, and passes again once it is gone.
+- Each part's Valkey user is tried: what it must do works, and what it must not do is refused. The same tests fail when the Gateway's user may do everything.
+
+## What the review of part 2 found
+
+A separate reviewer checked part 2. The 22 errors, the database check and the Valkey rules held up: every Valkey command the code uses today is allowed, and nothing more. It found these, and each was fixed with a test:
+
+- **The record did not know how a call ended.** Now the frame keeps the error for step 9. A repeated call with the same idempotency key is not saved again, as the API file says, so no request is counted twice.
+- **A call whose caller went away** skipped giving back its reservation and being recorded. Now both happen in that case too.
+- **New Valkey rules would not reach a running Valkey.** Valkey now restarts after the first-start job, so it always reads the users that job writes.
+- **A crash's words reached the log.** Now the log keeps what failed and where, but not the words, which can hold a prompt.
+- **Smaller points:** an unknown address now answers in the common error shape; an error that asks the caller to wait must say how long; a file could not be replaced on Windows; the documents now say exactly what OpenTelemetry's own settings can change; a comment was in the wrong place.
+
 ## Where to find it
 
 - The signature: `packages/shared/src/llm_shared/published_settings.py`
 - Building and sending: `services/control/src/llm_control/publisher.py`
 - In the Gateway: `services/gateway/src/llm_gateway/published.py`
 - Which copy uses which: `services/control/src/llm_control/worker/instances.py`
+- The frame: `services/gateway/src/llm_gateway/frame.py`, with one module for each step in `services/gateway/src/llm_gateway/call/`
+- The errors: `services/gateway/src/llm_gateway/errors.py`
+- The traces: `services/gateway/src/llm_gateway/traces.py`
+- The Valkey users: `VALKEY_RULES` in `services/control/src/llm_control/init_secrets.py`
 - The Settings page: `web/admin/src/pages/settings.tsx`

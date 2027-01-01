@@ -1,4 +1,4 @@
-"""The Gateway application. AI calls arrive here from step 1.19 on."""
+"""The Gateway application. AI calls run through the frame of nine steps; the first answer comes in step 1.19."""
 
 import asyncio
 import contextlib
@@ -7,8 +7,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from llm_gateway.calls import calls_router
+from llm_gateway.errors import install_errors
 from llm_gateway.published import PublishedSettings
 from llm_gateway.settings import GatewaySettings
+from llm_gateway.traces import start_traces
 from llm_shared import valkey
 from llm_shared.health import health_router
 from llm_shared.logs import RequestIdMiddleware
@@ -21,6 +24,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
     secrets = open_store(settings, writable=False)
     verifier = Verifier(settings.settings_public_key.get_secret_value().splitlines())
     published = PublishedSettings(verifier, settings.settings_folder, settings.gateway_name)
+    tracer, stop_traces = start_traces(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -31,9 +35,12 @@ def create_app(settings: GatewaySettings) -> FastAPI:
         with contextlib.suppress(asyncio.CancelledError):
             await following
         await store.aclose()
+        stop_traces()
 
     app = FastAPI(title="Gateway API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.published = published
+    install_errors(app)
+    app.include_router(calls_router(tracer))
     app.include_router(health_router({"valkey": valkey.ping_check(store), "secret_store": readiness_check(secrets)}))
     app.add_middleware(RequestIdMiddleware)
     return app

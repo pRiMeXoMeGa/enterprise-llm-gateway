@@ -236,6 +236,7 @@ def control(services: Services, database: tuple[str, Path], tmp_path: Path) -> I
             SIGN_IN_DATABASE_PASSWORD_FILE=str(logins / "app_sign_in"),
             VALKEY_HOST=services.valkey_host,
             VALKEY_PORT=str(services.valkey_port),
+            VALKEY_USER="default",  # the test Valkey has one user; test_valkey_users.py tries each part's own
             VALKEY_PASSWORD_FILE=write_secret(tmp_path, "valkey", services.valkey_password),
             LOCAL_MAILBOX_HOST=services.mailpit_host,
             LOCAL_MAILBOX_PORT=str(services.mailpit_smtp_port),

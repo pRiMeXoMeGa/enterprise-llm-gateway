@@ -16,6 +16,15 @@ How the Gateway decides, reserves, calls and records. All numbers are starting p
 
 Step 5 happens in a single visit to the fast store. Either everything is reserved or nothing is, so two calls arriving together can never both take the last of a budget.
 
+How it is built, from step 1.17:
+
+- **One module for each step,** in `services/gateway/src/llm_gateway/call/`. The frame in `frame.py` runs them in order. Later steps fill them in; until step 1.18 brings keys, every call is refused as an unknown caller.
+- **After a failure:** a reserved cost is still given back or corrected (step 8), and a call of a known caller is still recorded (step 9), with its error, also when the caller went away. Not saved: a caller who was never identified, and a repeated call with the same idempotency key.
+- **Errors:** all 22 codes of `api/gateway.openapi.yaml`, in the one shape OpenAI libraries read, with `x-should-retry` and, where the caller should wait, `Retry-After`. A test compares them with the API file. A crash answers with `gateway_error` and the plain message. The log keeps its type and where it happened, but not its words. An address or method the Gateway does not have answers in the same shape.
+- **Traces:** OpenTelemetry, sent to `TRACES_URL` in OpenTelemetry's web format, and off when it is empty. One span for the call, one for each step, and one child span for each attempt at a model. Spans hold names, numbers and error codes only: no prompt, no answer, and not the words of an exception. Only `TRACES_URL` decides where traces go; OpenTelemetry's own `OTEL_` variables can change how spans are sampled and sent, but not where.
+- **No database:** a test stops the build if Gateway code, or the shared code it uses, imports a database library, and checks that a started Gateway has loaded none.
+- **Valkey users:** each part has its own user with only what it needs. The Gateway may read the published settings and write its own report, and nothing else. The Worker may read the reports. Control may do its own work but not run Valkey itself. Valkey keeps only fingerprints of the passwords, and no one gets in without a user name.
+
 ## Settings: from Control to the Gateway
 
 | Step | What happens |

@@ -61,6 +61,7 @@ def test_control_and_worker_are_ready_with_database_and_valkey(
         **login_env(services, fresh_database),
         VALKEY_HOST=services.valkey_host,
         VALKEY_PORT=str(services.valkey_port),
+        VALKEY_USER="default",
         VALKEY_PASSWORD_FILE=write_secret(tmp_path, "valkey", services.valkey_password),
     )
     control = load(ControlSettings, {**env, "DATABASE_PASSWORD_FILE": str(logins / "app_control")})

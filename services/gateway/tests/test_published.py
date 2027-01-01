@@ -163,6 +163,7 @@ def valkey_env(services: Services, tmp_path: Path) -> dict[str, str]:
     return {
         "VALKEY_HOST": services.valkey_host,
         "VALKEY_PORT": str(services.valkey_port),
+        "VALKEY_USER": "default",
         "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", services.valkey_password),
     }
 

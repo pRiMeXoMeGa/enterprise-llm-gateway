@@ -68,6 +68,7 @@ def test_ready_with_valkey(services: Services, tmp_path: Path) -> None:
         {
             "VALKEY_HOST": services.valkey_host,
             "VALKEY_PORT": str(services.valkey_port),
+            "VALKEY_USER": "default",
             "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", services.valkey_password),
             **store(tmp_path),
         },
