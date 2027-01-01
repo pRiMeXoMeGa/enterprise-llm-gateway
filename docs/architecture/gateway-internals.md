@@ -18,12 +18,24 @@ Step 5 happens in a single visit to the fast store. Either everything is reserve
 
 How it is built, from step 1.17:
 
-- **One module for each step,** in `services/gateway/src/llm_gateway/call/`. The frame in `frame.py` runs them in order. Later steps fill them in; until step 1.18 brings keys, every call is refused as an unknown caller.
+- **One module for each step,** in `services/gateway/src/llm_gateway/call/`. The frame in `frame.py` runs them in order. Later steps fill them in. Step 1 finds the caller from step 1.18 on, see [Who is calling](#who-is-calling).
 - **After a failure:** a reserved cost is still given back or corrected (step 8), and a call of a known caller is still recorded (step 9), with its error, also when the caller went away. Not saved: a caller who was never identified, and a repeated call with the same idempotency key.
 - **Errors:** all 22 codes of `api/gateway.openapi.yaml`, in the one shape OpenAI libraries read, with `x-should-retry` and, where the caller should wait, `Retry-After`. A test compares them with the API file. A crash answers with `gateway_error` and the plain message. The log keeps its type and where it happened, but not its words. An address or method the Gateway does not have answers in the same shape.
 - **Traces:** OpenTelemetry, sent to `TRACES_URL` in OpenTelemetry's web format, and off when it is empty. One span for the call, one for each step, and one child span for each attempt at a model. Spans hold names, numbers and error codes only: no prompt, no answer, and not the words of an exception. Only `TRACES_URL` decides where traces go; OpenTelemetry's own `OTEL_` variables can change how spans are sampled and sent, but not where.
 - **No database:** a test stops the build if Gateway code, or the shared code it uses, imports a database library, and checks that a started Gateway has loaded none.
 - **Valkey users:** each part has its own user with only what it needs. The Gateway may read the published settings and write its own report, and nothing else. The Worker may read the reports. Control may do its own work but not run Valkey itself. Valkey keeps only fingerprints of the passwords, and no one gets in without a user name.
+
+## Who is calling
+
+Step 1 of a call, from step 1.18, in `call/identify.py` and `tokens.py`:
+
+- **A key** starts with `gw_<region>_`. A key of another region is told so (`wrong_region`) without being looked up. Otherwise its SHA-256 fingerprint is looked up in the published settings. The Gateway never sees a stored key, and Control never keeps one. An unknown key, or one past its end, is `invalid_key`.
+- **What leaves a key out of the settings:** revoking it, the end of its overlap after it was replaced, suspending its owner, stopping its service account, archiving its project, or suspending the organization. The next version, a few seconds later, no longer has it, so the next call fails.
+- **Allowed addresses:** a key may be limited to addresses or ranges. A call from elsewhere is refused after the caller is known (`address_not_allowed`), so it is recorded.
+- **A token** is anything else. Its issuer, subject and audience must match a workload identity of an active service account. The audience is always its organization's own address, so a token never works for another organization. The issuer and the address of its keys must both be on the region's `token_issuer_hosts`. Only what the signature proves is believed.
+- **Project and team:** a key names its own project and team, and the `Gateway-Project` and `Gateway-Team` headers change nothing. A token gets the project of its service account. `Gateway-Project` may only repeat that project, and `Gateway-Team` may name an active team of it.
+- **`GET /v1/models`** lists what the caller may use: models of the project (and, for a key limited to some, only those), not retired, served here by a connected model, and of the kinds this API answers. `GET /v1/models/{name}` shows one, or answers `model_not_found`. Neither is a call to a model, so neither leaves a usage record.
+- Nothing of a key or a token is logged, traced or put in an error.
 
 ## Settings: from Control to the Gateway
 

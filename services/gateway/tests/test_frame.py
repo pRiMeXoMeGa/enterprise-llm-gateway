@@ -15,15 +15,26 @@ from conftest import write_secret
 from llm_gateway.app import create_app
 from llm_gateway.call import Call
 from llm_gateway.call.attempt import attempt
+from llm_gateway.call.identify import Identifier
 from llm_gateway.errors import GatewayError
-from llm_gateway.frame import STAGES, Stage, handle
+from llm_gateway.frame import Stage, handle, stages
+from llm_gateway.published import PublishedSettings
 from llm_gateway.settings import GatewaySettings
+from llm_gateway.tokens import Tokens
 from llm_gateway.traces import start_traces
-from llm_shared.published_settings import new_key_pair
+from llm_shared.published_settings import Verifier, new_key_pair
 from llm_shared.secret_store import new_key
 from llm_shared.settings import SettingsError, load
 
 PROMPT = "Tell me the secret plan for Aurora Bakery"  # made up; must never be in a trace
+NOBODY = PublishedSettings(Verifier([new_key_pair()[1]]), Path("unused"), "test")
+
+
+async def no_fetch(_: str) -> object:
+    raise AssertionError("no token issuer is asked in these tests")
+
+
+STAGES = stages(Identifier(NOBODY, "uae", Tokens(NOBODY, [], no_fetch)))
 
 
 def store(tmp_path: Path) -> dict[str, str]:

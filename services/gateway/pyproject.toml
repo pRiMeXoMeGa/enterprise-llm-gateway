@@ -6,6 +6,10 @@ requires-python = ">=3.14,<3.15"
 license = "MIT"
 dependencies = [
     "fastapi==0.168.4",
+    # For tokens of workload identities: fetching an approved issuer's keys, and checking the signature.
+    # The same versions as Control uses.
+    "httpx==0.29.0",
+    "joserfc==1.8.0",
     "llm-shared",
     # Traces, switched off unless TRACES_URL is set. Apache-2.0, from the OpenTelemetry project (CNCF).
     "opentelemetry-api==1.46.2",

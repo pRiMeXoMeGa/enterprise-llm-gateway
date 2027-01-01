@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
 import { codeFor } from "../e2e/totp";
 import en from "../src/locales/en.json" with { type: "json" };
@@ -385,6 +386,35 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
       en.settings.version.replace("{{version}}", String(newest)),
     );
   }
+
+  // Step 1.18 is done when a key made in the website works with the official OpenAI library to list models.
+  // The key is shown once; the library gets it only through the environment, and lists what the project may use.
+  await admin.getByRole("link", { name: en.menu.keys }).first().click();
+  await admin.getByRole("button", { name: en.keys.new }).click();
+  const newKey = admin.getByRole("dialog", { name: en.keys.new });
+  await newKey.getByLabel(en.keys.name, { exact: true }).fill("Help desk bot");
+  await newKey.getByLabel(en.keys.project, { exact: true }).selectOption({ label: "Customer help" });
+  adminUsed = await withCode(admin, adminApp, adminUsed, () =>
+    newKey.getByRole("button", { name: en.keys.make }).click(),
+  );
+  const shownKey = admin.getByRole("dialog", { name: /Help desk bot/ });
+  const apiKey = (await shownKey.locator("code").textContent()) ?? "";
+  expect(apiKey).toMatch(/^gw_uae_/);
+  await shownKey.getByRole("button", { name: en.keys.done }).click();
+  const listModels = () => {
+    try {
+      return JSON.parse(
+        execFileSync("uv", ["run", "--no-sync", "python", "infrastructure/ci/list-models.py"], {
+          cwd: "../..",
+          env: { ...process.env, GATEWAY_KEY: apiKey },
+          encoding: "utf8",
+        }),
+      ) as string[];
+    } catch {
+      return []; // not in the Gateway's settings yet
+    }
+  };
+  await expect.poll(listModels, { timeout: 15_000 }).toEqual(["test-small"]);
 
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);

@@ -82,10 +82,17 @@ def build(tx: Transaction) -> dict[str, Any]:
             line["usd_per_million"] = money_text(Decimal(line["usd_per_million"]))
     snapshot = {
         "organization": org,
+        # With what it can do now, for the Gateway's list of models.
         "models": tx.rows(
-            "select m.id, m.name, m.kind, m.lifecycle, m.vector_space, p.code as provider"
+            "select m.id, m.name, m.kind, m.lifecycle, m.vector_space, p.code as provider, m.retires_on,"
+            " extract(epoch from coalesce(m.released_on::timestamptz, m.first_seen_at))::bigint as created,"
+            " c.context_tokens, c.max_output_tokens, coalesce(c.input_media, '{text}') as input_media,"
+            " coalesce(c.supports_tools, false) as supports_tools"
             " from gateway.organization_models om join catalog.models m on m.id = om.model_id"
-            " join catalog.providers p on p.id = m.provider_id order by m.id"
+            " join catalog.providers p on p.id = m.provider_id"
+            " left join lateral (select * from catalog.model_capabilities mc where mc.model_id = m.id"
+            "  and mc.valid_during @> now() order by lower(mc.valid_during) desc limit 1) c on true"
+            " order by m.id"
         ),
         "accounts": tx.rows(
             "select a.id, a.connection_type, a.sign_in_method, a.is_self_hosted, a.endpoint_host, a.base_path,"
@@ -117,6 +124,28 @@ def build(tx: Transaction) -> dict[str, Any]:
             " where t.status = 'active' order by t.id"
         ),
         "prices": prices,
+        # Keys as fingerprints only. A key stops being here when it is revoked or its project or owner stops;
+        # the Gateway checks its end itself, as time passes without any change.
+        "api_keys": tx.rows(
+            "select k.id, encode(k.key_hash, 'hex') as fingerprint, k.project_id, k.team_id, k.user_id,"
+            " k.service_account_id, k.allowed_ips::text[] as allowed_ips, k.expires_at,"
+            " array(select km.model_id from gateway.api_key_models km where km.api_key_id = k.id"
+            "  order by km.model_id) as model_ids"
+            " from gateway.api_keys k join tenancy.projects p on p.id = k.project_id and p.status = 'active'"
+            " where k.revoked_at is null and k.expires_at > now()"
+            " and (k.user_id is null or exists (select from tenancy.organization_members m"
+            "  where m.user_id = k.user_id and m.status = 'active'))"
+            " and (k.service_account_id is null or exists (select from tenancy.service_accounts s"
+            "  where s.id = k.service_account_id and s.status = 'active'))"
+            " order by k.id"
+        ),
+        # Applications that sign in with a short-lived token from their own cloud, as a service account.
+        "workloads": tx.rows(
+            "select w.id, w.issuer, w.subject, w.audience, s.id as service_account_id, s.project_id"
+            " from tenancy.workload_identities w join tenancy.service_accounts s on s.id = w.service_account_id"
+            " join tenancy.projects p on p.id = s.project_id and p.status = 'active'"
+            " where w.revoked_at is null and s.status = 'active' order by w.id"
+        ),
         "budgets": tx.rows(
             "select id, project_id, team_id, user_id, api_key_id, period, time_zone, amount_usd, alert_percents,"
             " at_limit, cheaper_route_id, cheaper_route_from_percent from gateway.budgets b"

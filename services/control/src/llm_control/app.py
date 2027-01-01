@@ -13,6 +13,8 @@ from fastapi import Depends, FastAPI
 from llm_control.abilities import AbilityTests
 from llm_control.access import SignedIn, signed_in
 from llm_control.accounts import Accounts
+from llm_control.api_keys import ApiKeys
+from llm_control.api_keys_api import api_keys_router
 from llm_control.audit_api import audit_router
 from llm_control.audit_log import AuditLog, FingerprintFolder
 from llm_control.auth_api import MailSender, auth_router
@@ -185,6 +187,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app.include_router(models_router(guard, models))
     app.include_router(prices_router(guard, models, Prices(db, platform_db)))
     app.include_router(releases_router(guard, Releases(db)))
+    app.include_router(api_keys_router(guard, ApiKeys(db, settings.region), permissions))
     app.state.publisher = publisher
     app.state.providers = providers  # for the clean-up loop's test
     app.state.platform_database = platform_db  # for the test that loads the catalog again

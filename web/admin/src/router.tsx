@@ -22,6 +22,7 @@ import { AddModelPage, ModelDetailPage, mayAddModels } from "@/pages/catalog";
 import { ForgotPasswordPage } from "@/pages/forgot-password";
 import { ComingLater, NotFound, OrganizationHome, RegionHome } from "@/pages/home";
 import { InvitationPage } from "@/pages/invitation";
+import { KeysPage } from "@/pages/keys";
 import { ModelsPage } from "@/pages/models";
 import { NewPasswordPage } from "@/pages/new-password";
 import { OrganizationsPage } from "@/pages/organizations";
@@ -204,6 +205,8 @@ function OrganizationPageBody({
       return <ProjectsPage me={me} org={org} />;
     case "audit":
       return <AuditPage org={org} />;
+    case "keys":
+      return <KeysPage org={org} />;
     case "models":
       return <ModelsPage me={me} org={org} />;
     case "settings":

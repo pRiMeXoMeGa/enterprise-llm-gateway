@@ -769,6 +769,14 @@ TRIES: dict[str, tuple[str, str, dict[str, Any]]] = {
     "listReleases": ("GET", "/settings-releases", {}),
     "getRelease": ("GET", "/settings-releases/1", {}),
     "listInstances": ("GET", "/gateway-instances", {}),
+    "listApiKeys": ("GET", "/api-keys", {}),
+    "createApiKey": (
+        "POST",
+        "/api-keys",
+        {"json": {"project_id": "{project}", "name": "x", "expires_at": "2027-06-01T00:00:00Z"}},
+    ),
+    "rotateApiKey": ("POST", "/api-keys/{api_key}/rotate", {"json": {"overlap_hours": 1}}),
+    "revokeApiKey": ("DELETE", "/api-keys/{api_key}", {}),
     "proposeContractPrice": (
         "POST",
         "/prices",
@@ -827,7 +835,7 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
             [b, tenant],
         )
     project = str(uuid.uuid4())
-    team, account, workload = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    team, account, workload, api_key = (str(uuid.uuid4()) for _ in range(4))
     with services.connect(database[0]) as c:
         c.execute(
             "insert into tenancy.projects (organization_id, id, name, owner_id) values (%s, %s, 'Search', %s)",
@@ -846,6 +854,12 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
             "insert into tenancy.workload_identities (organization_id, id, service_account_id, issuer, subject,"
             " audience, created_by) values (%s, %s, %s, 'https://sts.example.com', %s, 'y', %s)",
             [b, workload, account, uuid.uuid4().hex, user],
+        )
+        c.execute(
+            "insert into gateway.api_keys (organization_id, id, project_id, user_id, name, key_prefix, last_four,"
+            " key_hash, created_by, expires_at) values (%s, %s, %s, %s, 'Batch', 'gw_uae_abcd', 'wxyz', %s, %s,"
+            " now() + interval '1 day')",
+            [b, api_key, project, user, uuid.uuid4().bytes * 2, user],
         )
     subscription, provider_account, credential = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
     with services.connect(database[0]) as c:
@@ -898,6 +912,7 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
         "team": team,
         "account": account,
         "workload": workload,
+        "api_key": api_key,
         "user": user,
         "role": role,
         "invitation": invitation.json()["items"][0]["id"],
@@ -955,6 +970,13 @@ def test_customer_a_cannot_reach_anything_of_customer_b(
         shown = a_admin.get(ORG.format(a) + f"/settings-releases/{v['version']}")
         assert shown.status_code == 404 or shown.json()["organization_id"] == str(a)
     assert price not in {p["id"] for p in a_admin.get(ORG.format(a) + "/prices").json()["items"]}
+    # B's key, and a key in B's project, asked for at A's own address: as if they did not exist.
+    assert a_admin.get(ORG.format(a) + "/api-keys").json()["items"] == []
+    assert a_admin.delete(ORG.format(a) + f"/api-keys/{api_key}").status_code == 404
+    assert a_admin.post(ORG.format(a) + f"/api-keys/{api_key}/rotate", json={"overlap_hours": 1}).status_code == 404
+    _, _, made = TRIES["createApiKey"]
+    r = a_admin.post(ORG.format(a) + "/api-keys", **fill(made, names))
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "project_id")
     assert a_admin.get(ORG.format(a) + "/allowed-models").json()["items"] == []
 
     # And B's things are still all there, unchanged.

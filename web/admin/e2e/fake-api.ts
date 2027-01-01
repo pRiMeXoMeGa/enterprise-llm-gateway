@@ -234,6 +234,9 @@ export class FakeApi {
       // Like the server: changing a provider account or its secret asks for a fresh code first.
       if (method !== "GET" && /\/accounts(\/[^/]+(\/credentials)?)?$/.test(path) && !this.confirmed)
         return fail(403, "confirm_it_is_you");
+      // So do making and replacing an API key.
+      if (method === "POST" && /\/api-keys(\/[^/]+\/rotate)?$/.test(path) && !this.confirmed)
+        return fail(403, "confirm_it_is_you");
       // So do approving a price and choosing an organization's models.
       if (/\/prices\/[^/]+\/approve$|^\/region\/organizations\/[^/]+\/models$/.test(path) && method !== "GET")
         if (!this.confirmed) return fail(403, "confirm_it_is_you");

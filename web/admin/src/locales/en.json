@@ -110,7 +110,8 @@
     "rate_added": "This currency already has a rate for this day.",
     "cost_added": "This model already has a hosting cost for part of this time.",
     "not_csv": "Choose a CSV file.",
-    "file_too_large": "A price file may be up to 1 MB."
+    "file_too_large": "A price file may be up to 1 MB.",
+    "key_not_active": "This key is revoked, replaced or past its end already."
   },
   "states": {
     "emptyTitle": "Nothing here yet",
@@ -1114,5 +1115,50 @@
     "contract": "Your contract",
     "public": "Public price",
     "exportFailed": "The file could not be made. Try again."
+  },
+  "keys": {
+    "title": "API keys",
+    "intro": "Applications use a key to call AI models through the gateway. Each key belongs to one project.",
+    "new": "New key",
+    "newText": "You see the key once, right after you make it. Keep it in your application's secret store.",
+    "make": "Make the key",
+    "none": "No keys yet",
+    "noneText": "Make a key for an application, then use it where the application asks for an OpenAI key.",
+    "name": "Name",
+    "key": "Key",
+    "project": "Project",
+    "owner": "Belongs to",
+    "ends": "Works until",
+    "endsHint": "At most one year ahead. Make a new key before then.",
+    "lastUsed": "Last used",
+    "notUsed": "Not used yet",
+    "team": "Team",
+    "teamHint": "Calls with this key count for this team.",
+    "noTeam": "No team",
+    "models": "Models",
+    "modelsHint": "Optional. Choose some to limit the key to them. None chosen means every model of the project.",
+    "addresses": "Allowed addresses",
+    "addressesHint": "Optional. Addresses or ranges such as 10.0.0.0/16, separated by spaces or commas. Empty means any address.",
+    "serviceAccount": "A service account",
+    "aPerson": "A person",
+    "state": {
+      "active": "In use",
+      "replaced": "Replaced",
+      "revoked": "Revoked",
+      "ended": "Ended"
+    },
+    "rotate": "Replace",
+    "rotateTitle": "Replace {{name}}",
+    "rotateText": "You get a new key with the same settings. The old key keeps working for the hours you choose, so you have time to switch.",
+    "overlap": "Old key keeps working for (hours)",
+    "overlapHint": "Between 1 and 168 hours.",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke {{name}}?",
+    "revokeText": "The key stops working within seconds. This cannot be undone.",
+    "madeTitle": "Your new key: {{name}}",
+    "madeText": "Copy it now. It is not shown again, and nobody can see it later, not even an administrator.",
+    "copy": "Copy the key",
+    "copied": "Copied",
+    "done": "I have saved it"
   }
 }
