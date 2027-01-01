@@ -27,7 +27,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 
 - [x] [1.14](release-1.md#114-provider-accounts-and-secrets) Provider accounts and secrets · January 1, 2027 · [PR 111](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/111)
 - [x] [1.15](release-1.md#115-model-catalog-abilities-and-retirement) Model catalog, abilities and retirement · January 1, 2027 · [PR 112](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/112)
-- [x] [1.16](release-1.md#116-prices-exchange-rates-and-calculator) Prices, exchange rates and calculator · January 1, 2027 · PR to follow
+- [x] [1.16](release-1.md#116-prices-exchange-rates-and-calculator) Prices, exchange rates and calculator · January 1, 2027 · [PR 113](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/113)
 - [ ] [1.17](release-1.md#117-published-settings-and-the-gateway-frame) Published settings and the Gateway frame
 - [ ] [1.18](release-1.md#118-api-keys-and-tokens) API keys and tokens
 - [ ] [1.19](release-1.md#119-first-answer-chat-with-streaming) First answer: chat, with streaming

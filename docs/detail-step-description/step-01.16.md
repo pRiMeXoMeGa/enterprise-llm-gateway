@@ -1,6 +1,6 @@
 # Step 1.16: Prices, exchange rates and calculator
 
-**Finished:** January 1, 2027 · **Pull request:** to follow · **Plan:** [release 1, step 1.16](../build-plan/release-1.md#116-prices-exchange-rates-and-calculator)
+**Finished:** January 1, 2027 · **Pull request:** [#113](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/113) · **Plan:** [release 1, step 1.16](../build-plan/release-1.md#116-prices-exchange-rates-and-calculator)
 
 ## In one sentence
 
