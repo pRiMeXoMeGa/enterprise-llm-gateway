@@ -599,10 +599,13 @@ function ExportButton({ org }: { org: Organization }) {
     },
   });
   return (
-    <Button onClick={() => exportFile.mutate()} disabled={exportFile.isPending}>
-      <Download aria-hidden />
-      {t("prices.export")}
-    </Button>
+    <div className="grid justify-items-end gap-1">
+      <Button onClick={() => exportFile.mutate()} disabled={exportFile.isPending}>
+        <Download aria-hidden />
+        {t("prices.export")}
+      </Button>
+      {exportFile.isError && <p className="text-sm text-destructive">{t("prices.exportFailed")}</p>}
+    </div>
   );
 }
 

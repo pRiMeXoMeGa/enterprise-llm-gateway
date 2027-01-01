@@ -42,8 +42,14 @@ class EstimateInput(BaseModel, extra="forbid"):
     at: AwareDatetime | None = None
 
 
+# Saved in the audit log: no line breaks or other control characters.
+ReasonText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+
+
 class Reason(BaseModel, extra="forbid"):
-    reason: Words
+    reason: ReasonText
 
 
 class ExchangeRateInput(BaseModel, extra="forbid"):
@@ -98,7 +104,7 @@ def prices_router(guard: Guard, models: Models, prices: Prices) -> APIRouter:
         accept: Accept = "application/json",
     ) -> dict[str, Any] | Response:
         if "text/csv" in accept:
-            text = await asyncio.to_thread(prices.export, org_of(acting), acting.actor, model_id, status)
+            text = await asyncio.to_thread(prices.export, org_of(acting), acting.actor, model_id, status, on_date)
             return _file(text, "prices.csv")
         found = await asyncio.to_thread(
             models.list_prices, org_of(acting), acting.actor, model_id, status, on_date, limit, cursor
@@ -151,10 +157,13 @@ def prices_router(guard: Guard, models: Models, prices: Prices) -> APIRouter:
         accept: Accept = "application/json",
     ) -> dict[str, Any] | Response:
         if "text/csv" in accept:
-            text = await asyncio.to_thread(
-                prices.export_hosting_costs, org_of(acting), acting.actor, since, until, deployment_id
+            text, more = await asyncio.to_thread(
+                prices.export_hosting_costs, org_of(acting), acting.actor, since, until, deployment_id, cursor
             )
-            return _file(text, "hosting-costs.csv")
+            answer = _file(text, "hosting-costs.csv")
+            if more is not None:
+                answer.headers["X-Next-Cursor"] = more  # the file holds part of what was found
+            return answer
         found = await asyncio.to_thread(
             prices.list_hosting_costs, org_of(acting), acting.actor, since, until, deployment_id, limit, cursor
         )

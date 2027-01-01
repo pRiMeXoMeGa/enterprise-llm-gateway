@@ -92,8 +92,14 @@ def _cost_of(prices: Sequence[Line], quantities: Mapping[str, Decimal], requests
         )
     if unpriced:
         return Cost(lines, unpriced, None, None)
-    exact = sum((q.quantity * q.usd_per_million / MILLION for q in lines), Decimal(0))
-    return Cost(lines, [], _money(exact), _money(exact / requests))
+    # The total is the sum of the lines as they are kept, so the lines of a request always add up to its cost.
+    total = sum((q.cost_usd for q in lines), Decimal(0))
+    return Cost(lines, [], _money(total), _money(total / requests))
+
+
+def money_text(value: Decimal) -> str:
+    """An exact amount as plain digits, such as 0.0000001000, never with an exponent such as 1.000E-7."""
+    return format(_exact(value), "f")
 
 
 def in_currency(usd: Decimal, units_per_usd: Decimal) -> Decimal:

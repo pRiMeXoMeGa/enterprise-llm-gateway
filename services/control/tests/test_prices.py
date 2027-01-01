@@ -3,8 +3,10 @@
 Done when: a price change starts on its date without altering the cost of any earlier request.
 """
 
+import base64
 import csv
 import io
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -391,3 +393,115 @@ def test_a_connected_model_with_hosting_costs_is_kept_for_its_costs(lab: Lab) ->
     assert r.status_code == 201, r.text
     removed = lab.admin.delete(lab.path + f"/deployments/{deployment['id']}")
     assert (removed.status_code, removed.json()["error"]["code"]) == (409, "in_use")
+
+
+# Findings of the review of step 1.16 ------------------------------------------------------------------------------
+
+HEADER = "provider,model,service_tier,basis,from,until,unit,from_input_tokens,usd_per_million,source\n"
+
+
+def send(lab: Lab, text: str) -> Any:
+    return lab.finance.post(lab.path + "/prices/import", content=text, headers={"Content-Type": "text/csv"})
+
+
+def test_zero_and_tiny_amounts_are_plain_digits_never_exponents(lab: Lab) -> None:
+    lab.allow("test-chat")
+    lab.price(
+        "test-chat",
+        lines=[
+            {"unit": "input_token", "usd_per_million": "0.10"},
+            {"unit": "cached_input_token", "usd_per_million": "0"},
+        ],
+    )
+    tiny = estimate(lab, quantities={"input_token": 1}).json()
+    assert (tiny["total_usd"], tiny["per_request_usd"]) == ("0.0000001000", "0.0000001000")
+    free = estimate(lab, quantities={"cached_input_token": 5}).json()
+    assert free["total_usd"] == "0.0000000000"
+    assert free["lines"][0]["usd_per_million"] == "0.00000000"
+    listed = own(lab, status="approved")[0]["lines"]
+    assert "0.00000000" in {x["usd_per_million"] for x in listed}
+    exported = lab.admin.get(lab.path + "/prices", headers={"Accept": "text/csv"}).text
+    assert "E-" not in exported
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        HEADER + "test-model,test-chat,,,,,input_token,0,1," + "x" * 140_000 + "\n",  # a field too large
+        HEADER.replace("\n", "\r") + "test-model,test-chat,,,,,input_token,0,1,Contract\r",  # old Mac lines
+        HEADER + "test-model,test-chat,,,,,input_token,0,1,Con\x00tract\n",  # a NUL in the source
+        HEADER + "test-model,test-chat,,,,,input_token,0,1,Con\ttract\n",
+    ],
+)
+def test_a_broken_file_is_refused_plainly(lab: Lab, text: str) -> None:
+    lab.allow("test-chat")
+    r = send(lab, text)
+    assert (r.status_code, r.json()["error"]["code"]) in ((422, "validation_failed"), (413, "file_too_large"))
+    assert own(lab) == []
+
+
+def test_a_reason_has_no_control_characters(lab: Lab) -> None:
+    lab.allow("test-chat")
+    made = lab.price("test-chat", approve=False)
+    r = lab.owner.post(lab.path + f"/prices/{made['id']}/decline", json={"reason": "a\u0000b"})
+    assert r.status_code == 422
+
+
+def test_an_imported_price_keeps_its_end(lab: Lab) -> None:
+    lab.allow("test-chat")
+    r = send(lab, HEADER + f"test-model,test-chat,,,{later(5)},{later(30)},input_token,0,0.12,Contract 7\n")
+    assert r.status_code == 201, r.text
+    (made,) = r.json()["items"]
+    assert made["valid_during"]["until"] is not None
+
+
+@pytest.mark.parametrize(
+    ("rows", "line"),
+    [
+        ("test-model,test-chat,,provider_price,,,input_token,0,1,Page\n", "line 2"),
+        ("test-model,test-chat,,,2020-01-01T00:00:00+00:00,,input_token,0,1,Old\n", "line 2"),
+        ("test-model,test-chat,,,,,input_token,0,1,C\ntest-model,test-chat,,,,,input_token,0,2,C\n", "line 3"),
+        ("\n\ntest-model,test-chat,,,,,input_token,0,lots,C\n", "line 4"),
+    ],
+)
+def test_every_wrong_line_of_a_file_is_named(lab: Lab, rows: str, line: str) -> None:
+    lab.allow("test-chat")
+    r = send(lab, HEADER + rows)
+    assert (r.status_code, r.json()["error"]["param"]) == (422, line), r.text
+
+
+def test_a_cursor_changed_by_hand_is_refused_plainly(lab: Lab) -> None:
+    bad = base64.urlsafe_b64encode(json.dumps(["x", "EUR"]).encode()).decode().rstrip("=")
+    r = lab.owner.get(REGION + "/exchange-rates", params={"cursor": bad})
+    assert (r.status_code, r.json()["error"]["code"]) == (400, "invalid_cursor")
+    bad = base64.urlsafe_b64encode(json.dumps(["x", str(uuid.uuid4())]).encode()).decode().rstrip("=")
+    r = lab.admin.get(lab.path + "/hosting-costs", params={"cursor": bad})
+    assert (r.status_code, r.json()["error"]["code"]) == (400, "invalid_cursor")
+
+
+def test_hosting_costs_of_one_model_never_overlap(lab: Lab) -> None:
+    lab.allow("test-chat")
+    deployment = lab.deploy(lab.account()).json()
+
+    def add(starts: str, ends: str) -> Any:
+        body = {
+            "deployment_id": deployment["id"],
+            "starts_at": starts,
+            "ends_at": ends,
+            "servers": "1",
+            "cost_usd": "5",
+        }
+        return lab.finance.post(lab.path + "/hosting-costs", json=body)
+
+    assert add("2027-01-01T00:00:00Z", "2027-01-03T00:00:00Z").status_code == 201
+    r = add("2027-01-02T00:00:00Z", "2027-01-04T00:00:00Z")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "cost_added")
+    assert add("2027-01-03T00:00:00Z", "2027-01-04T00:00:00Z").status_code == 201  # the next one may touch it
+
+
+def test_two_approved_prices_never_overlap(lab: Lab) -> None:
+    lab.allow("test-chat")
+    lab.price("test-chat", valid_during={"from": later(10)})
+    # Open-ended from now, it would cover the one that starts in ten days.
+    r = lab.owner.post(lab.path + f"/prices/{lab.price('test-chat', approve=False)['id']}/approve")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "price_overlaps")

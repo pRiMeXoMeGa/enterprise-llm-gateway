@@ -192,6 +192,10 @@ schemas["CostEstimate"] = {"type": "object", "additionalProperties": False, "req
     "currency": {"type": "string", "description": "The organization's currency for showing amounts."},
     "display_total": {"type": ["string", "null"], "description": "The total in that currency with two decimals, from the latest rate on or before the day. Null in US dollars or without a rate."},
     "rate_date": {"type": ["string", "null"], "format": "date"}}}
+schemas["HostingCostInput"]["required"].remove("source")
+schemas["HostingCostInput"]["properties"]["source"]["default"] = "manual"
+schemas["ExchangeRateInput"]["properties"]["currency"]["pattern"] = "^[A-Z]{3}$"
+schemas["ExchangeRateInput"]["properties"]["currency"]["description"] = "Three capital letters, not USD: costs stay in US dollars."
 # A period of abilities has only a start: the next period ends it, so nothing already asked changes meaning.
 schemas["CapabilitiesInput"]["properties"]["valid_during"] = {
     "type": "object", "additionalProperties": False, "description": "From when, now or later. Without from, it starts now.",

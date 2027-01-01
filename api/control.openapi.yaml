@@ -9402,6 +9402,8 @@ components:
       properties:
         currency:
           type: string
+          pattern: ^[A-Z]{3}$
+          description: 'Three capital letters, not USD: costs stay in US dollars.'
         rate_date:
           type: string
           format: date
@@ -11470,7 +11472,6 @@ components:
       - ends_at
       - servers
       - cost_usd
-      - source
       properties:
         deployment_id:
           type: string
@@ -11493,6 +11494,7 @@ components:
           - cloud_bill
           - estimate
           - manual
+          default: manual
     Warning:
       type: object
       required:

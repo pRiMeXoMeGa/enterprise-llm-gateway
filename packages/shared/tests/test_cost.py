@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from llm_shared.cost import Line, cost_of, in_currency, input_size
+from llm_shared.cost import Line, cost_of, in_currency, input_size, money_text
 
 
 def line(unit: str, usd: str, from_input_tokens: int = 0) -> Line:
@@ -109,3 +109,17 @@ def test_a_huge_day_at_a_precise_price_loses_no_digit() -> None:
 def test_an_amount_is_shown_in_another_currency_with_two_decimals() -> None:
     assert in_currency(Decimal("1.2000000000"), Decimal("3.67250000")) == Decimal("4.41")  # 4.407
     assert in_currency(Decimal("0.125"), Decimal("1")) == Decimal("0.12")  # half to even
+
+
+def test_the_lines_always_add_up_to_the_total() -> None:
+    # Two lines of exactly half a tenth decimal each round to 0, so the total is 0 too, never a tenth decimal more.
+    prices = [line("input_token", "0.00005"), line("output_token", "0.00005")]
+    found = cost_of(prices, {"input_token": Decimal(1), "output_token": Decimal(1)})
+    assert [c.cost_usd for c in found.lines] == [Decimal(0), Decimal(0)]
+    assert found.total_usd == sum(c.cost_usd for c in found.lines)
+
+
+def test_an_amount_is_written_as_plain_digits_never_with_an_exponent() -> None:
+    assert money_text(Decimal("0E-10")) == "0.0000000000"
+    assert money_text(Decimal("1.000E-7")) == "0.0000001000"
+    assert money_text(Decimal("0E-8")) == "0.00000000"

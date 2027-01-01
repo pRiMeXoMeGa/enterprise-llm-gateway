@@ -108,7 +108,7 @@
     "price_overlaps": "Another approved price already covers part of this time.",
     "no_price": "This model has no approved price at that moment, so its cost is not known.",
     "rate_added": "This currency already has a rate for this day.",
-    "cost_added": "This model already has a hosting cost from this moment.",
+    "cost_added": "This model already has a hosting cost for part of this time.",
     "not_csv": "Choose a CSV file.",
     "file_too_large": "A price file may be up to 1 MB."
   },
@@ -1099,6 +1099,7 @@
     "between": "{{from}} to {{until}}",
     "sinceDay": "Since {{from}}",
     "contract": "Your contract",
-    "public": "Public price"
+    "public": "Public price",
+    "exportFailed": "The file could not be made. Try again."
   }
 }

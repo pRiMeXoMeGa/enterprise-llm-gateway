@@ -170,3 +170,15 @@ test("the platform owner adds an exchange rate for showing amounts", async ({ pa
   const added = api.calls.find((x) => x.method === "POST" && x.path === "/region/exchange-rates");
   expect(added?.body).toMatchObject({ currency: "AED", units_per_usd: "3.6725", source: "Central bank" });
 });
+
+test("a failed export says so", async ({ page }) => {
+  const api = await openPrices(page, "analyst");
+  await page.route("**/api/v1/organizations/*/prices", (route) =>
+    route.request().headers().accept?.includes("text/csv")
+      ? route.fulfill({ status: 500, body: "" })
+      : route.fallback(),
+  );
+  await page.getByRole("button", { name: p.export }).click();
+  await expect(page.getByText(p.exportFailed)).toBeVisible();
+  expect(api).toBeTruthy();
+});

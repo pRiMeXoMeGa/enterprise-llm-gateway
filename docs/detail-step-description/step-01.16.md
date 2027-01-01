@@ -55,7 +55,18 @@ One company never sees or changes another company's contract prices, proposals o
 
 ## What the review found
 
-To follow.
+A separate reviewer checked the step and tried to break it. The money formula, the long-question rule, keeping companies apart and the two-person rule held up. It found these, and each was fixed with a test:
+
+- **Amounts in a strange form.** A free price or a very small cost came back as "0E-8" or "1.000E-7", and the page showed "$1.000E-7", which reads like one dollar. Now every amount is written as plain digits.
+- **A broken file crashed the import.** A very long value, old Mac line endings, or a hidden control character in a file, or in a reason for declining, gave a server error. Now they get a plain message that names the line.
+- **An imported end date was dropped.** A contract price that should end in June would have gone on for ever. Now the import keeps the end.
+- **Line numbers.** Some errors did not name their line, and empty lines made the numbers wrong. Now every wrong line is named by its line in the file.
+- **A page address changed by hand** gave a server error on two new lists. Now it gets a plain message.
+- **Hosting costs could overlap**, which would count the same time twice. A database change now refuses that.
+- **The lines of a cost did not always add up** to the total, by a tenth decimal. Now the total is the sum of the lines as they are kept.
+- A test was missing for "two approved prices never overlap". It is there now. The code already refused it.
+- Three small differences between the API file and the code were corrected.
+- A failed export now says so, and an export of hosting costs comes in parts when it is very large.
 
 ## How we know it works
 
@@ -75,6 +86,7 @@ To follow.
 ## Where to find it
 
 - The formula: `packages/shared/src/llm_shared/cost.py`
+- Database change: `database/migrations/versions/0009_hosting_costs.py`
 - Control: `services/control/src/llm_control/prices.py` and `prices_api.py`
 - Pages: `web/admin/src/pages/prices.tsx`, and exchange rates in `region-models.tsx`
 - Tests: `packages/shared/tests/test_cost.py`, `services/control/tests/test_prices.py`, `web/admin/e2e/prices.spec.ts`

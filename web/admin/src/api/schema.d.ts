@@ -3546,6 +3546,7 @@ export interface components {
             source: string;
         };
         ExchangeRateInput: {
+            /** @description Three capital letters, not USD: costs stay in US dollars. */
             currency: string;
             /** Format: date */
             rate_date: string;
@@ -4344,7 +4345,10 @@ export interface components {
             servers: string;
             /** @description Decimal text, so nothing is lost to rounding. */
             cost_usd: string;
-            /** @enum {string} */
+            /**
+             * @default manual
+             * @enum {string}
+             */
             source: "cloud_bill" | "estimate" | "manual";
         };
         Warning: {
