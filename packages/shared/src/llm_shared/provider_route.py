@@ -26,6 +26,23 @@ from llm_shared.region import (
 
 type LookUp = Callable[[str, int], Awaitable[list[str]]]
 
+ANTHROPIC_VERSION = "2026-10-21"  # the version of Anthropic's API that every call to Claude asks for
+# The header each provider reads a key from. The others read it as a bearer token, as OpenAI does.
+KEY_HEADERS = {"anthropic": "x-api-key", "azure_foundry": "api-key"}
+# Headers a provider needs on every call, including Control's test of an account.
+FIXED_HEADERS = {"anthropic": {"anthropic-version": ANTHROPIC_VERSION}}
+OPENAI_FORMATS = frozenset({"chat_completions", "responses", "embeddings"})
+# The provider formats each connection can speak, as a connected model lists them in accepts_formats.
+SPOKEN: dict[str, frozenset[str]] = {
+    "test_model": OPENAI_FORMATS,
+    "openai": OPENAI_FORMATS,
+    "openai_compatible": OPENAI_FORMATS,
+    "anthropic": frozenset({"messages"}),
+    "azure_foundry": OPENAI_FORMATS | {"messages"},  # GPT in OpenAI's formats, Claude in Anthropic's
+}
+# Where OpenAI's formats are, after the account's base path: Microsoft Foundry keeps each maker's under its own.
+OPENAI_PATHS = {"azure_foundry": "/openai/v1"}
+
 
 @dataclass(frozen=True)
 class Target:
@@ -84,8 +101,10 @@ async def route_to(region: Region, target: Target, secret: SecretStr | None, loo
     scheme = "http" if plain else "https"
     default = port == (80 if plain else 443)
     headers = {"host": host if default else f"{host}:{port}", "accept": "application/json"}
+    headers.update(FIXED_HEADERS.get(target.connection_type, {}))
     if secret is not None:
-        headers["authorization"] = f"Bearer {secret.get_secret_value()}"
+        name = KEY_HEADERS.get(target.connection_type)
+        headers[name or "authorization"] = secret.get_secret_value() if name else f"Bearer {secret.get_secret_value()}"
     bases = []
     for address in addresses:
         at = f"[{address}]" if ":" in address else address

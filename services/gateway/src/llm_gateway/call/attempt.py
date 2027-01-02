@@ -14,7 +14,6 @@ from contextlib import contextmanager
 
 from opentelemetry.trace import Span
 
-from llm_gateway.adapters.registry import ADAPTERS
 from llm_gateway.call import Call
 from llm_gateway.errors import GatewayError
 from llm_gateway.limits import START, TimeLimits
@@ -41,28 +40,29 @@ class Attempter:
     async def run(self, call: Call) -> None:
         if call.deployment is None or call.account is None or call.sent is None:
             return
-        assert call.speaks is not None
-        adapter = ADAPTERS[call.account["connection_type"]][call.speaks]
+        adapter = call.adapter
+        assert adapter is not None
         body = adapter.request(call.sent, call.deployment["provider_model_name"])
         loop = asyncio.get_running_loop()
         started = loop.time()
         by = min(started + self._limits.first_part, call.deadline)
         with attempt(call, call.deployment["id"]) as span:
             if call.sent.get("stream"):
-                opened = await self._providers.open(call.account, adapter.path, body, by)
+                opened = await self._providers.open(call.account, adapter.path, body, by, adapter)
                 if not isinstance(opened, Events):
                     raise adapter.error(opened.status, opened.headers)
                 try:
                     first = await opened.next(by)
                     if first is None:
                         raise GatewayError("provider_error", message="The provider's stream was empty.")
-                    call.first_piece = adapter.piece(first)
+                    call.reader = adapter.reader()
+                    call.first_piece = call.reader.piece(first)
                 except BaseException:
                     await opened.aclose()  # also when the caller left: closing stops the model
                     raise
                 call.events = opened
             else:
-                sent = await self._providers.post(call.account, adapter.path, body, by)
+                sent = await self._providers.post(call.account, adapter.path, body, by, adapter)
                 if sent.status != 200:
                     raise adapter.error(sent.status, sent.headers)
                 call.answer = adapter.reply(sent.data, body)

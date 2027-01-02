@@ -14,7 +14,10 @@ service_hosts = []
 provider_hosts = [
   "us.api.openai.com",                        # OpenAI's US address
   "bedrock-runtime.us-east-1.amazonaws.com",  # Amazon Bedrock in N. Virginia
+  "api.anthropic.com",                        # Anthropic: one address worldwide; the Gateway always asks for the US
 ]
+# Azure names each resource freely, so its address does not show where it runs. No pattern is listed: whoever runs
+# a copy adds each resource's exact address in their own region file, after checking where it runs.
 
 # Model servers of our own inside the private network. Accounts marked as our own server may point only at these.
 # The built-in test model is one; production refuses it anyway. Add each real one by its name, such as "ollama".
@@ -33,6 +36,12 @@ code = "openai-us"
 description = "OpenAI, processing in the US"
 checked_at = 2026-12-28
 source_url = "https://developers.openai.com/api/docs/guides/data-residency"
+
+[[approved_locations]]
+code = "anthropic-us"
+description = "Anthropic, processing in the US only (inference_geo us)"
+checked_at = 2027-01-02
+source_url = "https://platform.claude.com/docs/en/manage-claude/data-residency"
 
 [[approved_locations]]
 code = "aws-us-east-1"

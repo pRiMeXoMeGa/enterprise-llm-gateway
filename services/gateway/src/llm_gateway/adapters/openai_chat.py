@@ -4,12 +4,23 @@ and openai_compatible)."""
 from collections.abc import Mapping
 from typing import Any
 
-from llm_gateway.adapters import UNREADABLE, Answer, Piece, Usage, count, details, error_for, sendable
+from llm_gateway.adapters import UNREADABLE, Answer, Note, Piece, Usage, count, details, error_for, sendable
 from llm_gateway.errors import GatewayError
 
 
 class OpenAIChat:
-    path = "/chat/completions"
+    wire = "chat_completions"
+
+    def __init__(self, path: str = "/chat/completions") -> None:
+        self.path = path  # after the account's base path
+        self.headers: dict[str, str] = {}
+        self.key_header: str | None = None
+
+    def fit(self, sent: dict[str, Any], adjust: bool) -> tuple[dict[str, Any], list[Note]]:
+        return sent, []  # the caller's own format: nothing to change
+
+    def reader(self) -> OpenAIChat:
+        return self  # each part stands on its own
 
     def request(self, chat: dict[str, Any], provider_model: str) -> dict[str, Any]:
         sent = {**chat, "model": provider_model, "store": False}

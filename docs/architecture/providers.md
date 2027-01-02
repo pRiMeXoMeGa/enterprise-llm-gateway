@@ -19,6 +19,12 @@ The Gateway API follows OpenAI's formats because most AI tools already speak the
 
 With a cloud identity, the Gateway receives short-lived access from the cloud itself, so there is no key to store or leak.
 
+### How to connect each one
+
+- [Claude from Anthropic](../providers/anthropic.md), from step 1.21
+- [Microsoft Foundry](../providers/microsoft-foundry.md), with a key, from step 1.21. Its cloud identity comes in part 2
+- OpenAI and our own servers: see [Regions](regions.md) for the addresses each region lists
+
 ## Rules for every adapter
 
 - **Same meaning, or a clear refusal.** If a provider cannot do something, the caller gets a warning or an error, never a silent change.
@@ -84,7 +90,9 @@ Amazon's UAE region was damaged in March 2026. Amazon's status notice says it is
 
 All 6 checks passed on December 28, 2026. One request with an image, a tool and a tool result was translated for each kind of provider and accepted by the official OpenAI, Anthropic and Amazon libraries. The same call gave equal token counts for all three.
 
-These checks ran without contacting any provider. Real calls come when the Gateway is built and test accounts exist.
+These checks ran without contacting any provider. Since step 1.21, the Gateway's own tests replay answers recorded in
+each provider's exact format (`services/gateway/tests/recorded`), also without an account. A nightly test with real
+accounts comes in part 2 of step 1.21, and runs only where keys are set.
 
 ```bash
 pip install anthropic botocore openai pydantic

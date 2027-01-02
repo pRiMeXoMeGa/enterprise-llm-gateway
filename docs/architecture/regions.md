@@ -52,7 +52,7 @@ Checked on December 28, 2026. These are examples, not full lists, and providers 
 | UAE | OpenAI through its UAE address, for selected models such as `gpt-5.6-luna` and `text-embedding-3-large`, after contacting its sales team. Open models on our own Azure servers in UAE North, if Azure grants GPU servers. | Anything on Amazon, whose UAE region is damaged. Claude, which has no in-region option there |
 | EU | OpenAI through its EU address, which covers the EEA and Switzerland. Claude Sonnet 5 on Bedrock in Ireland and Stockholm. | The Bedrock `eu.` profile for strict EU-only data, because it can include Zurich and London |
 | India | OpenAI `gpt-6-luna`. Claude Sonnet 5 on Bedrock through the `in.` profile, which uses only Mumbai and Hyderabad. | Other OpenAI models at the India address until confirmed |
-| US | OpenAI through its US address. Claude Sonnet 5 on Bedrock in N. Virginia, or through the `us.` profile. | Any profile that starts with `global.` |
+| US | OpenAI through its US address. Claude from Anthropic, which is asked to process in the US on every call. Claude Sonnet 5 on Bedrock in N. Virginia, or through the `us.` profile. | Any profile that starts with `global.` |
 
 See [Providers](providers.md) for every provider, including models we host ourselves.
 

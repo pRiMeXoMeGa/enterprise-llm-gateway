@@ -114,8 +114,8 @@ class Checker:
         project: dict[str, Any] = next(
             (p for p in snapshot.get("projects", []) if p["id"] == str(call.caller.project_id)), {}
         )
-        adjust = ((options and options.on_mismatch) or project.get("on_mismatch")) == "adjust"
-        call.sent = _fitted(call, SHAPES[call.operation], data, model, project, adjust)
+        call.adjust = ((options and options.on_mismatch) or project.get("on_mismatch")) == "adjust"
+        call.sent = _fitted(call, SHAPES[call.operation], data, model, project, call.adjust)
 
 
 def _parsed(operation: str, data: dict[str, Any]) -> Request:

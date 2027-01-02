@@ -1294,7 +1294,7 @@ export interface paths {
         put?: never;
         /**
          * Add an account
-         * @description Saves the account, and its secret straight in the vault. One small call first: an account that does not answer, or whose address the region does not list, is saved but switched off. An address inside a private network is refused unless is_self_hosted, and the cloud machine's own key service always is. In this release accounts connect to the test model, OpenAI and servers of our own; the others come in step 1.21 and are refused with 422 not_ready_yet. Asks for the second factor again if the last check is more than 10 minutes old.
+         * @description Saves the account, and its secret straight in the vault. One small call first: an account that does not answer, or whose address the region does not list, is saved but switched off. An address inside a private network is refused unless is_self_hosted, and the cloud machine's own key service always is. In this release accounts connect to the test model, OpenAI, servers of our own, Anthropic and Microsoft Foundry with a key; Amazon Bedrock and SageMaker come later and are refused with 422 not_ready_yet. Asks for the second factor again if the last check is more than 10 minutes old.
          */
         post: operations["createAccount"];
         delete?: never;
@@ -1458,7 +1458,7 @@ export interface paths {
         put?: never;
         /**
          * Test what a model can do
-         * @description Runs one short call for each ability: chat, streaming, tools, images, documents, fixed answer format and thinking levels, or one embedding. An ability works only when the answer shows the model used it. They are recorded as test calls, not as usage. An answer that the model no longer exists marks it retired at once, and the account's owner is told by email.
+         * @description Runs one short call for each ability: chat, streaming, tools, images, documents, fixed answer format and thinking levels, or one embedding. An ability works only when the answer shows the model used it. They are recorded as test calls, not as usage. An answer that the model no longer exists marks it retired at once, and the account's owner is told by email. A model that speaks Anthropic's format is not tested yet: 409 not_ready_yet.
          */
         post: operations["testAbilities"];
         delete?: never;

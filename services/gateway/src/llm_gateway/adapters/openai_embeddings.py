@@ -7,13 +7,24 @@ text, with a whole count of tokens. Anything else is the provider's error.
 from collections.abc import Mapping
 from typing import Any
 
-from llm_gateway.adapters import UNREADABLE, Answer, Piece, Usage, count, error_for, sendable
+from llm_gateway.adapters import UNREADABLE, Answer, Note, Piece, Usage, count, error_for, sendable
 from llm_gateway.chat_request import many_inputs
 from llm_gateway.errors import GatewayError
 
 
 class OpenAIEmbeddings:
-    path = "/embeddings"
+    wire = "embeddings"
+
+    def __init__(self, path: str = "/embeddings") -> None:
+        self.path = path  # after the account's base path
+        self.headers: dict[str, str] = {}
+        self.key_header: str | None = None
+
+    def fit(self, sent: dict[str, Any], adjust: bool) -> tuple[dict[str, Any], list[Note]]:
+        return sent, []  # the caller's own format: nothing to change
+
+    def reader(self) -> OpenAIEmbeddings:
+        return self  # each part stands on its own
 
     def request(self, given: dict[str, Any], provider_model: str) -> dict[str, Any]:
         return {**given, "model": provider_model}

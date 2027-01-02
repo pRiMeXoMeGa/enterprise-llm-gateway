@@ -8,7 +8,7 @@ with steps, sharing and health come in step 1.24. The address of its account is 
 (providers.py).
 """
 
-from llm_gateway.adapters.registry import ADAPTERS, FORMATS, OTHER
+from llm_gateway.adapters.registry import ADAPTERS, FORMATS, OTHER, adapter_for
 from llm_gateway.adapters.translate import chat_from_responses, responses_from_chat
 from llm_gateway.call import Call
 from llm_gateway.call.check import warning
@@ -40,13 +40,19 @@ class Chooser:
         own, other = FORMATS[call.operation], OTHER.get(call.operation)
         for speaks in (own, other):  # a provider that speaks the caller's format first, as nothing is translated
             for d, account in usable:
-                if speaks is not None and speaks in d["accepts_formats"]:
-                    call.deployment, call.account, call.speaks = d, account, speaks
+                adapter = (
+                    None if speaks is None else adapter_for(account["connection_type"], speaks, d["accepts_formats"])
+                )
+                if adapter is not None:
+                    call.deployment, call.account, call.speaks, call.adapter = d, account, speaks, adapter
                     if speaks != own:
                         translate = chat_from_responses if speaks == "chat_completions" else responses_from_chat
                         call.sent, notes = translate(call.sent)
-                        call.warnings.append(warning("format_converted", "model", own, speaks))
                         call.warnings += [warning(*note) for note in notes]
+                    if adapter.wire != own:
+                        call.warnings.append(warning("format_converted", "model", own, adapter.wire))
+                    call.sent, notes = adapter.fit(call.sent, call.adjust)  # or refused, naming the field
+                    call.warnings += [warning(*note) for note in notes]
                     return
         raise GatewayError("no_healthy_route")
 

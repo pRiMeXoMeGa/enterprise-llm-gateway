@@ -25,7 +25,7 @@ from starlette.types import Receive, Scope, Send
 
 from llm_gateway.adapters import Answer, Piece, Usage
 from llm_gateway.adapters.openai_responses import shown as shown_responses
-from llm_gateway.adapters.registry import ADAPTERS, FORMATS
+from llm_gateway.adapters.registry import FORMATS
 from llm_gateway.adapters.translate import (
     chat_of_response,
     chat_of_responses_stream,
@@ -127,8 +127,8 @@ class Replier:
 
     async def _pieces(self, call: Call) -> AsyncIterator[Piece]:
         """The provider's parts in its own format, each within the silence limit, up to its last."""
-        assert call.events is not None and call.account is not None and call.speaks is not None
-        adapter = ADAPTERS[call.account["connection_type"]][call.speaks]
+        reader = call.reader
+        assert call.events is not None and reader is not None
         loop = asyncio.get_running_loop()
         piece = call.first_piece
         while piece is not None:
@@ -136,7 +136,7 @@ class Replier:
             if piece.last:
                 return
             data = await call.events.next(min(loop.time() + self._silence, call.deadline))
-            piece = None if data is None else adapter.piece(data)
+            piece = None if data is None else reader.piece(data)
 
     async def _chat(self, call: Call, pipe: Pipe, seen: Seen, pieces: AsyncIterator[Piece]) -> None:
         assert call.model is not None

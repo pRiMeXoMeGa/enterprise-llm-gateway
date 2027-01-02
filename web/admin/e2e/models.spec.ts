@@ -9,7 +9,7 @@ import { FAKE } from "./fake-org";
 const c = en.models.catalog;
 const at = (page: string) => `/organizations/${ORG.id}/${page}`;
 
-function withTestAccount(api: FakeApi) {
+function withTestAccount(api: FakeApi, connection_type = "test_model") {
   const subscription = {
     organization_id: ORG.id,
     id: crypto.randomUUID(),
@@ -21,7 +21,7 @@ function withTestAccount(api: FakeApi) {
     id: crypto.randomUUID(),
     subscription_id: subscription.id,
     name: "Test model",
-    connection_type: "test_model",
+    connection_type,
     sign_in_method: "private_network",
     is_self_hosted: true,
     plain_http: true,
@@ -33,11 +33,11 @@ function withTestAccount(api: FakeApi) {
   });
 }
 
-async function open(page: Page, who: FakeApi["who"], path = "models") {
+async function open(page: Page, who: FakeApi["who"], path = "models", connection = "test_model") {
   const api = new FakeApi();
   api.who = who;
   api.confirmed = true;
-  withTestAccount(api);
+  withTestAccount(api, connection);
   await api.install(page);
   return {
     api,
@@ -87,6 +87,39 @@ test("an admin connects a model the company may use, and it waits for a price", 
   await page.getByRole("link", { name: en.common.close }).click();
   await page.getByRole("tab", { name: en.models.tabs.models }).click();
   await expect(page.getByText(c.states.needsPrice).filter({ visible: true })).toBeVisible();
+});
+
+test("a model of an Anthropic account is connected in Anthropic's format, and waits for its ability test", async ({
+  page,
+}) => {
+  const { api, go } = await open(page, "admin", "models", "anthropic");
+  await go();
+  await page.getByRole("tab", { name: en.models.tabs.models }).click();
+  await page.getByRole("link", { name: c.addModel }).click();
+  await found(page, "test-chat").check();
+  await expect(page.getByLabel(c.format)).toHaveCount(0); // nothing to choose: Claude speaks one format
+  await page.getByRole("button", { name: c.testNow }).click();
+  await expect(page.getByText(c.notTestedYet)).toBeVisible();
+  const made = api.calls.find((x) => x.method === "POST" && x.path.endsWith("/deployments"));
+  expect((made?.body as { accepts_formats?: string[] } | undefined)?.accepts_formats).toEqual(["messages"]);
+  await page.getByRole("button", { name: c.addAsPreview }).click();
+  await expect(page.getByRole("status")).toHaveText(c.addedWaiting);
+});
+
+test("on Microsoft Foundry, the person chooses the maker, and the model is connected in its format", async ({
+  page,
+}) => {
+  const { api, go } = await open(page, "admin", "models", "azure_foundry");
+  await go();
+  await page.getByRole("tab", { name: en.models.tabs.models }).click();
+  await page.getByRole("link", { name: c.addModel }).click();
+  await found(page, "test-chat").check();
+  await expect(page.getByLabel(c.format)).toHaveValue("openai"); // the name is not Claude's
+  await page.getByLabel(c.format).selectOption("anthropic");
+  await page.getByRole("button", { name: c.testNow }).click();
+  await expect(page.getByText(c.notTestedYet)).toBeVisible();
+  const made = api.calls.find((x) => x.method === "POST" && x.path.endsWith("/deployments"));
+  expect((made?.body as { accepts_formats?: string[] } | undefined)?.accepts_formats).toEqual(["messages"]);
 });
 
 test("a finance admin approves a price someone else proposed, but never their own", async ({ page }) => {

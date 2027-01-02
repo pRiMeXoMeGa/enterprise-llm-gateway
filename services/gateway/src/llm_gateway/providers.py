@@ -16,15 +16,15 @@ import json
 import logging
 import ssl
 from contextlib import AsyncExitStack
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from typing import Any, Protocol
 
 import httpx
 
 from llm_gateway.errors import GatewayError
 from llm_gateway.limits import START, TimeLimits
 from llm_gateway.secrets import SecretCache
-from llm_shared.provider_route import LookUp, Route, Target, look_up, route_to
+from llm_shared.provider_route import KEY_HEADERS, LookUp, Route, Target, look_up, route_to
 from llm_shared.region import Region
 from llm_shared.secret_store import SecretRef, SecretStoreDamaged
 
@@ -89,11 +89,14 @@ class Providers:
             raise GatewayError("no_healthy_route")
         return found
 
-    async def post(self, account: dict[str, Any], path: str, body: dict[str, Any], by: float) -> Sent:
-        """A normal answer, read whole by `by`, looking up the provider's address included."""
+    async def post(
+        self, account: dict[str, Any], path: str, body: dict[str, Any], by: float, speaks: Speaks | None = None
+    ) -> Sent:
+        """A normal answer, read whole by `by`, looking up the provider's address included. `speaks` is the format:
+        its own headers, such as the version of Anthropic's API, and where it reads the key."""
         try:
             async with asyncio.timeout_at(by):
-                route = await self._route(account)
+                route = _speaking(await self._route(account), account["connection_type"], speaks)
                 async with self._connect(route, path, body) as answer:
                     return Sent(answer.status_code, dict(answer.headers), await _json(answer))
         except TimeoutError:
@@ -101,12 +104,14 @@ class Providers:
         except httpx.HTTPError as e:
             raise _broken(e) from None
 
-    async def open(self, account: dict[str, Any], path: str, body: dict[str, Any], by: float) -> Sent | Events:
+    async def open(
+        self, account: dict[str, Any], path: str, body: dict[str, Any], by: float, speaks: Speaks | None = None
+    ) -> Sent | Events:
         """A streamed answer, opened by `by`: its events, or what came back instead of a stream."""
         stack = AsyncExitStack()
         try:
             async with asyncio.timeout_at(by):
-                route = await self._route(account)
+                route = _speaking(await self._route(account), account["connection_type"], speaks)
                 answer = await stack.enter_async_context(self._connect(route, path, body))
                 if answer.status_code != 200:
                     async with stack:
@@ -124,6 +129,24 @@ class Providers:
 
     def _connect(self, route: Route, path: str, body: dict[str, Any]) -> _Connection:
         return _Connection(self._client, route, path, body)
+
+
+class Speaks(Protocol):
+    headers: dict[str, str]
+    key_header: str | None
+
+
+def _speaking(route: Route, connection_type: str, speaks: Speaks | None) -> Route:
+    """The route with the format's own headers, and the key where the format reads it. Claude on Microsoft Foundry
+    reads it where Anthropic does, while GPT on the same resource reads it where Azure does."""
+    if speaks is None:
+        return route
+    headers = {**speaks.headers, **route.headers}
+    found = KEY_HEADERS.get(connection_type, "authorization")
+    if speaks.key_header is not None and speaks.key_header != found and found in headers:
+        given = headers.pop(found)
+        headers[speaks.key_header] = given.removeprefix("Bearer ") if found == "authorization" else given
+    return replace(route, headers=headers)
 
 
 class _Connection:

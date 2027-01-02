@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import { Check, Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, call, callVersioned, type Schemas } from "@/api/client";
+import { ApiFailure, api, call, callVersioned, type Schemas } from "@/api/client";
 import {
   everyPage,
   type Me,
@@ -30,6 +30,7 @@ import {
   priceText,
   type TypedPrice,
 } from "@/lib/model-state";
+import { choosesFormat, formatsFor, guessSpeaks, type Speaks } from "@/pages/formats";
 import { type Account, useAccounts } from "@/pages/models";
 
 type Deployment = Schemas["Deployment"];
@@ -903,6 +904,8 @@ function Connect({ org, account, found }: { org: Organization; account: Account;
   });
   const prices = usePrices(org, found.model_id ?? undefined);
   const [place, setPlace] = useState("");
+  const [speaks, setSpeaks] = useState<Speaks>(guessSpeaks(found.name));
+  const [untested, setUntested] = useState(false);
   const [made, setMade] = useState<Deployment | null>(null);
   const [tests, setTests] = useState<AbilityTest[]>([]);
   const [took, setTook] = useState(0);
@@ -927,18 +930,27 @@ function Connect({ org, account, found }: { org: Organization; account: Account;
               account_id: account.id,
               model_id: found.model_id ?? "",
               provider_model_name: found.name,
-              accepts_formats: [found.kind === "embedding" ? "embeddings" : "chat_completions"],
+              accepts_formats: formatsFor(
+                account.connection_type,
+                found.kind,
+                speaks,
+              ) as Deployment["accepts_formats"],
               processing_location: chosenPlace,
             },
           }),
         ));
       setMade(deployment);
-      const result = await call(
-        api.POST("/organizations/{organization_id}/deployments/{deployment_id}/ability-tests", {
-          params: { path: { organization_id: org.id, deployment_id: deployment.id } },
-        }),
-      );
-      setTests(result.items);
+      try {
+        const result = await call(
+          api.POST("/organizations/{organization_id}/deployments/{deployment_id}/ability-tests", {
+            params: { path: { organization_id: org.id, deployment_id: deployment.id } },
+          }),
+        );
+        setTests(result.items);
+      } catch (e) {
+        if (!(e instanceof ApiFailure && e.code === "not_ready_yet")) throw e;
+        setUntested(true); // saved; its abilities come from the catalog until such tests come
+      }
       setTook(Date.now() - started);
       await refreshOrg(org.id, "deployments");
     },
@@ -1006,21 +1018,30 @@ function Connect({ org, account, found }: { org: Organization; account: Account;
             places.data?.items.find((p) => p.code === made.processing_location)?.description ??
             made.processing_location,
         },
-        ...(found.kind === "embedding"
+        ...(untested
           ? [
               {
-                key: "embeddings",
-                label: t("models.catalog.abilities.embeddings"),
-                ok: result("embeddings") === "works",
-                text: t(`models.catalog.results.${result("embeddings") ?? "failed"}`),
+                key: "abilities",
+                label: t("models.catalog.abilities.chat"),
+                ok: undefined,
+                text: t("models.catalog.notTestedYet"),
               },
             ]
-          : (["chat", "tools", "images"] as const).map((a) => ({
-              key: a,
-              label: t(`models.catalog.abilities.${a}`),
-              ok: result(a) === "works",
-              text: t(`models.catalog.results.${result(a) ?? "failed"}`),
-            }))),
+          : found.kind === "embedding"
+            ? [
+                {
+                  key: "embeddings",
+                  label: t("models.catalog.abilities.embeddings"),
+                  ok: result("embeddings") === "works",
+                  text: t(`models.catalog.results.${result("embeddings") ?? "failed"}`),
+                },
+              ]
+            : (["chat", "tools", "images"] as const).map((a) => ({
+                key: a,
+                label: t(`models.catalog.abilities.${a}`),
+                ok: result(a) === "works",
+                text: t(`models.catalog.results.${result(a) ?? "failed"}`),
+              }))),
         {
           key: "longest",
           label: t("models.catalog.longestInput"),
@@ -1035,8 +1056,27 @@ function Connect({ org, account, found }: { org: Organization; account: Account;
     : [];
   return (
     <SidePanel title={found.name}>
-      {!made || tests.length === 0 ? (
+      {!made || (tests.length === 0 && !untested) ? (
         <div className="grid gap-3">
+          {choosesFormat(account.connection_type, found.kind) && (
+            <Field label={t("models.catalog.format")} hint={t("models.catalog.formatHint")}>
+              {(control) => (
+                <select
+                  {...control}
+                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                  value={speaks}
+                  disabled={Boolean(made)}
+                  onChange={(e) => setSpeaks(e.target.value as Speaks)}
+                >
+                  {(["openai", "anthropic"] as const).map((s) => (
+                    <option key={s} value={s}>
+                      {t(`models.catalog.formats.${s}`)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
           <Field label={t("models.catalog.place")} hint={t("models.catalog.placeHint")}>
             {(control) => (
               <select
