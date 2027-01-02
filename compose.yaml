@@ -95,6 +95,7 @@ services:
       AZURE_KEY_VAULT_URL: ${AZURE_KEY_VAULT_URL:-}
       AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
       TRACES_URL: ${TRACES_URL:-}
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-20971520}
     volumes:
       - { type: volume, source: secrets, target: /run/secrets/llm, read_only: true, volume: { subpath: gateway } }
       - { type: volume, source: vault, target: /var/lib/llm-vault, read_only: true }  # it can only read secrets

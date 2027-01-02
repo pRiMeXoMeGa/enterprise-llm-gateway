@@ -1,14 +1,25 @@
 """One call through the Gateway, and one module for each of its nine steps.
 
 docs/architecture/gateway-internals.md, "The life of one call", says what each step does. Step 1.17 builds the
-frame; the later steps fill in the steps, each in its own module. What a call carries is never a prompt: the
-body is read by the steps that need it and is not kept here, so it cannot reach a trace or a log.
+frame; the later steps fill in the steps, each in its own module.
+
+The body, the request and the answer are kept here for the steps that need them, but are never shown by repr, put
+in a trace or logged: a trace gets names, numbers and error codes only.
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from opentelemetry.trace import NoOpTracer, Tracer
+
+if TYPE_CHECKING:
+    from starlette.responses import Response
+
+    from llm_gateway.adapters import Answer
+    from llm_gateway.chat_request import ChatRequest
+    from llm_gateway.pricing import Priced
 
 
 @dataclass(frozen=True)
@@ -37,4 +48,19 @@ class Call:
     reserved: bool = False  # a cost is reserved, so it must be given back or corrected
     attempts: int = 0  # a request is not an attempt: each try at a model counts here
     error: str | None = None  # the code of the error that ended the call, for the record
+    # Reads the body into `body`, up to the size limit. Step 2 calls it, so nothing is read before the caller is known.
+    read_body: Callable[[], Awaitable[None]] | None = field(default=None, repr=False)
+    body: bytes = field(default=b"", repr=False)  # as sent, up to the size limit
+    too_large: bool = False  # the body passed the size limit, so it was not read to its end
+    run_id: str = ""  # from the Gateway-Run-Id header, the request, or made here
+    run_id_header: str | None = None  # as sent, checked in step 2
+    request: ChatRequest | None = field(default=None, repr=False)  # checked in step 2
+    sent: dict[str, Any] | None = field(default=None, repr=False)  # what goes to the model, after the checks
+    model: dict[str, Any] | None = None  # the model asked for, from the published settings
+    deployment: dict[str, Any] | None = None  # the connected model chosen in step 3, with its account
+    account: dict[str, Any] | None = None
+    warnings: list[dict[str, str | None]] = field(default_factory=list)  # every change made, for the caller
+    answer: Answer | None = field(default=None, repr=False)
+    cost: Priced | None = None
+    response: Response | None = field(default=None, repr=False)  # the reply, made in step 7
     tracer: Tracer = field(default_factory=NoOpTracer, repr=False)  # set by the frame

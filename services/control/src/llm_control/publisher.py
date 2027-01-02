@@ -82,12 +82,14 @@ def build(tx: Transaction) -> dict[str, Any]:
             line["usd_per_million"] = money_text(Decimal(line["usd_per_million"]))
     snapshot = {
         "organization": org,
-        # With what it can do now, for the Gateway's list of models.
+        # With what it can do now, for the Gateway's list of models and its checks of a request.
         "models": tx.rows(
             "select m.id, m.name, m.kind, m.lifecycle, m.vector_space, p.code as provider, m.retires_on,"
             " extract(epoch from coalesce(m.released_on::timestamptz, m.first_seen_at))::bigint as created,"
             " c.context_tokens, c.max_output_tokens, coalesce(c.input_media, '{text}') as input_media,"
-            " coalesce(c.supports_tools, false) as supports_tools"
+            " coalesce(c.supports_tools, false) as supports_tools,"
+            " coalesce(c.supports_streaming, false) as supports_streaming,"
+            " coalesce(c.reasoning_levels, '{}') as reasoning_levels"
             " from gateway.organization_models om join catalog.models m on m.id = om.model_id"
             " join catalog.providers p on p.id = m.provider_id"
             " left join lateral (select * from catalog.model_capabilities mc where mc.model_id = m.id"

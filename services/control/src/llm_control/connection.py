@@ -1,58 +1,28 @@
 """The one small call that tests a provider account: it lists the models, which costs nothing and uses no tokens.
 
-Where a call may go is decided twice. Before: the address must be one the region lists, or our own server on the
-private network. Then, just before the call: the name is looked up, and every address it leads to is checked, so a
-name cannot lead to an internal system or to the cloud machine's own key service. The call then goes to exactly the
-address that was checked, with the name kept for the certificate, so the name cannot change in between.
-
-A redirect is never followed, and the answer's text is never shown or logged: some services repeat what they were
-sent, and that could be the secret. The answer says only what went wrong, in plain words.
+Where a call may go is decided in llm_shared.provider_route, the same way as for the Gateway. A redirect is never
+followed, and the answer's text is never shown or logged: some services repeat what they were sent, and that could be
+the secret. The answer says only what went wrong, in plain words.
 """
 
-import asyncio
 import logging
-import socket
 import ssl
 import time
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 from pydantic import SecretStr
 
-from llm_shared.region import (
-    Region,
-    looked_up_address_refusal,
-    provider_address_refusal,
-    provider_allowed_here,
-    split_address,
-)
+from llm_shared.provider_route import LookUp, Route, Target, look_up, route_to, sendable
+from llm_shared.region import Region
+
+__all__ = ["READY", "Answer", "LookUp", "ProviderCalls", "Reply", "Target", "sendable"]
 
 log = logging.getLogger(__name__)
 
 # Connections this release can test. The others come with their own formats in step 1.21.
 READY = frozenset({"test_model", "openai", "openai_compatible"})
-
-type LookUp = Callable[[str, int], Awaitable[list[str]]]
-
-
-@dataclass(frozen=True)
-class Target:
-    connection_type: str
-    endpoint_host: str
-    base_path: str
-    is_self_hosted: bool
-    plain_http: bool  # only our own server without a key: a key never travels unencrypted
-
-
-@dataclass(frozen=True)
-class Route:
-    """Where a checked call goes: the checked addresses, in turn, with the name kept for the certificate."""
-
-    bases: list[str]
-    headers: dict[str, str]
-    extensions: dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -68,19 +38,6 @@ class Reply:
 class Answer:
     is_working: bool
     message: str
-
-
-async def look_up(host: str, port: int) -> list[str]:
-    """Every address the name leads to, in the order the system gives them."""
-    found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return list(dict.fromkeys(str(f[4][0]) for f in found))
-
-
-def sendable(secret: SecretStr) -> bool:
-    """A secret that fits in a header: printable ASCII only. Anything else is refused before it is used, because
-    the error an HTTP library raises for it names a character of the secret."""
-    text = secret.get_secret_value()
-    return text.isascii() and text.isprintable() and " " not in text
 
 
 class ProviderCalls:
@@ -100,37 +57,8 @@ class ProviderCalls:
         """Where exactly a call may go, after every check, or why it may not go anywhere."""
         if target.connection_type not in READY:
             return Answer(False, "Connections to this provider come in a later step.")
-        own = target.is_self_hosted
-        if (refusal := provider_address_refusal(target.endpoint_host, own_server=own)) is not None:
-            return Answer(False, refusal)
-        if not provider_allowed_here(target.endpoint_host, self._region, own_server=own):
-            return Answer(False, "The region does not list this address, so no call goes there.")
-        if secret is not None and not sendable(secret):
-            return Answer(False, "The secret has characters a provider cannot accept.")
-        plain = own and target.plain_http
-        if plain and secret is not None:
-            return Answer(False, "A secret is never sent without encryption. Use an https address.")
-        host, port = split_address(target.endpoint_host)
-        port = port or (80 if plain else 443)
-        try:
-            addresses = await self._look_up(host, port)
-        except OSError, UnicodeError:  # UnicodeError: a name the system cannot even write down
-            return Answer(False, "The name of the server could not be found.")
-        if not addresses:
-            return Answer(False, "The name of the server could not be found.")
-        for found in addresses:
-            if (refusal := looked_up_address_refusal(found, own_server=own)) is not None:
-                return Answer(False, refusal)
-        scheme = "http" if plain else "https"
-        default = port == (80 if plain else 443)
-        headers = {"host": host if default else f"{host}:{port}", "accept": "application/json"}
-        if secret is not None:
-            headers["authorization"] = f"Bearer {secret.get_secret_value()}"
-        bases = []
-        for address in addresses:
-            at = f"[{address}]" if ":" in address else address
-            bases.append(f"{scheme}://{at}{'' if default else f':{port}'}{target.base_path.rstrip('/')}")
-        return Route(bases, headers, {} if plain else {"sni_hostname": host})
+        found = await route_to(self._region, target, secret, self._look_up)
+        return Answer(False, found) if isinstance(found, str) else found
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
