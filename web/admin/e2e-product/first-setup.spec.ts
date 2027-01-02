@@ -274,6 +274,17 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
     page.getByRole("button", { name: en.common.save }).click(),
   );
   await expect(page.getByRole("status")).toHaveText(r.saved);
+  // What a new model can do is unknown, so the Gateway would refuse what it may not do, such as streaming. The
+  // platform owner records it through the API, as the website has no page for it yet.
+  const found = await page.request.get("/api/v1/models?search=test-small");
+  const smallId = ((await found.json()) as { items: { id: string; name: string }[] }).items.find(
+    (m) => m.name === "test-small",
+  )?.id;
+  const abilities = await page.request.post(`/api/v1/region/models/${smallId}/capabilities`, {
+    headers: { Origin: "http://localhost:8080" },
+    data: { supports_streaming: true },
+  });
+  expect(abilities.status()).toBe(201);
 
   // The administrator tests it, and lets one project try it first.
   await admin.reload();
