@@ -69,5 +69,5 @@ files = ["conftest.py", "packages/shared/src", "services/gateway/src", "services
 [tool.pytest.ini_options]
 testpaths = ["packages/shared/tests", "services/gateway/tests", "services/control/tests", "services/test-model/tests"]
 addopts = "--strict-markers -ra --import-mode=importlib"
-pythonpath = ["."]
+pythonpath = [".", "services/gateway/tests"]
 markers = ["services: needs a running PostgreSQL and Valkey; see CONTRIBUTING.md"]
