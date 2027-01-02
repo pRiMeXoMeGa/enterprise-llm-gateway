@@ -74,8 +74,7 @@ class OpenAIChat:
             json.dumps(body, allow_nan=False, ensure_ascii=False).encode("utf-8")
         except KeyError, TypeError, ValueError, AttributeError, OverflowError:
             raise GatewayError("provider_error", message=UNREADABLE) from None
-        finished = any(c.get("finish_reason") is not None for c in choices)
-        return Piece(body, usage, finished, size)
+        return Piece(body, usage, size)
 
     def error(self, status: int, headers: Mapping[str, str]) -> GatewayError:
         return error_for(status, headers)

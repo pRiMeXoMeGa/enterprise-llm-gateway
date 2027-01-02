@@ -5,12 +5,16 @@
 - A call of a known caller is always recorded (step 9), also when it was refused or cancelled, with the
   code of its error. Not saved, as the API file says: a caller who was never identified, and a repeated call
   (request_in_progress, idempotency_mismatch), because the first call is the one recorded.
+- A caller who leaves stops the steps before step 8. Steps 8 and 9 always run to their end, as a leave must not lose
+  a reservation or a record.
 - Traces hold names, numbers and error codes only. Exceptions are not recorded in them, and the log keeps
   only their type and where they happened, because their words can hold anything.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+import asyncio
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from opentelemetry.trace import Status, StatusCode, Tracer
 
@@ -72,7 +76,7 @@ async def handle(call: Call, stages: Sequence[Stage], tracer: Tracer) -> None:
         for stage, needed in ((settle_step, call.reserved), (record_step, _recorded(call, error))):
             if failure is None or needed:
                 try:
-                    await _step(call, stage)
+                    await _to_the_end(_step(call, stage))
                 except Exception as e:
                     failure = failure or e
                     error = error or _error_of(e)
@@ -84,6 +88,19 @@ async def handle(call: Call, stages: Sequence[Stage], tracer: Tracer) -> None:
         if error is None or error is failure:
             raise failure  # a cancellation stays a cancellation
         raise error from failure
+
+
+async def _to_the_end(step: Coroutine[Any, Any, None]) -> None:
+    """Runs a step to its end, also when the call is cancelled meanwhile: it is protected, and waited for again."""
+    running = asyncio.ensure_future(step)
+    while True:
+        try:
+            await asyncio.shield(running)
+            return
+        except asyncio.CancelledError:
+            if running.done():
+                running.result()
+                return
 
 
 def _error_of(failure: BaseException | None) -> GatewayError | None:

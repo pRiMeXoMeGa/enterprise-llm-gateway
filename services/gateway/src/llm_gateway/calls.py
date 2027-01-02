@@ -112,7 +112,11 @@ def calls_router(
             steps_task = running.start(made, steps, tracer)
 
             def stop() -> None:
-                steps_task.cancel()
+                # Once only: a second cancel could land while the provider's connection is being closed, and
+                # leave the model running. Both the watcher and the stream's sender may ask.
+                if not made.stopped:
+                    made.stopped = True
+                    steps_task.cancel()
 
             def done(_: object) -> None:
                 for w in watching:

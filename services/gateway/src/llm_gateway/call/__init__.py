@@ -74,3 +74,4 @@ class Call:
     streaming: asyncio.Event = field(default_factory=asyncio.Event, repr=False)  # the stream can start
     delivered: bool = False  # the caller got the whole reply, so leaving now stops nothing
     stop: Callable[[], None] = field(default=lambda: None, repr=False)  # ends the call when the caller leaves
+    stopped: bool = False  # the caller left and the call was told to stop, once

@@ -90,10 +90,10 @@ class Providers:
         return found
 
     async def post(self, account: dict[str, Any], path: str, body: dict[str, Any], by: float) -> Sent:
-        """A normal answer, read whole by `by`."""
-        route = await self._route(account)
+        """A normal answer, read whole by `by`, looking up the provider's address included."""
         try:
             async with asyncio.timeout_at(by):
+                route = await self._route(account)
                 async with self._connect(route, path, body) as answer:
                     return Sent(answer.status_code, dict(answer.headers), await _json(answer))
         except TimeoutError:
@@ -103,10 +103,10 @@ class Providers:
 
     async def open(self, account: dict[str, Any], path: str, body: dict[str, Any], by: float) -> Sent | Events:
         """A streamed answer, opened by `by`: its events, or what came back instead of a stream."""
-        route = await self._route(account)
         stack = AsyncExitStack()
         try:
             async with asyncio.timeout_at(by):
+                route = await self._route(account)
                 answer = await stack.enter_async_context(self._connect(route, path, body))
                 if answer.status_code != 200:
                     async with stack:
@@ -202,7 +202,8 @@ class Events:
                 lines.append(line[5:].removeprefix(b" "))
 
     async def aclose(self) -> None:
-        await self._stack.aclose()
+        """Closes the connection, which stops the model. Protected, so a cancellation cannot leave it half closed."""
+        await asyncio.shield(self._stack.aclose())
 
 
 def _broken(error: httpx.HTTPError) -> GatewayError:

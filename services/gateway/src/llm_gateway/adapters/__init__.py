@@ -64,7 +64,6 @@ class Piece:
 
     body: dict[str, Any]  # a chat.completion.chunk, with no choices when the part only had counts
     usage: Usage | None  # the provider's counts, in the part that has them
-    finished: bool  # a choice ended in this part
     text_bytes: int  # the UTF-8 bytes of the text it added, to count what was used if the stream ends early
 
 

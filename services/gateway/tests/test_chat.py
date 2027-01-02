@@ -15,6 +15,7 @@ import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -1204,27 +1205,10 @@ def test_a_stream_without_token_counts_ends_with_provider_error(streaming: tuple
 # A caller who leaves -------------------------------------------------------------------------------------------
 
 
-@pytest.fixture
-def served(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[tuple[str, Streamer, list[Call], threading.Event]]:
-    """A real Gateway server, whose step 9 keeps each call it records."""
-    recorded: list[Call] = []
-    done = threading.Event()
-
-    async def record(call: Call) -> None:
-        recorded.append(call)
-        done.set()
-
-    monkeypatch.setattr("llm_gateway.call.record.run", record)
-    streamer = Streamer()
+@contextmanager
+def running(app: Any) -> Iterator[str]:
+    """A real server for this app, on a free port of this computer: its address."""
     port = _free_port()
-    app = create_app(
-        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
-        provider_transport=httpx.MockTransport(streamer),
-        look_up=inside,
-        limits=TimeLimits(first_part=5, silence=5, whole=10),
-    )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -1232,9 +1216,42 @@ def served(
     while not server.started:
         assert time.monotonic() - started < 10
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}/v1/chat/completions", streamer, recorded, done
-    server.should_exit = True
-    thread.join(10)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
+
+
+def recording(monkeypatch: pytest.MonkeyPatch, wait: float = 0.0) -> tuple[list[Call], threading.Event]:
+    """Step 9 keeps each call it records, after `wait` seconds, as a real record step may take a moment."""
+    recorded: list[Call] = []
+    done = threading.Event()
+
+    async def record(call: Call) -> None:
+        await asyncio.sleep(wait)
+        recorded.append(call)
+        done.set()
+
+    monkeypatch.setattr("llm_gateway.call.record.run", record)
+    return recorded, done
+
+
+@pytest.fixture
+def served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[str, Streamer, list[Call], threading.Event]]:
+    """A real Gateway server, whose step 9 keeps each call it records."""
+    recorded, done = recording(monkeypatch)
+    streamer = Streamer()
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(streamer),
+        look_up=inside,
+        limits=TimeLimits(first_part=5, silence=5, whole=10),
+    )
+    with running(app) as url:
+        yield f"{url}/v1/chat/completions", streamer, recorded, done
 
 
 def body(**fields: Any) -> dict[str, Any]:
@@ -1331,3 +1348,136 @@ def test_the_gateway_adds_under_30_ms_for_95_of_100_calls(streaming: tuple[TestC
     took.sort()
     print(f"95% of calls took up to {took[94] * 1000:.1f} ms")
     assert took[94] < 0.030, f"95% of calls took up to {took[94] * 1000:.1f} ms"
+
+
+# Found by the review of part 2 -----------------------------------------------------------------------------------
+
+
+def test_a_caller_who_leaves_a_stream_stops_a_real_provider_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real streaming server as the provider: it notes when the Gateway's connection to it closes."""
+    from starlette.applications import Starlette
+    from starlette.responses import StreamingResponse
+    from starlette.routing import Route
+
+    closed: list[float] = []
+
+    async def parts() -> AsyncIterator[bytes]:
+        try:
+            for p in WORDS[:2]:
+                assert isinstance(p, bytes)
+                yield p
+            await asyncio.sleep(5)
+            for p in WHOLE[2:]:
+                assert isinstance(p, bytes)
+                yield p
+        finally:
+            closed.append(time.monotonic())
+
+    async def chat(_: Any) -> StreamingResponse:
+        return StreamingResponse(parts(), media_type="text/event-stream")
+
+    provider = Starlette(routes=[Route("/v1/chat/completions", chat, methods=["POST"])])
+    recorded, done = recording(monkeypatch)
+    with running(provider) as provider_url:
+        app = create_app(settings(tmp_path, {ORG: snapshot(provider_url.removeprefix("http://"))}))
+        with running(app) as url:
+            headers = {"Authorization": f"Bearer {KEY}"}
+            with httpx.stream("POST", f"{url}/v1/chat/completions", json=body(stream=True), headers=headers) as r:
+                assert r.status_code == 200
+                next(r.iter_bytes())
+                left = time.monotonic()
+            assert done.wait(5)
+            while not closed and time.monotonic() - left < 4:  # the provider notices a moment later
+                time.sleep(0.05)
+            assert closed and closed[0] - left < 1.5, "the provider must be stopped at once, not at its end"
+    call = recorded[0]
+    assert call.answer is not None and call.answer.usage.estimated and call.cost is not None
+
+
+def test_a_caller_who_stops_reading_still_ends_at_the_limit_for_the_whole_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded, done = recording(monkeypatch)
+    streamer = Streamer()
+    streamer.parts = [part({"content": "x" * 60_000}) for _ in range(300)]
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(streamer),
+        look_up=inside,
+        limits=TimeLimits(first_part=2, silence=1, whole=2),
+    )
+    with running(app) as url:
+        headers = {"Authorization": f"Bearer {KEY}"}
+        with httpx.stream("POST", f"{url}/v1/chat/completions", json=body(stream=True), headers=headers) as r:
+            reading = r.iter_bytes()  # kept, as a reader thrown away closes the connection
+            next(reading)  # and then no more reading, while the connection stays open
+            assert done.wait(6), "the call must end at its limit, also for a caller who does not read"
+            assert streamer.stopped.is_set() and recorded[0].error == "timeout"
+
+
+def test_a_caller_who_leaves_while_the_call_is_recorded_does_not_stop_the_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _recorded, done = recording(monkeypatch, wait=1.0)
+    streamer = Streamer()
+    streamer.answer = {
+        "id": "chatcmpl-made-up",
+        "object": "chat.completion",
+        "created": 1798470000,
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "Made-up."}, "finish_reason": "stop"}],
+        "usage": COUNTS,
+    }
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(streamer),
+        look_up=inside,
+    )
+    with running(app) as url:
+        with pytest.raises(httpx.ReadTimeout):
+            httpx.post(
+                f"{url}/v1/chat/completions", json=body(), headers={"Authorization": f"Bearer {KEY}"}, timeout=0.4
+            )
+        assert done.wait(3), "steps 8 and 9 must run to their end, also when the caller has left"
+
+
+def test_with_two_choices_the_text_of_each_comes_in_its_own_order(streaming: tuple[TestClient, Streamer]) -> None:
+    client, streamer = streaming
+
+    def choices(*given: tuple[int, str | None, str | None]) -> bytes:
+        found = [{"index": i, "delta": {"content": t} if t else {}, "finish_reason": f} for i, t, f in given]
+        return (
+            b"data: "
+            + json.dumps({"id": "c", "object": "chat.completion.chunk", "created": 1, "choices": found}).encode()
+            + b"\n\n"
+        )
+
+    streamer.parts = [
+        choices((0, "one", None), (1, "one ", None)),
+        choices((0, None, "stop"), (1, "two ", None)),
+        choices((1, "three", None)),
+        choices((1, None, "stop")),
+        part(usage=COUNTS),
+        DONE,
+    ]
+    got = [c for c in events(ask(client, stream=True, n=2))[:-1]]
+    second = "".join(ch["delta"].get("content", "") for c in got for ch in c["choices"] if ch["index"] == 1)
+    assert second == "one two three"
+
+
+def test_looking_up_the_providers_address_counts_within_the_time_limit(tmp_path: Path) -> None:
+    async def slow(host: str, port: int) -> list[str]:
+        await asyncio.sleep(3)
+        return ["10.0.0.9"]
+
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(Streamer()),
+        look_up=slow,
+        limits=SHORT,
+    )
+    with TestClient(app) as client:
+        started = time.monotonic()
+        assert error_of(ask(client))[:2] == (504, "timeout")
+        assert time.monotonic() - started < 1.5
