@@ -1,4 +1,5 @@
-"""The Chat Completions request, exactly as `ChatRequest` in api/gateway.openapi.yaml lists it. A test compares them.
+"""The requests of the three operations that call a model, exactly as `ChatRequest`, `ResponseRequest` and
+`EmbeddingRequest` in api/gateway.openapi.yaml list them. Tests compare them.
 
 A field that is not listed is refused with unsupported_field, never dropped silently. A listed field with a wrong
 value is refused with invalid_request. Both name the field, and neither repeats what was sent.
@@ -95,6 +96,47 @@ class ChatRequest(BaseModel):
     gateway: GatewayOptions | None = None
 
 
+class ResponseRequest(BaseModel):
+    """The Responses format. What needs the provider to keep data (store, previous_response_id, conversation,
+    background) is not a field, so it is refused as unknown; so are tools that run at the provider."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+    input: str | Annotated[list[Any], Field(min_length=1)]
+    instructions: str | None = None
+    stream: bool = False
+    stream_options: dict[str, Any] | None = None
+    temperature: Annotated[float, Field(ge=0, le=2)] | None = None
+    top_p: Annotated[float, Field(ge=0, le=1)] | None = None
+    max_output_tokens: Annotated[int, Field(ge=1)] | None = None
+    reasoning: dict[str, Any] | None = None
+    text: dict[str, Any] | None = None
+    tools: list[FunctionTool] | None = None
+    tool_choice: str | dict[str, Any] | None = None
+    parallel_tool_calls: bool | None = None
+    include: list[str] | None = None
+    prompt_cache_key: str | None = None
+    store: Literal[False] | None = None
+    metadata: Any = None
+    user: Any = None
+    gateway: GatewayOptions | None = None
+
+
+class EmbeddingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+    input: str | list[str] | list[list[int]]  # one text, texts, or token lists
+    dimensions: Annotated[int, Field(ge=1)] | None = None
+    encoding_format: Literal["float", "base64"] | None = None
+    user: Any = None
+    gateway: GatewayOptions | None = None
+
+
+type Request = ChatRequest | ResponseRequest | EmbeddingRequest
+
+
 def read_json(body: bytes) -> object:
     """The body as JSON, refusing what a provider could not be sent: NaN, Infinity and numbers too large to hold, a
     broken character (a lone
@@ -112,12 +154,16 @@ def read_json(body: bytes) -> object:
 
 
 def parse_chat(data: object) -> ChatRequest:
+    return parse(ChatRequest, data)
+
+
+def parse[R: BaseModel](kind: type[R], data: object) -> R:
     """The request, checked strictly: a number must be a number and true must be true, as in the API file.
     Refuses the first problem found, naming its field."""
     if not isinstance(data, dict):
         raise GatewayError("invalid_request", message="The body must be a JSON object.")
     try:
-        return ChatRequest.model_validate(data, strict=True)
+        return kind.model_validate(data, strict=True)
     except ValidationError as e:
         problem = e.errors(include_input=False, include_url=False)[0]
         unknown = problem["type"] == "extra_forbidden"  # its place is the caller's own keys, kept as they are

@@ -2,17 +2,19 @@
 not in the region.
 
 Step 1.19 chooses one connected model for the model asked for: usable (enabled or preview), of an active account
-with an adapter, taking this format, at a place the region approves. Routes with steps, sharing and health come
-in step 1.24. The address of its account is checked again just before the call (providers.py).
+with an adapter, at a place the region approves. From step 1.20, one that takes the caller's format comes first; a
+chat request can otherwise go to one that takes the other chat format, translated (adapters/translate.py). Routes
+with steps, sharing and health come in step 1.24. The address of its account is checked again just before the call
+(providers.py).
 """
 
-from llm_gateway.adapters.registry import ADAPTERS
+from llm_gateway.adapters.registry import ADAPTERS, FORMATS, OTHER
+from llm_gateway.adapters.translate import chat_from_responses, responses_from_chat
 from llm_gateway.call import Call
+from llm_gateway.call.check import warning
 from llm_gateway.errors import GatewayError
 from llm_gateway.published import PublishedSettings
 from llm_shared.region import TRIAL_LOCATION, Region
-
-FORMAT = {"chat": "chat_completions"}
 
 
 class Chooser:
@@ -21,23 +23,31 @@ class Chooser:
 
     async def run(self, call: Call) -> None:
         if call.model is None:
-            return  # only chat chooses a model so far
-        assert call.caller is not None
+            return  # only the operations that call a model choose one
+        assert call.caller is not None and call.sent is not None
         release = self._published.get(call.caller.organization_id)
         snapshot = release.snapshot if release else {}
         accounts = {a["id"]: a for a in snapshot.get("accounts", [])}
-        for d in snapshot.get("deployments", []):
-            account = accounts.get(d["account_id"])
-            if (
-                d["model_id"] == call.model["id"]
-                and d["status"] in ("enabled", "preview")
-                and FORMAT[call.operation] in d["accepts_formats"]
-                and account is not None
-                and account["connection_type"] in ADAPTERS
-                and self._approved(d["processing_location"], account["is_self_hosted"])
-            ):
-                call.deployment, call.account = d, account
-                return
+        usable = [
+            (d, accounts[d["account_id"]])
+            for d in snapshot.get("deployments", [])
+            if d["model_id"] == call.model["id"]
+            and d["status"] in ("enabled", "preview")
+            and d["account_id"] in accounts
+            and accounts[d["account_id"]]["connection_type"] in ADAPTERS
+            and self._approved(d["processing_location"], accounts[d["account_id"]]["is_self_hosted"])
+        ]
+        own, other = FORMATS[call.operation], OTHER.get(call.operation)
+        for speaks in (own, other):  # a provider that speaks the caller's format first, as nothing is translated
+            for d, account in usable:
+                if speaks is not None and speaks in d["accepts_formats"]:
+                    call.deployment, call.account, call.speaks = d, account, speaks
+                    if speaks != own:
+                        translate = chat_from_responses if speaks == "chat_completions" else responses_from_chat
+                        call.sent, removed = translate(call.sent)
+                        call.warnings.append(warning("format_converted", "model", own, speaks))
+                        call.warnings += [warning("value_removed", field) for field in removed]
+                    return
         raise GatewayError("no_healthy_route")
 
     def _approved(self, place: str, self_hosted: bool) -> bool:

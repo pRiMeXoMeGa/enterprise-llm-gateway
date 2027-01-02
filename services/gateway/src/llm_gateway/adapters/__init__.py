@@ -8,6 +8,7 @@ The first adapter speaks OpenAI's Chat Completions format: the test model, OpenA
 in step 1.21. An adapter never logs or passes on what a provider wrote: its words could repeat the prompt.
 """
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -62,9 +63,10 @@ class Answer:
 class Piece:
     """One part of a streamed reply in our format, without its usage. Its content is never logged or traced."""
 
-    body: dict[str, Any]  # a chat.completion.chunk, with no choices when the part only had counts
+    body: dict[str, Any]  # a chat.completion.chunk, or an event of the Responses format
     usage: Usage | None  # the provider's counts, in the part that has them
     text_bytes: int  # the UTF-8 bytes of the text it added, to count what was used if the stream ends early
+    last: bool  # the stream ends with this part: a Responses stream has no [DONE]
 
 
 class Adapter(Protocol):
@@ -74,8 +76,8 @@ class Adapter(Protocol):
         """The body to send, in the provider's format, with provider-side storage switched off."""
         ...
 
-    def reply(self, data: object) -> Answer:
-        """The provider's answer in our format. Raises provider_error when it cannot be read."""
+    def reply(self, data: object, sent: dict[str, Any]) -> Answer:
+        """The provider's answer to what was sent, in our format. Raises provider_error when it cannot be read."""
         ...
 
     def piece(self, data: object) -> Piece:
@@ -85,6 +87,31 @@ class Adapter(Protocol):
     def error(self, status: int, headers: Mapping[str, str]) -> GatewayError:
         """One of our errors for a refusal of the provider. Never its words."""
         ...
+
+
+UNREADABLE = "The provider's answer could not be read."
+
+
+def count(value: object) -> int:
+    """A token count: a whole number, not negative. True and 1.0 are not counts."""
+    if type(value) is not int or value < 0:
+        raise ValueError("a token count that is not a whole number")
+    return value
+
+
+def details(value: object, name: str) -> int:
+    """A count inside a details object, which may be missing."""
+    if value is None:
+        return 0
+    if not isinstance(value, dict):
+        raise ValueError("details of another shape")
+    found = value.get(name)
+    return 0 if found is None else count(found)
+
+
+def sendable(body: object) -> None:
+    """Refuses what cannot be sent on as JSON, such as NaN or a broken character."""
+    json.dumps(body, allow_nan=False, ensure_ascii=False).encode("utf-8")
 
 
 def error_for(status: int, headers: Mapping[str, str]) -> GatewayError:

@@ -41,7 +41,8 @@ class Attempter:
     async def run(self, call: Call) -> None:
         if call.deployment is None or call.account is None or call.sent is None:
             return
-        adapter = ADAPTERS[call.account["connection_type"]]
+        assert call.speaks is not None
+        adapter = ADAPTERS[call.account["connection_type"]][call.speaks]
         body = adapter.request(call.sent, call.deployment["provider_model_name"])
         loop = asyncio.get_running_loop()
         started = loop.time()
@@ -64,7 +65,7 @@ class Attempter:
                 sent = await self._providers.post(call.account, adapter.path, body, by)
                 if sent.status != 200:
                     raise adapter.error(sent.status, sent.headers)
-                call.answer = adapter.reply(sent.data)
+                call.answer = adapter.reply(sent.data, body)
             span.set_attribute("gateway.first_part_ms", round((loop.time() - started) * 1000))
 
 

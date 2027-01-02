@@ -250,7 +250,7 @@ def test_a_model_of_the_project_that_is_not_allowed_is_refused(tmp_path: Path) -
     [
         {"processing_location": "somewhere-else"},  # a place the region does not approve
         {"status": "disabled"},
-        {"accepts_formats": ["responses"]},
+        {"accepts_formats": ["embeddings"]},  # no chat format, so not even translated (test_responses.py)
     ],
 )
 def test_no_call_goes_to_a_connected_model_that_may_not_answer_here(tmp_path: Path, change: dict[str, Any]) -> None:

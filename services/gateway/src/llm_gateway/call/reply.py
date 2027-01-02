@@ -24,9 +24,17 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
 from llm_gateway.adapters import Answer, Piece, Usage
-from llm_gateway.adapters.registry import ADAPTERS
+from llm_gateway.adapters.openai_responses import shown as shown_responses
+from llm_gateway.adapters.registry import ADAPTERS, FORMATS
+from llm_gateway.adapters.translate import (
+    chat_of_response,
+    chat_of_responses_stream,
+    response_of_chat,
+    responses_of_chat_stream,
+)
 from llm_gateway.call import Call
 from llm_gateway.call.check import tokens_in
+from llm_gateway.chat_request import ChatRequest
 from llm_gateway.errors import GatewayError, body_of
 from llm_gateway.limits import START, TimeLimits
 from llm_gateway.pricing import price_in_force, priced
@@ -48,8 +56,15 @@ class Replier:
             await self._stream(call)
         elif call.answer is not None:
             self._price(call, call.answer.usage)
-            name = call.model["name"]
-            body = {**call.answer.body, "model": name, "gateway": self._gateway(call)}
+            own, usage = FORMATS[call.operation], call.answer.usage
+            body = call.answer.body
+            if call.speaks != own:
+                body = (
+                    response_of_chat(body) if own == "responses" else {**chat_of_response(body), "usage": usage.shown()}
+                )
+            if own == "responses":
+                body = {**body, "usage": shown_responses(usage)}
+            body = {**body, "model": call.model["name"], "gateway": self._gateway(call)}
             call.response = JSONResponse(body, headers={"Gateway-Model": call.model["name"]})
 
     def _price(self, call: Call, usage: Usage) -> None:
@@ -74,60 +89,119 @@ class Replier:
         }
 
     async def _stream(self, call: Call) -> None:
-        assert call.events is not None and call.first_piece is not None and call.model is not None
-        assert call.account is not None and call.sent is not None
-        events, adapter, name = call.events, ADAPTERS[call.account["connection_type"]], call.model["name"]
-        with_usage = bool((call.sent.get("stream_options") or {}).get("include_usage"))
+        assert call.events is not None and call.model is not None
+        own, events = FORMATS[call.operation], call.events
         pipe = Pipe(call.deadline)
         call.response = Timed(
             call.deadline + STREAM_GRACE,
             _send(pipe, call),
             media_type="text/event-stream",
-            headers={"Gateway-Model": name, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers={"Gateway-Model": call.model["name"], "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
         call.streaming.set()
-        loop = asyncio.get_running_loop()
-        held: list[dict[str, Any]] = []  # the choices that ended, each in its part, until the counts come
-        usage: Usage | None = None
-        text = 0
-        piece: Piece | None = call.first_piece
+        pieces = self._pieces(call)
+        if call.speaks != own:
+            pieces = responses_of_chat_stream(pieces) if own == "responses" else chat_of_responses_stream(pieces)
+        seen = Seen(pieces)
         try:
-            while piece is not None:
-                text += piece.text_bytes
-                usage = piece.usage or usage
-                going = [c for c in piece.body["choices"] if c.get("finish_reason") is None]
-                ending = [c for c in piece.body["choices"] if c.get("finish_reason") is not None]
-                if going:  # passed on at once, so the text of every choice stays in its order
-                    await pipe.put(_event({**piece.body, "model": name, "choices": going}))
-                if ending:
-                    held.append({**piece.body, "model": name, "choices": ending})
-                data = await events.next(min(loop.time() + self._silence, call.deadline))
-                piece = None if data is None else adapter.piece(data)
-            if usage is None:
-                raise GatewayError("provider_error", message=NO_COUNTS)
-            call.answer = Answer({}, usage, tuple(str(c.get("finish_reason")) for p in held for c in p["choices"]))
-            self._price(call, usage)
-            gateway = self._gateway(call)
-            if with_usage:
-                first = held[0] if held else {**call.first_piece.body, "model": name}
-                held.append({**first, "choices": [], "usage": usage.shown()})
-            elif not held:
-                held.append({**call.first_piece.body, "model": name, "choices": []})
-            held[-1] = {**held[-1], "gateway": gateway}
-            for part in held:
-                await pipe.put(_event(part))
-            pipe.end(b"data: [DONE]\n\n")
+            if own == "responses":
+                await self._responses(call, pipe, seen)
+            else:
+                await self._chat(call, pipe, seen)
         except Exception as e:
             error = e if isinstance(e, GatewayError) else GatewayError("gateway_error")
-            pipe.end(_event(body_of(error, call.request_id)))
+            shown_error = body_of(error, call.request_id)
+            if own == "responses":
+                fields = {"code": error.code, "message": error.message, "param": error.param}
+                pipe.end(_named({"type": "error", "sequence_number": seen.number + 1, **fields, **shown_error}))
+            else:
+                pipe.end(_event(shown_error))
             raise
         finally:
             pipe.end()  # a reader always comes to an end, also when this step was stopped
             if call.answer is None:  # counted before closing, which a second stop could interrupt
-                counted = usage or Usage(call.input_estimate, 0, tokens_in(text), 0, estimated=True)
+                counted = seen.usage or Usage(call.input_estimate, 0, tokens_in(seen.text), 0, estimated=True)
                 call.answer = Answer({}, counted, ())
                 self._price(call, counted)
             await events.aclose()  # before the end, this tells the provider to stop
+
+    async def _pieces(self, call: Call) -> AsyncIterator[Piece]:
+        """The provider's parts in its own format, each within the silence limit, up to its last."""
+        assert call.events is not None and call.account is not None and call.speaks is not None
+        adapter = ADAPTERS[call.account["connection_type"]][call.speaks]
+        loop = asyncio.get_running_loop()
+        piece = call.first_piece
+        while piece is not None:
+            yield piece
+            if piece.last:
+                return
+            data = await call.events.next(min(loop.time() + self._silence, call.deadline))
+            piece = None if data is None else adapter.piece(data)
+
+    async def _chat(self, call: Call, pipe: Pipe, seen: Seen) -> None:
+        assert call.model is not None
+        name = call.model["name"]
+        options = call.request.stream_options if isinstance(call.request, ChatRequest) else None
+        with_usage = bool(options and options.include_usage)
+        held: list[dict[str, Any]] = []  # the choices that ended, each in its part, until the counts come
+        first: dict[str, Any] | None = None
+        async for piece in seen.each():
+            first = first or {**piece.body, "model": name}
+            going = [c for c in piece.body["choices"] if c.get("finish_reason") is None]
+            ending = [c for c in piece.body["choices"] if c.get("finish_reason") is not None]
+            if going:  # passed on at once, so the text of every choice stays in its order
+                await pipe.put(_event({**piece.body, "model": name, "choices": going}))
+            if ending:
+                held.append({**piece.body, "model": name, "choices": ending})
+        if seen.usage is None or first is None:
+            raise GatewayError("provider_error", message=NO_COUNTS)
+        call.answer = Answer({}, seen.usage, tuple(str(c.get("finish_reason")) for p in held for c in p["choices"]))
+        self._price(call, seen.usage)
+        gateway = self._gateway(call)
+        if with_usage:
+            held.append({**(held[0] if held else first), "choices": [], "usage": seen.usage.shown()})
+        elif not held:
+            held.append({**first, "choices": []})
+        held[-1] = {**held[-1], "gateway": gateway}
+        for part in held:
+            await pipe.put(_event(part))
+        pipe.end(b"data: [DONE]\n\n")
+
+    async def _responses(self, call: Call, pipe: Pipe, seen: Seen) -> None:
+        """Each event passed on as it comes, named by the model asked for. The last, response.completed or
+        response.incomplete, has the provider's counts and carries the gateway part."""
+        assert call.model is not None
+        name = call.model["name"]
+        async for piece in seen.each():
+            body = piece.body
+            if "response" in body:
+                body = {**body, "response": {**body["response"], "model": name}}
+            if piece.last:
+                assert piece.usage is not None  # the adapter refuses a last event without counts
+                call.answer = Answer({}, piece.usage, (str(body["response"]["status"]),))
+                self._price(call, piece.usage)
+                final = {**body["response"], "usage": shown_responses(piece.usage), "gateway": self._gateway(call)}
+                pipe.end(_named({**body, "response": final}))
+                return
+            await pipe.put(_named(body))
+        raise GatewayError("provider_error", message="The provider's stream ended before the answer was complete.")
+
+
+class Seen:
+    """What has passed so far: the text, the provider's counts, and the number of the last event."""
+
+    usage: Usage | None
+
+    def __init__(self, pieces: AsyncIterator[Piece]) -> None:
+        self._pieces, self.text, self.usage, self.number = pieces, 0, None, -1
+
+    async def each(self) -> AsyncIterator[Piece]:
+        async for piece in self._pieces:
+            self.text += piece.text_bytes
+            self.usage = piece.usage or self.usage
+            if type(number := piece.body.get("sequence_number")) is int:
+                self.number = number
+            yield piece
 
 
 class Timed(StreamingResponse):
@@ -178,6 +252,11 @@ class Pipe:
 
 def _event(data: dict[str, Any]) -> bytes:
     return b"data: " + json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n\n"
+
+
+def _named(data: dict[str, Any]) -> bytes:
+    """An event of the Responses format, with its type on the event line as OpenAI sends it."""
+    return f"event: {data['type']}\n".encode() + _event(data)
 
 
 async def _send(pipe: Pipe, call: Call) -> AsyncIterator[bytes]:

@@ -61,6 +61,12 @@ def test_the_responses_format_works_normal_and_streaming(client: openai.OpenAI) 
     events = list(client.responses.create(model="test-chat", input="Hello", stream=True))
     assert events[0].type == "response.created" and events[-1].type == "response.completed"
     assert "".join(e.delta for e in events if e.type == "response.output_text.delta") == r.output_text
+    with client.responses.stream(model="test-chat", input="Hello") as stream:  # checks each event's place
+        kinds = [e.type for e in stream]
+        assert stream.get_final_response().output_text == r.output_text
+    assert [e.type for e in events] == kinds and [e.sequence_number for e in events] == list(range(len(events)))
+    limited = list(client.responses.create(model="test-chat", input="Hello", stream=True, max_output_tokens=1))
+    assert limited[-1].type == "response.incomplete"
 
 
 def test_embeddings_are_repeatable_and_have_the_asked_size(client: openai.OpenAI) -> None:

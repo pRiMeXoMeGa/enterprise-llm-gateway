@@ -157,7 +157,10 @@ def create_app(settings: TestModelSettings) -> FastAPI:
         body = await request.json()
         model, given = str(body.get("model", "")), body.get("input", "")
         items = given if isinstance(given, list) else [{"content": given}]
-        text = "\n".join(answers.text_of(i.get("content")) for i in items if isinstance(i, dict))
+        texts = [answers.text_of(i.get("content")) for i in items if isinstance(i, dict)]
+        if isinstance(body.get("instructions"), str):  # counted as a chat counts its system message
+            texts.insert(0, body["instructions"])
+        text = "\n".join(texts)
         asked, refused = failure(model, text, CHAT_MODELS)
         if refused:
             return refused
@@ -203,26 +206,25 @@ def create_app(settings: TestModelSettings) -> FastAPI:
             return JSONResponse(result)
 
         async def events() -> AsyncIterator[str]:
-            n = 0
-            start = {**result, "status": "in_progress", "output": [], "usage": None}
-            yield sse({"type": "response.created", "sequence_number": n, "response": start}, "response.created")
-            for word in words:
-                n += 1
-                yield sse(
-                    {
-                        "type": "response.output_text.delta",
-                        "sequence_number": n,
-                        "item_id": message["id"],
-                        "output_index": 0,
-                        "content_index": 0,
-                        "delta": word,
-                        "logprobs": [],
-                    },
-                    "response.output_text.delta",
-                )
-            yield sse(
-                {"type": "response.completed", "sequence_number": n + 1, "response": result}, "response.completed"
-            )
+            """The events OpenAI sends for one answer, in its order, each numbered."""
+            start = {**result, "status": "in_progress", "incomplete_details": None, "output": [], "usage": None}
+            item = {**message, "status": "in_progress", "content": []}
+            part = {"type": "output_text", "text": "", "annotations": []}
+            where = {"item_id": message["id"], "output_index": 0, "content_index": 0}
+            end = "response.incomplete" if limited else "response.completed"
+            given: list[dict[str, Any]] = [
+                {"type": "response.created", "response": start},
+                {"type": "response.in_progress", "response": start},
+                {"type": "response.output_item.added", "output_index": 0, "item": item},
+                {"type": "response.content_part.added", **where, "part": part},
+                *({"type": "response.output_text.delta", **where, "delta": w, "logprobs": []} for w in words),
+                {"type": "response.output_text.done", **where, "text": reply, "logprobs": []},
+                {"type": "response.content_part.done", **where, "part": {**part, "text": reply}},
+                {"type": "response.output_item.done", "output_index": 0, "item": message},
+                {"type": end, "response": result},
+            ]
+            for n, data in enumerate(given):
+                yield sse({**data, "sequence_number": n}, str(data["type"]))
 
         return StreamingResponse(cut(events()) if asked == "cut-off" else events(), media_type="text/event-stream")
 
