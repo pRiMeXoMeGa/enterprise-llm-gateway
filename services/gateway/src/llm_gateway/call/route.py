@@ -44,9 +44,9 @@ class Chooser:
                     call.deployment, call.account, call.speaks = d, account, speaks
                     if speaks != own:
                         translate = chat_from_responses if speaks == "chat_completions" else responses_from_chat
-                        call.sent, removed = translate(call.sent)
+                        call.sent, notes = translate(call.sent)
                         call.warnings.append(warning("format_converted", "model", own, speaks))
-                        call.warnings += [warning("value_removed", field) for field in removed]
+                        call.warnings += [warning(*note) for note in notes]
                     return
         raise GatewayError("no_healthy_route")
 

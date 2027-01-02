@@ -127,7 +127,7 @@ class EmbeddingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model: str
-    input: str | list[str] | list[list[int]]  # one text, texts, or token lists
+    input: str | list[str] | list[int] | list[list[int]]  # one text, texts, one token list, or token lists
     dimensions: Annotated[int, Field(ge=1)] | None = None
     encoding_format: Literal["float", "base64"] | None = None
     user: Any = None

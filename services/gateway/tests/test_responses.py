@@ -171,11 +171,13 @@ class Provider:
                 )
             return httpx.Response(self.status, json=self.chat)
         if request.url.path.endswith("/embeddings"):
-            texts = [body["input"]] if isinstance(body["input"], str) else body["input"]
+            given = body["input"]
+            texts = given if isinstance(given, list) and given and not isinstance(given[0], int) else [given]
+            vector: Any = "AAAAPwAAgL4=" if body.get("encoding_format") == "base64" else [0.5, -0.25]
             made = {
                 "object": "list",
                 "model": body["model"],
-                "data": [{"object": "embedding", "index": i, "embedding": [0.5, -0.25]} for i in range(len(texts))],
+                "data": [{"object": "embedding", "index": i, "embedding": vector} for i in range(len(texts))],
                 "usage": {"prompt_tokens": 40, "total_tokens": 40},
             }
             return httpx.Response(self.status, json=self.vectors or made)
@@ -624,7 +626,7 @@ def test_a_chat_request_is_translated_for_a_provider_that_speaks_only_responses(
         {"type": "function_call", "call_id": "call_1", "name": "look_up_order", "arguments": "{}"},
         {"type": "function_call_output", "call_id": "call_1", "output": "Sent on Monday."},
     ]
-    assert sent["tools"] == [{"type": "function", **function}]
+    assert sent["tools"] == [{"type": "function", **function, "strict": False}]  # not strict, as the chat said
     assert sent["tool_choice"] == {"type": "function", "name": "look_up_order"}
     assert sent["max_output_tokens"] == 200 and sent["reasoning"] == {"effort": "low"}
     assert sent["text"] == {"format": {"type": "json_object"}} and sent["store"] is False
@@ -722,6 +724,178 @@ def test_a_chat_stream_is_translated_from_a_responses_stream(made: tuple[TestCli
     assert "".join(c["choices"][0]["delta"].get("content") or "" for c in parts if c["choices"]) == "Made-up answer."
     assert parts[-2]["choices"][0]["finish_reason"] == "stop" and parts[-1]["choices"] == []
     assert parts[-1]["usage"]["completion_tokens"] == 300 and Decimal(parts[-1]["gateway"]["cost"]["total_usd"]) == COST
+
+
+# Found by the review ------------------------------------------------------------------------------------------
+
+
+def chat_ask(client: TestClient, **body: Any) -> Any:
+    fields = {"model": "responses-only", "messages": [{"role": "user", "content": PROMPT}], **body}
+    return client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {KEY}"}, json=fields)
+
+
+def test_a_translated_answer_that_cannot_be_read_is_the_providers_error_not_ours(
+    made: tuple[TestClient, Provider],
+) -> None:
+    """Our own error is tried again by the libraries, and the provider may already have charged."""
+    client, provider = made
+    provider.chat = chat_answer(tool_calls=[{"type": "function", "function": {"name": "f", "arguments": "{}"}}])
+    assert error_of(respond(client, model="chat-only"))[:2] == (502, "provider_error")
+    provider.answer = answer(output=[{"type": "function_call", "name": "f", "arguments": "{}"}])
+    assert error_of(chat_ask(client))[:2] == (502, "provider_error")
+
+
+@pytest.mark.parametrize(
+    ("kind", "broken"),
+    [
+        ("responses", [chunk({"role": "assistant", "content": ""}), chunk({"tool_calls": ["x"]})]),
+        ("chat", [event("response.created", 0, response=answer()), event("response.output_text.delta", 1)]),
+    ],
+)
+def test_a_translated_stream_that_cannot_be_read_ends_with_the_providers_error(
+    made: tuple[TestClient, Provider], kind: str, broken: list[bytes | float]
+) -> None:
+    client, provider = made
+    provider.chat_parts, provider.parts = broken, broken
+    if kind == "responses":
+        last = events_of(respond(client, model="chat-only", stream=True))[-1]
+        assert last["type"] == "error" and last["code"] == "provider_error"
+    else:
+        r = chat_ask(client, stream=True)
+        last = json.loads([p for p in r.text.split("\n\n") if p.startswith("data: ")][-1][6:])
+        assert last["error"]["code"] == "provider_error"
+
+
+@pytest.mark.parametrize("status", ["failed", "queued", "in_progress", "cancelled"])
+def test_a_response_that_did_not_finish_is_the_providers_error_without_its_words(
+    made: tuple[TestClient, Provider], status: str
+) -> None:
+    client, provider = made
+    provider.answer = answer(status=status, error={"code": "server_error", "message": "Words of the provider."})
+    r = respond(client)
+    assert error_of(r)[:2] == (502, "provider_error") and "Words of the provider" not in r.text
+
+
+def test_a_translated_stream_cut_off_after_the_counts_is_priced_from_the_counts(
+    made: tuple[TestClient, Provider], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from llm_gateway.call import reply
+
+    priced: list[Any] = []
+    original = reply.Replier._price
+
+    def price(self: reply.Replier, call: Any, usage: Any) -> None:
+        priced.append(usage)
+        original(self, call, usage)
+
+    monkeypatch.setattr(reply.Replier, "_price", price)
+    client, provider = made
+    provider.chat_parts = CHAT_STREAM[:-1]  # the counts came, then the connection dropped before [DONE]
+    assert events_of(respond(client, model="chat-only", stream=True))[-1]["type"] == "error"
+    assert [(u.input_tokens, u.output_tokens, u.estimated) for u in priced] == [(1000, 300, False)]
+
+
+def test_a_refusal_in_a_chat_stream_reaches_a_caller_of_the_responses_format(
+    made: tuple[TestClient, Provider],
+) -> None:
+    client, provider = made
+    provider.chat_parts = [
+        chunk({"role": "assistant", "content": ""}),
+        chunk({"refusal": "I cannot help"}),
+        chunk({"refusal": " with that."}),
+        chunk({}, "stop"),
+        chunk(None, usage={"prompt_tokens": 1000, "completion_tokens": 300, "total_tokens": 1300}),
+        b"data: [DONE]\n\n",
+    ]
+    got = events_of(respond(client, model="chat-only", stream=True))
+    assert "".join(e["delta"] for e in got if e["type"] == "response.refusal.delta") == "I cannot help with that."
+    content = got[-1]["response"]["output"][0]["content"]
+    assert content == [{"type": "refusal", "refusal": "I cannot help with that."}]
+    assert [e["sequence_number"] for e in got] == list(range(len(got)))
+
+
+def test_a_tool_keeps_its_strictness_across_the_two_formats(made: tuple[TestClient, Provider]) -> None:
+    """A chat tool is not strict unless it says so; a Responses tool is strict unless it says not."""
+    client, provider = made
+    function = {"name": "f", "parameters": {"type": "object"}}
+    assert chat_ask(client, tools=[{"type": "function", "function": function}]).status_code == 200
+    assert provider.body()["tools"] == [{"type": "function", **function, "strict": False}]
+    r = respond(client, model="chat-only", tools=[{"type": "function", **function}])
+    assert provider.body()["tools"] == [{"type": "function", "function": function}]
+    assert {"code": "value_replaced", "field": "tools.strict", "asked_for": None, "used": "false"} in r.json()[
+        "gateway"
+    ]["warnings"]
+    respond(client, model="chat-only", tools=[{"type": "function", **function, "strict": True}])
+    assert provider.body()["tools"] == [{"type": "function", "function": {**function, "strict": True}}]
+
+
+def test_the_older_name_of_the_output_limit_is_kept_when_the_newer_is_null(made: tuple[TestClient, Provider]) -> None:
+    client, provider = made
+    assert chat_ask(client, max_completion_tokens=None, max_tokens=50).status_code == 200
+    assert provider.body()["max_output_tokens"] == 50
+
+
+def test_what_translation_leaves_out_is_named_in_a_warning(made: tuple[TestClient, Provider]) -> None:
+    client, provider = made
+    messages = [
+        {"role": "user", "name": "made-up-person", "content": PROMPT},
+        {"role": "assistant", "content": None, "refusal": "No."},
+        {"role": "user", "content": "Please."},
+    ]
+    r = chat_ask(
+        client, messages=messages, stream=True, stream_options={"include_usage": True, "include_obfuscation": False}
+    )
+    warned = [
+        w["field"]
+        for w in r.text
+        and json.loads([p for p in r.text.split("\n\n") if '"gateway"' in p][-1][6:])["gateway"]["warnings"]
+        if w["code"] == "value_removed"
+    ]
+    assert {"messages.name", "messages.refusal", "stream_options.include_obfuscation"} <= set(warned)
+    assert all("name" not in i and "refusal" not in i for i in provider.body()["input"])
+
+
+def test_a_function_call_cut_short_by_the_limit_is_not_shown_as_complete(made: tuple[TestClient, Provider]) -> None:
+    client, provider = made
+    cut = {
+        "type": "function_call",
+        "id": "fc_1",
+        "call_id": "call_1",
+        "name": "f",
+        "arguments": '{"or',
+        "status": "incomplete",
+    }
+    provider.answer = answer(status="incomplete", incomplete_details={"reason": "max_output_tokens"}, output=[cut])
+    assert chat_ask(client).json()["choices"][0]["finish_reason"] == "length"
+
+
+@pytest.mark.parametrize(
+    ("asked", "vector"),
+    [
+        ({}, []),  # empty
+        ({}, "AAAA"),  # base64, when numbers were asked for
+        ({"encoding_format": "base64"}, [0.5, 0.25]),  # numbers, when base64 was asked for
+        ({"dimensions": 3}, [0.5, 0.25]),  # not the size asked for
+    ],
+)
+def test_vectors_not_as_asked_are_the_providers_error(
+    made: tuple[TestClient, Provider], asked: dict[str, Any], vector: Any
+) -> None:
+    client, provider = made
+    provider.vectors = {
+        "object": "list",
+        "model": "test-embed",
+        "data": [{"object": "embedding", "index": i, "embedding": vector} for i in range(2)],
+        "usage": {"prompt_tokens": 4, "total_tokens": 4},
+    }
+    assert error_of(embed(client, **asked))[:2] == (502, "provider_error")
+
+
+def test_one_list_of_tokens_is_one_input_for_embeddings(made: tuple[TestClient, Provider]) -> None:
+    client, provider = made
+    r = embed(client, input=[101, 2023, 102])
+    assert r.status_code == 200, r.text
+    assert len(r.json()["data"]) == 1 and provider.body()["input"] == [101, 2023, 102]
 
 
 # The official library, against the real test model -------------------------------------------------------------

@@ -24,6 +24,8 @@ class OpenAIResponses:
     def reply(self, data: object, sent: dict[str, Any]) -> Answer:
         try:
             body = _response(data)
+            if body["status"] not in ("completed", "incomplete"):
+                raise ValueError("an answer that did not finish")  # failed, or still being written
             usage = usage_of(body.get("usage"))
             body = {**body, "usage": shown(usage), "store": False}
             sendable(body)

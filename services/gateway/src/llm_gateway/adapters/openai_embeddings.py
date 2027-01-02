@@ -1,7 +1,7 @@
 """OpenAI's embeddings format, for the test model, OpenAI, vLLM and Ollama.
 
-An answer must hold one vector for each text, in order, each of numbers or, as asked, base64 text, with a whole
-count of tokens: anything else is the provider's error.
+An answer must hold one vector for each input, in order, as asked for: numbers of the size asked for, or base64
+text, with a whole count of tokens. Anything else is the provider's error.
 """
 
 from collections.abc import Mapping
@@ -22,11 +22,14 @@ class OpenAIEmbeddings:
             if not isinstance(data, dict) or not isinstance(data.get("data"), list):
                 raise ValueError("an answer of another shape")
             vectors = data["data"]
-            texts = 1 if isinstance(sent["input"], str) else len(sent["input"])
+            given = sent["input"]
+            texts = len(given) if isinstance(given, list) and not (given and isinstance(given[0], int)) else 1
+            asked = sent.get("encoding_format") or "float"
+            size = sent.get("dimensions")
             if len(vectors) != texts:
                 raise ValueError("not one vector for each text")
             for i, v in enumerate(vectors):
-                if not isinstance(v, dict) or v.get("index") != i or not _vector(v.get("embedding")):
+                if not isinstance(v, dict) or v.get("index") != i or not _vector(v.get("embedding"), asked, size):
                     raise ValueError("a vector of another shape")
             used = data.get("usage")
             if not isinstance(used, dict):
@@ -51,7 +54,9 @@ class OpenAIEmbeddings:
         return error_for(status, headers)
 
 
-def _vector(value: object) -> bool:
-    if isinstance(value, str):
-        return True  # base64, as the caller asked
-    return isinstance(value, list) and all(type(x) in (int, float) for x in value)
+def _vector(value: object, asked: str, size: object) -> bool:
+    """A vector as asked for: base64 text, or numbers, of the size asked for if one was."""
+    if asked == "base64":
+        return isinstance(value, str) and bool(value)
+    numbers = isinstance(value, list) and bool(value) and all(type(x) in (int, float) for x in value)
+    return numbers and (size is None or len(value) == size)  # type: ignore[arg-type]

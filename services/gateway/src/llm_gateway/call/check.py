@@ -228,7 +228,7 @@ def _holder(sent: dict[str, Any], path: tuple[str, ...]) -> dict[str, Any] | Non
 def _embeddings(
     call: Call, request: EmbeddingRequest, data: dict[str, Any], model: dict[str, Any], snapshot: dict[str, Any]
 ) -> dict[str, Any]:
-    texts: list[Any] = [request.input] if isinstance(request.input, str) else list(request.input)
+    texts: list[Any] = list(request.input) if _many(request.input) else [request.input]
     if not 1 <= len(texts) <= MOST_TEXTS:
         raise GatewayError("invalid_request", message=f"Send from 1 to {MOST_TEXTS} texts at once.", param="input")
     sizes = [tokens_in(len(t.encode("utf-8"))) if isinstance(t, str) else len(t) for t in texts]
@@ -247,6 +247,11 @@ def _embeddings(
     if "user" in data:
         call.warnings.append(warning("value_removed", "user"))
     return {k: v for k, v in data.items() if k not in ("gateway", "user")}
+
+
+def _many(given: object) -> bool:
+    """Whether the input is a list of inputs, not one text or one list of tokens."""
+    return isinstance(given, list) and not (given and isinstance(given[0], int))
 
 
 def tokens_in(text_bytes: int) -> int:

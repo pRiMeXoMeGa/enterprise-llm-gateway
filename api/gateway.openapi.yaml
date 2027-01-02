@@ -455,7 +455,7 @@ components:
       required: [model, input]
       properties:
         model: *model_name
-        input: {type: [string, array], description: 'One text, a list of texts, or token lists.'}
+        input: {type: [string, array], description: 'One text, a list of texts, one list of tokens, or lists of tokens.'}
         dimensions: {type: integer, minimum: 1}
         encoding_format: {type: string, enum: [float, base64], default: float}
         user: *not_sent

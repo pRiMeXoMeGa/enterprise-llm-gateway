@@ -99,15 +99,15 @@ class Replier:
             headers={"Gateway-Model": call.model["name"], "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
         call.streaming.set()
-        pieces = self._pieces(call)
+        seen = Seen(self._pieces(call))  # the provider's own parts, so its counts are known even if cut off after
+        pieces = seen.each()
         if call.speaks != own:
             pieces = responses_of_chat_stream(pieces) if own == "responses" else chat_of_responses_stream(pieces)
-        seen = Seen(pieces)
         try:
             if own == "responses":
-                await self._responses(call, pipe, seen)
+                await self._responses(call, pipe, seen, pieces)
             else:
-                await self._chat(call, pipe, seen)
+                await self._chat(call, pipe, seen, pieces)
         except Exception as e:
             error = e if isinstance(e, GatewayError) else GatewayError("gateway_error")
             shown_error = body_of(error, call.request_id)
@@ -138,14 +138,14 @@ class Replier:
             data = await call.events.next(min(loop.time() + self._silence, call.deadline))
             piece = None if data is None else adapter.piece(data)
 
-    async def _chat(self, call: Call, pipe: Pipe, seen: Seen) -> None:
+    async def _chat(self, call: Call, pipe: Pipe, seen: Seen, pieces: AsyncIterator[Piece]) -> None:
         assert call.model is not None
         name = call.model["name"]
         options = call.request.stream_options if isinstance(call.request, ChatRequest) else None
         with_usage = bool(options and options.include_usage)
         held: list[dict[str, Any]] = []  # the choices that ended, each in its part, until the counts come
         first: dict[str, Any] | None = None
-        async for piece in seen.each():
+        async for piece in pieces:
             first = first or {**piece.body, "model": name}
             going = [c for c in piece.body["choices"] if c.get("finish_reason") is None]
             ending = [c for c in piece.body["choices"] if c.get("finish_reason") is not None]
@@ -167,13 +167,15 @@ class Replier:
             await pipe.put(_event(part))
         pipe.end(b"data: [DONE]\n\n")
 
-    async def _responses(self, call: Call, pipe: Pipe, seen: Seen) -> None:
+    async def _responses(self, call: Call, pipe: Pipe, seen: Seen, pieces: AsyncIterator[Piece]) -> None:
         """Each event passed on as it comes, named by the model asked for. The last, response.completed or
         response.incomplete, has the provider's counts and carries the gateway part."""
         assert call.model is not None
         name = call.model["name"]
-        async for piece in seen.each():
+        async for piece in pieces:
             body = piece.body
+            if type(number := body.get("sequence_number")) is int:
+                seen.number = number  # of the events as the caller reads them
             if "response" in body:
                 body = {**body, "response": {**body["response"], "model": name}}
             if piece.last:
@@ -188,7 +190,7 @@ class Replier:
 
 
 class Seen:
-    """What has passed so far: the text, the provider's counts, and the number of the last event."""
+    """What the provider sent so far: its text and its counts; and the number of the last event passed on."""
 
     usage: Usage | None
 
@@ -199,8 +201,6 @@ class Seen:
         async for piece in self._pieces:
             self.text += piece.text_bytes
             self.usage = piece.usage or self.usage
-            if type(number := piece.body.get("sequence_number")) is int:
-                self.number = number
             yield piece
 
 
