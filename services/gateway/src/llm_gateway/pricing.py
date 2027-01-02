@@ -44,8 +44,8 @@ def _during(period: dict[str, str | None], at: datetime) -> bool:
     return (start is None or datetime.fromisoformat(start) <= at) and (end is None or at < datetime.fromisoformat(end))
 
 
-def priced(lines: list[Line] | None, usage: Usage | None) -> Priced:
-    if lines is None or usage is None:
+def priced(lines: list[Line] | None, usage: Usage) -> Priced:
+    if lines is None:
         return Priced(None, False)
     cost = cost_of(lines, usage.quantities({line.unit for line in lines}))
     return Priced(cost.total_usd, cost.total_usd is not None)

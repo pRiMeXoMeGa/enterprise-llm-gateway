@@ -27,8 +27,8 @@ def client_ip(request: Request, trust_proxy: bool) -> str:
 
 
 async def read_body(request: Request, call: Call, largest: int) -> None:
-    """The body, read only up to the size limit, so a huge body costs no memory. Step 2 refuses one that passed it,
-    once the caller is known."""
+    """The body, read only up to the size limit, so a huge body costs no memory. Step 2 reads it, once the caller is
+    known, and refuses one that passed the limit."""
     kept = bytearray()
     async for chunk in request.stream():
         kept += chunk
@@ -56,13 +56,18 @@ def calls_router(
             client_ip=client_ip(request, trust_proxy),
             asked_project=request.headers.get("gateway-project"),
             asked_team=request.headers.get("gateway-team"),
-            run_id=(request.headers.get("gateway-run-id") or "")[:200] or str(new_id()),
+            run_id=str(new_id()),
+            run_id_header=request.headers.get("gateway-run-id"),
         )
 
     def endpoint(operation: str) -> Callable[[Request], Awaitable[Response]]:
         async def call(request: Request) -> Response:
             made = call_of(request, operation)
-            await read_body(request, made, largest_body)
+
+            async def body() -> None:
+                await read_body(request, made, largest_body)
+
+            made.read_body = body
             await handle(made, steps, tracer)
             # Chat answers from step 1.19; the responses format and embeddings come in step 1.20.
             return made.response or Response(status_code=204)

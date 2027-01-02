@@ -4,6 +4,7 @@ A field that is not listed is refused with unsupported_field, never dropped sile
 value is refused with invalid_request. Both name the field, and neither repeats what was sent.
 """
 
+import json
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -94,17 +95,38 @@ class ChatRequest(BaseModel):
     gateway: GatewayOptions | None = None
 
 
+def read_json(body: bytes) -> object:
+    """The body as JSON, refusing what a provider could not be sent: NaN and Infinity, a broken character (a lone
+    half of a pair), and nesting so deep that it cannot be read."""
+
+    def constant(name: str) -> object:
+        raise ValueError(f"{name} is not a JSON number")
+
+    try:
+        data = json.loads(body, parse_constant=constant)
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except ValueError, RecursionError:
+        raise GatewayError("invalid_request", message="The body is not valid JSON.") from None
+    return data
+
+
 def parse_chat(data: object) -> ChatRequest:
-    """The request, checked. Refuses the first problem found, naming its field."""
+    """The request, checked strictly: a number must be a number and true must be true, as in the API file.
+    Refuses the first problem found, naming its field."""
     if not isinstance(data, dict):
         raise GatewayError("invalid_request", message="The body must be a JSON object.")
     try:
-        return ChatRequest.model_validate(data, strict=False)
+        return ChatRequest.model_validate(data, strict=True)
     except ValidationError as e:
         problem = e.errors(include_input=False, include_url=False)[0]
-        param = ".".join(str(p) for p in problem["loc"])[:200] or None
+        param = ".".join(str(p) for p in problem["loc"] if not _kind_of_value(p))[:200] or None
         if problem["type"] == "extra_forbidden" or (param or "").startswith(("store", "tools.")):
             raise GatewayError(
                 "unsupported_field", message=f"The field {param} is not supported.", param=param
             ) from None
         raise GatewayError("invalid_request", message=f"The field {param} is not valid.", param=param) from None
+
+
+def _kind_of_value(part: object) -> bool:
+    """A part of a field's place that names a kind of value the field may take, such as "str", not a field."""
+    return isinstance(part, str) and (part in {"str", "int", "float", "bool", "dict", "list"} or "[" in part)

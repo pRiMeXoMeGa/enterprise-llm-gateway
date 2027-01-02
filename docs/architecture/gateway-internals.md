@@ -42,21 +42,23 @@ Step 1 of a call, from step 1.18, in `call/identify.py` and `tokens.py`:
 From step 1.19, `POST /v1/chat/completions` answers, in OpenAI's format. Streaming comes in the second part of the step.
 
 - **Step 2, check:** the body must be JSON within the size limit (`MAX_BODY_BYTES`, 20 MB at the start), in the format of the API file. A field that is not listed is refused with `unsupported_field`, a wrong value with `invalid_request`, both naming the field. `store: true` and tools that run at the provider are refused.
-- **The model:** by its name. It must exist for this organization, not be retired, and be allowed for the project and, for a key limited to some, for the key. A model of another organization is not found, as if it did not exist.
+- **The body:** read only in step 2, after the caller is known, and only up to the limit. NaN, Infinity, a broken character and very deep nesting are refused as not valid JSON, and a value of the wrong kind is refused, as the API file says: `"0.5"` is not a number. A `Gateway-Run-Id` has 1 to 200 letters, as in the body.
+- **The model:** by its name, chosen as the list of models chooses it: two providers may have a model of the same name, so it is one the project and the key may use and that is served here. A name that exists for this organization but is not allowed is `model_not_allowed`; all retired, `model_retired`. A model of another organization is not found, as if it did not exist.
 - **Fitting the request:** the project, or the caller for one call with `gateway.on_mismatch`, chooses to adjust or refuse:
 
   | What | Adjust | Refuse |
   | --- | --- | --- |
-  | Output limit above the model's | Reduced to the model's | `model_mismatch` |
+  | Output limit above the model's, under either of its names | Reduced to the model's | `model_mismatch` |
   | No output limit | The project's standard limit, at most the model's | The same |
   | A reasoning level the model lacks | Lowered to the nearest it has, or removed if it has none; never raised | `model_mismatch` |
   | Tools or images the model cannot take | `model_mismatch` | `model_mismatch` |
-  | An input clearly longer than the model takes | `context_too_long` | `context_too_long` |
+  | An input clearly longer than the model takes: its text in UTF-8, about 4 bytes a token, without pictures, sound or files | `context_too_long` | `context_too_long` |
 
   Every change comes back as a warning. `metadata` and `user` are never sent on, which is a warning too.
 - **Step 3, route:** one connected model of the model: enabled or preview, of an active account with an adapter, taking this format, at a place the region approves. Routes with steps and sharing come in step 1.24.
 - **Step 6, attempt:** the adapter of the account's connection type translates the request; `store: false` is always sent, and nothing of ours (`gateway`, `metadata`, `user`). The call goes only where `llm_shared.provider_route` allows, the same rules as Control's. An account's key is read from the secret store and sent only over https. A provider's answer is read up to 20 MB.
-- **A provider's refusal** becomes one of our errors, without its words: 429 is `provider_busy` with its wait, 404 `model_retired`, 400 `invalid_request`, 408 and 504 `timeout`, and the rest `provider_error`. Retries and fallback come in step 1.24.
+- **A provider's refusal** becomes one of our errors, without its words: 429 is `provider_busy` with its wait, 404 `model_retired`, 400, 413 and 422 `invalid_request`, 408 and 504 `timeout`, and the rest `provider_error`. Retries and fallback come in step 1.24.
+- **An answer that cannot be read** is `provider_error`, which a library does not try again, as the provider may already have charged: one of another shape, token counts that are not whole numbers or do not add up, no token counts at all (so no exact cost), or values that cannot be sent on as JSON. The reply's `usage` is the counts that were priced, never the provider's own object. A finish reason is passed on as the provider gave it, as the format is the same.
 - **Step 7, reply:** the answer, named by the model asked for, with the `gateway` part and the `Gateway-Model` header. The cost is worked out with the one formula in `llm_shared.cost`, at the price in force: the company's contract price, or else the public one, for the connected model's service tier. When a unit has no price, the total is `null` and `is_complete` false: never $0.
 
 ## Settings: from Control to the Gateway

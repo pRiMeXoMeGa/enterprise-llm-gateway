@@ -734,3 +734,187 @@ def test_a_secret_the_store_cannot_give_stops_the_call_without_a_crash(tmp_path:
     with TestClient(app) as client:
         assert error_of(ask(client))[:2] == (503, "no_healthy_route")
     assert provider.sent == []
+
+
+# Found by the review -------------------------------------------------------------------------------------------
+
+
+def test_a_model_name_two_providers_share_is_called_as_it_is_listed(tmp_path: Path) -> None:
+    provider = Provider()
+    hidden, shown = uuid.uuid4(), uuid.uuid4()
+    snap = snapshot("test-model:8010")
+    # Both are named shared-chat; the one with the lower ID is not allowed, the other is and is connected.
+    low, high = sorted([hidden, shown], key=str)
+    snap["models"] += [model(low, "shared-chat", provider="openai"), model(high, "shared-chat")]
+    snap["deployments"].append(deployment(high, "test-chat"))
+    snap["project_models"].append({"project_id": str(PROJECT), "model_id": str(high), "expires_at": None})
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=inside)
+    with TestClient(app) as client:
+        listed = client.get("/v1/models", headers={"Authorization": f"Bearer {KEY}"}).json()["data"]
+        assert "shared-chat" in [m["id"] for m in listed]
+        r = ask(client, model="shared-chat")
+        assert r.status_code == 200, r.text
+        assert r.json()["gateway"]["provider"] == "test-model"
+
+
+def test_the_length_estimate_counts_text_as_written_and_leaves_pictures_out(
+    gateway: tuple[TestClient, Provider],
+) -> None:
+    client, _ = gateway
+    arabic = "مرحبا بكم في " * 2000  # about 26,000 letters: far within 32,000 tokens
+    assert ask(client, messages=[{"role": "user", "content": arabic}]).status_code == 200
+    chinese = "你好" * 11_000  # 66 KB as written: about 16,500 tokens by the estimate
+    assert ask(client, messages=[{"role": "user", "content": chinese}]).status_code == 200
+    picture = "data:image/png;base64," + "A" * 150_000
+    parts = [{"type": "text", "text": "What is this?"}, {"type": "image_url", "image_url": {"url": picture}}]
+    assert ask(client, model="tool-chat", messages=[{"role": "user", "content": parts}]).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi"}],"response_format":{"x":Infinity}}',
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi","extra":NaN}]}',
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi \\ud800"}]}',
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi"}],"response_format":'
+        + b"[" * 200_000
+        + b"]" * 200_000
+        + b"}",
+    ],
+)
+def test_odd_json_from_the_caller_is_refused_not_a_crash(gateway: tuple[TestClient, Provider], body: bytes) -> None:
+    client, provider = gateway
+    r = client.post("/v1/chat/completions", content=body, headers={"Authorization": f"Bearer {KEY}"})
+    assert error_of(r)[:2] == (400, "invalid_request") and r.headers["x-should-retry"] == "false"
+    assert provider.sent == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],'
+        '"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2,"prompt_tokens_details":[1]}}',
+        '{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],'
+        '"usage":{"prompt_tokens":Infinity,"completion_tokens":1,"total_tokens":2}}',
+        '{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop",'
+        '"logprobs":NaN}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}',
+        '{"choices":[{"index":0,"message":{"role":"assistant","content":"ok \\ud83d"},"finish_reason":"stop"}],'
+        '"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}',
+        '{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],'
+        '"usage":{"prompt_tokens":"1200","completion_tokens":300.9,"total_tokens":7}}',
+        '{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}',
+    ],
+)
+def test_an_odd_answer_of_the_provider_is_a_provider_error_not_retried(tmp_path: Path, answer: str) -> None:
+    def odd(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=answer.encode(), headers={"content-type": "application/json"})
+
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(odd),
+        look_up=inside,
+    )
+    with TestClient(app) as client:
+        r = ask(client)
+    assert error_of(r)[:2] == (502, "provider_error") and r.headers["x-should-retry"] == "false"
+
+
+def test_the_usage_in_the_reply_is_the_counts_that_were_priced(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    provider.answer = {
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 99, "extra": "anything"},
+    }
+    assert ask(client).json()["usage"] == {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15,
+        "prompt_tokens_details": {"cached_tokens": 0},
+        "completion_tokens_details": {"reasoning_tokens": 0},
+    }
+
+
+def test_the_body_is_not_read_before_the_caller_is_known(tmp_path: Path) -> None:
+    import asyncio
+
+    from opentelemetry.trace import NoOpTracer
+
+    from llm_gateway.call import Call
+    from llm_gateway.call.check import Checker
+    from llm_gateway.call.identify import Identifier
+    from llm_gateway.errors import GatewayError
+    from llm_gateway.frame import handle, stages
+    from llm_gateway.published import PublishedSettings
+    from llm_gateway.tokens import Tokens
+
+    published = PublishedSettings(Verifier([PUBLIC]), tmp_path / "s", "test")
+    assert published.offer(ORG, to_text(SIGNER.sign(ORG, 1, snapshot("test-model:8010"))))
+
+    async def no_fetch(_: str) -> object:
+        raise AssertionError("no token issuer is asked here")
+
+    steps = stages(Identifier(published, "uae", Tokens(published, [], no_fetch)), check_step=Checker(published).run)
+    read: list[str] = []
+
+    def call_with(key: str) -> Call:
+        call = Call("chat", "r", authorization=f"Bearer {key}", client_ip="10.0.0.5")
+
+        async def body() -> None:
+            read.append(key)
+            call.too_large = True
+
+        call.read_body = body
+        return call
+
+    for key, code in (("gw_uae_made-up", "invalid_key"), (KEY, "request_too_large")):
+        with pytest.raises(GatewayError) as caught:
+            asyncio.run(handle(call_with(key), steps, NoOpTracer()))
+        assert caught.value.code == code
+    assert read == [KEY]  # only the known caller's body was read
+
+
+def test_both_output_limits_are_checked(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    r = ask(client, model="test-small", max_completion_tokens=10, max_tokens=999_999)
+    assert provider.body()["max_tokens"] == 50 and provider.body()["max_completion_tokens"] == 10
+    assert [w["field"] for w in r.json()["gateway"]["warnings"]] == ["max_tokens"]
+    assert error_of(ask(client, OTHER_KEY, model="test-small", max_completion_tokens=10, max_tokens=999_999)) == (
+        400,
+        "model_mismatch",
+        "max_tokens",
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "param"),
+    [
+        ({"stream": "false"}, "stream"),
+        ({"temperature": "0.5"}, "temperature"),
+        ({"messages": [{"role": "user", "content": 5}]}, "messages.0.content"),
+        ({"stop": 5}, "stop"),
+        ({"tool_choice": 5}, "tool_choice"),
+    ],
+)
+def test_values_of_the_wrong_kind_are_refused_by_their_own_field(
+    gateway: tuple[TestClient, Provider], body: dict[str, Any], param: str
+) -> None:
+    client, provider = gateway
+    assert error_of(ask(client, **body)) == (400, "invalid_request", param)
+    assert provider.sent == []
+    assert ask(client, temperature=1).status_code == 200  # a whole number is a number
+
+
+def test_a_finish_reason_is_passed_on_as_the_provider_said_it(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    for reason in ("abort", "function_call", None):
+        provider.answer = {
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": reason}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        }
+        assert ask(client).json()["choices"][0]["finish_reason"] == reason
+
+
+def test_a_run_id_header_that_is_too_long_is_refused_as_in_the_body(gateway: tuple[TestClient, Provider]) -> None:
+    client, _ = gateway
+    assert error_of(ask(client, headers={"Gateway-Run-Id": "x" * 201})) == (400, "invalid_request", "Gateway-Run-Id")
+    assert error_of(ask(client, gateway={"run_id": "x" * 201})) == (400, "invalid_request", "gateway.run_id")

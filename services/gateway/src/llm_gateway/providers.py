@@ -110,5 +110,5 @@ async def _json(answer: httpx.Response) -> object:
             raise GatewayError("provider_error", message="The provider's answer was too large.")
     try:
         return json.loads(kept)
-    except ValueError:
+    except ValueError, RecursionError:
         return None

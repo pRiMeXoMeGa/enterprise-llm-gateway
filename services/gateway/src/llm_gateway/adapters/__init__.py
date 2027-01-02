@@ -13,8 +13,6 @@ from typing import Any, Protocol
 
 from llm_gateway.errors import GatewayError
 
-FINISH_REASONS = ("stop", "length", "tool_calls", "content_filter")
-
 
 @dataclass(frozen=True)
 class Usage:
@@ -36,13 +34,23 @@ class Usage:
             "reasoning_token": Decimal(separate),
         }
 
+    def shown(self) -> dict[str, Any]:
+        """The counts in OpenAI's usage shape, as they were priced."""
+        return {
+            "prompt_tokens": self.input_tokens,
+            "completion_tokens": self.output_tokens,
+            "total_tokens": self.input_tokens + self.output_tokens,
+            "prompt_tokens_details": {"cached_tokens": self.cached_input_tokens},
+            "completion_tokens_details": {"reasoning_tokens": self.reasoning_tokens},
+        }
+
 
 @dataclass(frozen=True)
 class Answer:
     """A provider's reply in our format, without the gateway part. Its content is never logged or traced."""
 
     body: dict[str, Any]
-    usage: Usage | None
+    usage: Usage
     finish_reasons: tuple[str, ...]
 
 
@@ -68,7 +76,7 @@ def error_for(status: int, headers: Mapping[str, str]) -> GatewayError:
         return GatewayError("provider_busy", retry_after=_wait(headers.get("retry-after")))
     if status == 404:
         return GatewayError("model_retired")
-    if status in (400, 413, 422):
+    if status in (400, 413, 422):  # all three say the request was not right
         return GatewayError("invalid_request", message="The provider refused the request as not valid.")
     if status == 408 or status == 504:
         return GatewayError("timeout")
