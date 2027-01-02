@@ -29,10 +29,18 @@ Step 1.19 opened one door: chat. But many newer tools speak OpenAI's Responses f
 - Translation is checked field by field in both directions: tools, pictures, tool results, output limits, reasoning levels and answer formats.
 - The check of the API file passes against the real Gateway, for all five operations.
 - Faults were made on purpose, such as choosing translation when it is not needed, or not checking the kind of vectors. A test caught each one.
+- Each problem the review found has a test that failed before it was fixed.
 
 ## What the review found
 
-To follow.
+The step was reviewed twice. The first look found 8 problems; the second found them all fixed and nothing broken, apart from one small point, also fixed. The most important:
+
+- **A translated answer of an odd shape** came back as the Gateway's own error, which the OpenAI libraries try again, so the provider could be paid twice. Now it is the provider's error, which is not tried again.
+- **A Responses answer that had failed** was passed on as a success, with the provider's own words, and charged. Now it is refused, without its words.
+- **A translated stream that broke after the provider had sent its counts** was priced from an estimate. Now the provider's exact counts are used.
+- **A refusal in a translated stream** was lost. Now the caller gets it.
+- **Tools changed their strictness** in translation, because the two formats have different defaults. Now a chat tool stays not strict, and a Responses tool that leaves it open is named in a warning.
+- Smaller ones: the older name of the output limit was lost in one case; a speaker's name and other small fields were left out without a warning; a function call cut short looked complete; and vectors of the wrong size or kind were accepted.
 
 ## Left open
 

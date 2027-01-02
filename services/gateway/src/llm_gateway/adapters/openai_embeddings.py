@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from llm_gateway.adapters import UNREADABLE, Answer, Piece, Usage, count, error_for, sendable
+from llm_gateway.chat_request import many_inputs
 from llm_gateway.errors import GatewayError
 
 
@@ -23,7 +24,7 @@ class OpenAIEmbeddings:
                 raise ValueError("an answer of another shape")
             vectors = data["data"]
             given = sent["input"]
-            texts = len(given) if isinstance(given, list) and not (given and isinstance(given[0], int)) else 1
+            texts = len(given) if many_inputs(given) else 1
             asked = sent.get("encoding_format") or "float"
             size = sent.get("dimensions")
             if len(vectors) != texts:

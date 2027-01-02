@@ -137,6 +137,11 @@ class EmbeddingRequest(BaseModel):
 type Request = ChatRequest | ResponseRequest | EmbeddingRequest
 
 
+def many_inputs(given: object) -> bool:
+    """Whether the input of embeddings is a list of inputs, not one text or one list of tokens."""
+    return isinstance(given, list) and not (given and isinstance(given[0], int))
+
+
 def read_json(body: bytes) -> object:
     """The body as JSON, refusing what a provider could not be sent: NaN, Infinity and numbers too large to hold, a
     broken character (a lone
