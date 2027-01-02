@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -102,3 +104,40 @@ def test_a_broken_report_does_not_stop_the_others_being_written_down(
         services, lab.database, "select count(*) from ops.gateway_instances where instance_name = %s", [good]
     )
     assert rows == 1
+
+
+def test_a_new_version_waits_for_a_change_to_the_company_instead_of_deadlocking(
+    lab: Lab, services: Services, report: Report
+) -> None:
+    """Found in a fresh copy's logs: the Worker locked the audit log and then the company, while a change to the
+    company's models locked the company and then the audit log. Each waited for the other."""
+    name = "gateway-" + uuid.uuid4().hex[:8]
+    report(name, {"versions": {str(lab.id): 3}, "refused": {}})
+    with services.connect(lab.database[0]) as change, services.connect(lab.database[0]) as look:
+        with change.transaction():
+            change.execute("select from tenancy.organizations where id = %s for update", [lab.id])
+            worker = threading.Thread(target=report, args=(name, {"versions": {str(lab.id): 4}, "refused": {}}))
+            worker.start()
+            for _ in range(100):  # until the Worker waits for a lock
+                waiting = look.execute(
+                    "select count(*) from pg_stat_activity where datname = current_database()"
+                    " and wait_event_type = 'Lock' and pid <> %s",
+                    [change.info.backend_pid],
+                ).fetchone()
+                if waiting and waiting[0]:
+                    break
+                time.sleep(0.05)
+            time.sleep(0.2)
+            change.execute(
+                "insert into ops.audit_events (organization_id, actor_kind, action, is_write, resource_kind)"
+                " values (%s, 'system', 'test.models_changed', true, 'organization')",
+                [lab.id],
+            )
+        worker.join(timeout=30)
+    (version,) = owner_row(
+        services,
+        lab.database,
+        "select settings_version from ops.gateway_instances where instance_name = %s",
+        [name],
+    )
+    assert version == 4

@@ -201,8 +201,27 @@ def database(services: Services, tmp_path_factory: pytest.TempPathFactory) -> It
     try:
         yield name, migrated(services, name, tmp_path_factory.mktemp("logins"))
     finally:
+        forget_published(services, name)
         with services.connect() as c:
             c.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
+
+
+def forget_published(services: Services, name: str) -> None:
+    """Takes the published settings of a test database's organizations out of the shared Valkey, and no others."""
+    from redis import Redis
+
+    from llm_shared.published_settings import INDEX, release_key
+
+    with services.connect(name) as c:
+        orgs = [row[0] for row in c.execute("select id from tenancy.organizations").fetchall()]
+    if not orgs:
+        return
+    r = Redis(host=services.valkey_host, port=services.valkey_port, password=services.valkey_password)
+    try:
+        r.hdel(INDEX, *(str(org) for org in orgs))
+        r.delete(*(release_key(org) for org in orgs))
+    finally:
+        r.close()
 
 
 @pytest.fixture
