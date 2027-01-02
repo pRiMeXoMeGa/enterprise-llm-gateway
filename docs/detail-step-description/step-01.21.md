@@ -59,6 +59,24 @@ would make every call fail.
 - A Foundry resource the region file does not list is never called, not even one with a similar name.
 - A test keeps the formats Control allows and the formats the Gateway speaks the same.
 
+## What the review found
+
+The review found nothing that could send data out of its region, leak a key or crash, and 7 problems, all fixed
+or written down:
+
+- **Control could let a model list a format its account cannot speak,** next to one it can. Its ability test
+  would then have called Anthropic in OpenAI's format, without asking Anthropic to keep the processing in the US.
+  Now every format a model lists must be one its account speaks.
+- **An empty count at the end of a stream wiped out the count from its start,** so the cost could come out too
+  low. Now an empty count keeps the earlier one.
+- **A streamed tool call without arguments** came back empty, where programs expect an empty object. Now it is
+  an empty object, as without streaming.
+- **A conversation Claude refuses,** such as one with an instruction in the middle, went to Claude and came back
+  as a vague error. Now it is refused before it is sent, naming the message.
+- **A speaker's name** was left out without a warning. Now there is one.
+- Written in the Anthropic guide, not changed: the newest Claude models refuse a forced tool and switching
+  thinking off, and a caller cannot yet switch on Claude's prompt cache.
+
 ## Left open
 
 - Testing the abilities of a model that speaks only Claude's format comes in part 2, together with Amazon's

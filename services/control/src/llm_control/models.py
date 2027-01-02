@@ -61,11 +61,11 @@ ABILITIES_PASSED = _invalid(
 MODEL_NOT_ALLOWED = _invalid("model_id", "This organization may not use this model. The platform owner chooses them.")
 NO_MODEL = _invalid("model_id", "There is no such model in the catalog.")
 OTHER_PROVIDER = _invalid("model_id", "This model comes from another provider than the account's.")
-NOT_SPOKEN = _invalid("accepts_formats", "The account cannot speak any of these formats. Choose one it speaks.")
+NOT_SPOKEN = _invalid("accepts_formats", "The account cannot speak one of these formats. Choose only ones it speaks.")
 NOT_TESTABLE_YET = ApiError(
     409,
     "not_ready_yet",
-    "Testing a model that speaks only Anthropic's format comes in a later release. Its abilities come from the"
+    "Testing a model that speaks Anthropic's format comes in a later release. Its abilities come from the"
     " catalog until then.",
 )
 NO_PLACE = _invalid(
@@ -566,8 +566,8 @@ class Models:
         # Only the model the catalog names, so a call never goes to a model that was not allowed or priced.
         if new["provider_model_name"] != model["name"]:
             raise NOT_THIS_MODEL
-        if not set(new["accepts_formats"]) & SPOKEN.get(link.target.connection_type, frozenset()):
-            raise NOT_SPOKEN  # the Gateway would have no way to call it
+        if not set(new["accepts_formats"]) <= SPOKEN.get(link.target.connection_type, frozenset()):
+            raise NOT_SPOKEN  # a call, or an ability test, would go out in a format the account does not speak
         place = tx.row(PLACE_QUERY + " and code = %s", [new["processing_location"]])
         if place is None or (
             new["processing_location"] not in self._region.location_codes()
@@ -702,7 +702,7 @@ class Models:
         assert model is not None
         if row["status"] == "retired":
             raise RETIRED
-        if not set(row["accepts_formats"]) & OPENAI_FORMATS:  # the tests speak OpenAI's formats, for now
+        if not set(row["accepts_formats"]) <= OPENAI_FORMATS:  # the tests speak OpenAI's formats, for now
             raise NOT_TESTABLE_YET
         link = self._providers.connection(org, actor, row["account_id"])
         self._usable(link)

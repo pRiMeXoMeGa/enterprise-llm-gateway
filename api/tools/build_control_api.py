@@ -469,7 +469,7 @@ op("post", O + "/deployments/{deployment_id}/ability-tests", "testAbilities", "T
    notes="Runs one short call for each ability: chat, streaming, tools, images, documents, fixed answer format and thinking levels, or one embedding. "
          "An ability works only when the answer shows the model used it. They are recorded as test calls, not as usage. "
          "An answer that the model no longer exists marks it retired at once, and the account's owner is told by email. "
-         "A model that speaks only Anthropic's format is not tested yet: 409 not_ready_yet.")
+         "A model that speaks Anthropic's format is not tested yet: 409 not_ready_yet.")
 op("get", O + "/locations", "listApprovedLocations", "List the places models may answer from", "models.read", reply=obj(items={"type": "array", "items": ref("Location")}, next_cursor={"type": ["string", "null"]}),
    notes="The places the platform owner approved for the region. A connected model names one of them.")
 op("get", O + "/allowed-models", "listAllowedModels", "List models the organization may use", "models.read", reply="OrganizationModel", paged=True, notes="Set by the platform owner. Deployments and projects stay inside this list.")

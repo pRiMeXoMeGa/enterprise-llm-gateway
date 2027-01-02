@@ -522,3 +522,74 @@ def test_a_stream_to_a_responses_caller_is_translated_as_well(claude: tuple[Test
     assert names[0] == "response.created" and names[-1] == "response.completed"
     last = json.loads(r.text.strip().split("\n")[-1].removeprefix("data: "))
     assert last["response"]["usage"]["input_tokens"] == 1300
+
+
+# Found by the review ------------------------------------------------------------------------------------------
+
+
+def test_a_count_left_empty_at_the_end_of_a_stream_keeps_the_one_from_its_start(
+    claude: tuple[TestClient, Anthropic],
+) -> None:
+    client, provider = claude
+    end = b'{"input_tokens": null, "cache_creation_input_tokens": null, "cache_read_input_tokens": null, '
+    provider.parts = [
+        STREAM.replace(
+            b'{"input_tokens": 1000, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 200, '
+            b'"output_tokens": 300',
+            end + b'"output_tokens": 300',
+        )
+    ]
+    assert end in provider.parts[0]  # type: ignore[operator]
+    parts = [p for p in events(chat(client, stream=True, stream_options={"include_usage": True})) if p != "[DONE]"]
+    assert parts[-1]["usage"]["prompt_tokens"] == 1300
+    assert Decimal(parts[-1]["gateway"]["cost"]["total_usd"]) == COST
+
+
+def test_a_streamed_tool_call_without_arguments_has_an_empty_object_as_without_streaming(
+    claude: tuple[TestClient, Anthropic],
+) -> None:
+    client, provider = claude
+    provider.parts = [
+        STREAM.replace(b'"partial_json": "{\\"currency\\": \\"A"', b'"partial_json": ""').replace(
+            b'"partial_json": "ED\\"}"', b'"partial_json": ""'
+        )
+    ]
+    assert b"currency" not in provider.parts[0].split(b"tool_use")[-1]  # type: ignore[union-attr]
+    parts = [p for p in events(chat(client, stream=True, tools=[TOOL])) if p != "[DONE]"]
+    calls = [t for p in parts for c in p["choices"] for t in c["delta"].get("tool_calls") or []]
+    assert "".join(t["function"].get("arguments") or "" for t in calls) == "{}"
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [
+            {"role": "user", "content": PROMPT},
+            {"role": "assistant", "content": "Made-up answer."},
+            {"role": "system", "content": "Now be brief."},
+            {"role": "user", "content": "And again?"},
+        ],
+        [{"role": "user", "content": PROMPT}, {"role": "assistant", "content": ""}, {"role": "user", "content": "?"}],
+    ],
+)
+def test_a_conversation_claude_would_refuse_is_refused_before_it_is_sent_naming_the_message(
+    claude: tuple[TestClient, Anthropic], messages: list[dict[str, Any]]
+) -> None:
+    client, provider = claude
+    status, code, param = error_of(chat(client, messages=messages))
+    assert (status, code) == (400, "model_mismatch") and param is not None and param.startswith("messages[")
+    assert provider.sent == []
+
+
+def test_a_speakers_name_and_a_refusal_are_left_out_with_a_warning(claude: tuple[TestClient, Anthropic]) -> None:
+    client, provider = claude
+    messages = [
+        {"role": "user", "content": PROMPT, "name": "made_up_person"},
+        {"role": "assistant", "content": "Made-up answer.", "refusal": None},
+        {"role": "assistant", "content": "More.", "refusal": "I cannot."},
+        {"role": "user", "content": "Go on."},
+    ]
+    r = chat(client, messages=messages)
+    assert r.status_code == 200, r.text
+    assert {("value_removed", "messages[0].name"), ("value_removed", "messages[2].refusal")} <= warnings_of(r)
+    assert "made_up_person" not in json.dumps(provider.body())

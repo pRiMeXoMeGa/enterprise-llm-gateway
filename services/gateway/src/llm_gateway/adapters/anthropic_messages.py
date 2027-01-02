@@ -70,6 +70,16 @@ class AnthropicMessages:
         if kind not in (None, "text", "json_schema"):
             raise _mismatch("response_format")  # no way to ask for any JSON without a schema
         kept = {k: v for k, v in sent.items() if k not in NEVER and k != "n"}
+        messages = []
+        for i, message in enumerate(kept.get("messages") or []):
+            if isinstance(message, dict):  # other shapes are refused when the request is made
+                for field in ("name", "refusal"):  # a speaker's name, and a refusal Claude has no place for
+                    if message.get(field) is not None:
+                        notes.append(("value_removed", f"messages[{i}].{field}", None, None))
+                message = {k: v for k, v in message.items() if k not in ("name", "refusal")}
+            messages.append(message)
+        if "messages" in kept:
+            kept["messages"] = messages
         for field in HINTS:
             if kept.get(field) is not None:
                 if not adjust:
@@ -94,14 +104,16 @@ class AnthropicMessages:
             role = message.get("role")
             if role in ("system", "developer"):
                 blocks = _texts(message.get("content"), where)
-                if messages:  # a later instruction keeps its place
-                    messages.append({"role": "system", "content": blocks})
-                else:
-                    system += blocks
+                if messages:  # Claude takes instructions only at the start, or in places not every model takes
+                    raise _mismatch(where)
+                system += blocks
             elif role == "user":
                 _add(messages, "user", _user(message.get("content"), where))
             elif role == "assistant":
-                _add(messages, "assistant", _assistant(message, where))
+                said = _assistant(message, where)
+                if not said:
+                    raise _mismatch(where)  # Claude refuses a turn that says nothing
+                _add(messages, "assistant", said)
             elif role == "tool":
                 result = {"type": "tool_result", "tool_use_id": message.get("tool_call_id")}
                 content = message.get("content")
@@ -192,6 +204,7 @@ class MessagesStream:
         self._id, self._created = "", int(time.time())
         self._start: dict[str, Any] = {}
         self._tools: dict[int, int] = {}  # a block's index, and its place among the tool calls
+        self._argued: set[int] = set()  # the blocks whose tool call got some of its arguments
 
     def piece(self, data: object) -> Piece:
         try:
@@ -224,12 +237,27 @@ class MessagesStream:
                     return self._part([_delta({"content": words})], len(words.encode()))
                 if delta["type"] == "input_json_delta":
                     given = _str(delta["partial_json"])
+                    if given:
+                        self._argued.add(index)
                     call = {"index": self._tools[index], "function": {"arguments": given}}
                     return self._part([_delta({"tool_calls": [call]})], len(given.encode()))
                 return self._part([])  # reasoning, its signature, and citations stay with Anthropic
+            if kind == "content_block_stop":
+                index = count(data["index"])
+                if index in self._tools and index not in self._argued:  # no arguments: an empty object, as Claude's
+                    call = {
+                        "index": self._tools[index],
+                        "function": {"arguments": "{}"},
+                    }  # libraries and a whole answer
+                    return self._part([_delta({"tool_calls": [call]})], 2)
+                return self._part([])
             if kind == "message_delta":
                 finish = _finish(data["delta"].get("stop_reason"))
-                usage = _usage({**self._start, **(data.get("usage") or {})})
+                counts = data.get("usage") or {}
+                if not isinstance(counts, dict):
+                    raise ValueError("usage of another shape")
+                # The last counts win, but one left empty keeps what the start said.
+                usage = _usage({**self._start, **{k: v for k, v in counts.items() if v is not None}})
                 return Piece(self._body([{"index": 0, "delta": {}, "finish_reason": finish}]), usage, 0, last=False)
             if kind == "message_stop":
                 return Piece(self._body([]), None, 0, last=True)

@@ -265,8 +265,9 @@ def test_a_connected_model_takes_only_formats_its_account_can_speak(lab: Lab, fo
     r = lab.deploy(lab.account(), accepts_formats=formats)
     assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_failed"), r.text
     assert r.json()["error"]["param"] == "accepts_formats"
-    made = lab.deploy(lab.account(), accepts_formats=["responses", "messages"])  # one it speaks is enough
-    assert made.status_code == 201, made.text
+    # Every one: a format it cannot speak would let a call, or an ability test, go out in the wrong format.
+    mixed = lab.deploy(lab.account(), accepts_formats=["responses", "messages"])
+    assert (mixed.status_code, mixed.json()["error"]["param"]) == (422, "accepts_formats"), mixed.text
 
 
 # What a model can do --------------------------------------------------------------------------------------------------
@@ -290,8 +291,9 @@ def test_every_ability_is_tested_with_small_real_calls(lab: Lab) -> None:
     assert all(x["started_by"] == lab.admin_id for x in listed)
 
 
-def test_a_model_that_speaks_only_anthropics_format_is_not_tested_yet(
-    lab: Lab, services: Services, database: tuple[str, Path]
+@pytest.mark.parametrize("formats", ["{messages}", "{chat_completions,messages}"])
+def test_a_model_that_speaks_anthropics_format_is_not_tested_yet(
+    lab: Lab, services: Services, database: tuple[str, Path], formats: str
 ) -> None:
     """Claude on Microsoft Foundry, for example. Its tests come with the other formats in part 2 of step 1.21."""
     lab.allow("test-chat")
@@ -299,8 +301,8 @@ def test_a_model_that_speaks_only_anthropics_format_is_not_tested_yet(
     owner_row(  # as a Foundry account would allow: the test model's own account cannot
         services,
         database,
-        "update gateway.deployments set accepts_formats = '{messages}' where id = %s returning id",
-        [made["id"]],
+        "update gateway.deployments set accepts_formats = %s where id = %s returning id",
+        [formats, made["id"]],
     )
     r = lab.admin.post(lab.path + f"/deployments/{made['id']}/ability-tests")
     assert (r.status_code, r.json()["error"]["code"]) == (409, "not_ready_yet"), r.text

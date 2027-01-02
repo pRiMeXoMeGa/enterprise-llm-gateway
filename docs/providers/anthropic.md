@@ -29,7 +29,7 @@ Checked on January 2, 2027. See [What runs inside each region](../architecture/p
 | Works | How |
 | --- | --- |
 | Text, pictures and PDF documents | Pictures as data or as `https` links, documents as data |
-| Tools and their results | Also a forced tool, and one tool at a time |
+| Tools and their results | Also one tool at a time. The newest Claude models refuse a forced tool (`tool_choice` `required` or a named tool); the caller then gets `invalid_request` |
 | Streamed answers | Translated part by part into OpenAI's chat parts |
 | Thinking levels | `reasoning_effort` becomes Anthropic's effort. The thinking itself stays with Anthropic; it is counted and paid, never shown |
 | A fixed answer format | A JSON schema only |
@@ -44,7 +44,11 @@ penalties. These are hints to the model, not part of the answer, so:
 - a project that **refuses changes** gets the request refused with `model_mismatch`, naming the setting.
 
 Always refused, because the answer would not mean the same: several answers at once (`n`), token probabilities
-(`logprobs`), any JSON without a schema, sound and files kept elsewhere.
+(`logprobs`), any JSON without a schema, sound and files kept elsewhere. An instruction in the middle of a
+conversation, and an empty answer in its history, are refused too, naming the message, because Claude refuses
+them.
+
+Left out with a warning: a speaker's `name`, and an earlier answer's `refusal`, which Claude has no place for.
 
 ## Counts and cost
 
@@ -71,6 +75,12 @@ The provider's own words in an error are never passed on: they can repeat the pr
 - The ability test does not work for Claude yet. It comes in part 2 of step 1.21. Until then, its abilities come
   from the catalog.
 - Anthropic's own tools that run at Anthropic, such as web search, are refused, as for every provider in release 1.
+- Claude's prompt cache cannot be switched on by a caller yet, as OpenAI's format has no way to say it. Input
+  written to the cache is still counted and priced when Anthropic reports it.
+- The newest Claude models cannot switch thinking off. Leave `none` out of such a model's thinking levels in the
+  catalog, so the Gateway lowers or refuses it instead of sending it.
+- A Responses request is checked after its translation to chat, so a refusal names the chat field, such as
+  `response_format` for `text.format`.
 
 ## Sources
 

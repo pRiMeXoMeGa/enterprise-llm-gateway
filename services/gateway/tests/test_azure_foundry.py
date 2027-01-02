@@ -30,7 +30,7 @@ from made_up import (
     snapshot,
 )
 from pydantic import SecretStr
-from test_anthropic import MESSAGE, STREAM
+from test_anthropic import IMAGE, MESSAGE, STREAM, TOOL
 from test_responses import answer as a_response
 
 from llm_gateway.adapters.registry import ADAPTERS
@@ -241,3 +241,18 @@ def test_the_gateway_speaks_exactly_the_formats_control_lets_a_connected_model_l
     assert set(ADAPTERS) == set(SPOKEN)
     for connection, spoken in SPOKEN.items():
         assert {a.wire for adapters in ADAPTERS[connection].values() for a in adapters} == spoken, connection
+
+
+@pytest.mark.parametrize(
+    ("name", "path"), [("foundry-gpt", "/openai/v1/chat/completions"), ("foundry-claude", "/anthropic/v1/messages")]
+)
+def test_the_same_request_with_an_image_and_a_tool_reaches_both_makers(
+    foundry: tuple[TestClient, Foundry], name: str, path: str
+) -> None:
+    client, provider = foundry
+    content = [{"type": "text", "text": PROMPT}, {"type": "image_url", "image_url": {"url": IMAGE}}]
+    r = call(client, "/v1/chat/completions", model=name, messages=[{"role": "user", "content": content}], tools=[TOOL])
+    assert r.status_code == 200, r.text
+    assert provider.sent[-1].url.path == path
+    sent = json.dumps(provider.body())
+    assert IMAGE.split(",")[1] in sent and "get_rate" in sent
