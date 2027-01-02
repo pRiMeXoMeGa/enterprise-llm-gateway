@@ -593,3 +593,37 @@ def test_a_speakers_name_and_a_refusal_are_left_out_with_a_warning(claude: tuple
     assert r.status_code == 200, r.text
     assert {("value_removed", "messages[0].name"), ("value_removed", "messages[2].refusal")} <= warnings_of(r)
     assert "made_up_person" not in json.dumps(provider.body())
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        b'"usage": {"output_tokens": null}}',
+        b'"usage": {}}',
+        b'"usage": null}',
+    ],
+)
+def test_a_stream_whose_end_gives_no_output_count_is_the_providers_error(
+    claude: tuple[TestClient, Anthropic], end: bytes
+) -> None:
+    """The count at the start is a placeholder, so the answer could not be priced exactly."""
+    client, provider = claude
+    head, _, tail = STREAM.partition(b'"stop_sequence": null}, ')
+    provider.parts = [head + b'"stop_sequence": null}, ' + end + tail[tail.index(b"\n") :]]
+    assert ended_with(chat(client, stream=True)) == "provider_error"
+
+
+def test_an_earlier_answer_that_was_only_a_refusal_keeps_its_words(claude: tuple[TestClient, Anthropic]) -> None:
+    client, provider = claude
+    messages = [
+        {"role": "user", "content": PROMPT},
+        {"role": "assistant", "content": None, "refusal": "I cannot help with that."},
+        {"role": "user", "content": "Then summarise it in one line."},
+    ]
+    r = chat(client, messages=messages)
+    assert r.status_code == 200, r.text
+    assert provider.body()["messages"][1] == {
+        "role": "assistant",
+        "content": [{"type": "text", "text": "I cannot help with that."}],
+    }
+    assert ("value_replaced", "messages[1].refusal") in warnings_of(r)

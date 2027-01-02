@@ -39,8 +39,10 @@ See [What runs inside each region](../architecture/providers.md#what-runs-inside
 4. The account is tested with one free call that lists the models.
 5. In Foundry, **name each deployment exactly as the model**, which is what Foundry suggests. The Gateway sends
    only names from the catalog, so a call never reaches a model that was not allowed or priced.
-6. Connect each model under the account. Choose its formats: `chat_completions` and `responses` for GPT,
-   `embeddings` for an embedding model, `messages` for Claude. A format the account cannot speak is refused.
+6. Under **Models**, add each model and choose its **maker**: OpenAI for GPT, Anthropic for Claude. A name that
+   starts with `claude` is set to Anthropic at first. An embedding model needs no choice. Through the API, the
+   formats are `chat_completions` and `responses` for GPT, `embeddings` for embeddings and `messages` for Claude;
+   a format the account cannot speak is refused.
 
 ## How the key is sent
 

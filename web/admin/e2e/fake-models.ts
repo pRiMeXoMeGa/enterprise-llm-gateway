@@ -217,6 +217,7 @@ export class FakeModels {
       case "POST /deployments/:id/ability-tests": {
         const found = this.deployments.find((d) => d.id === id);
         if (!found) return fail(404, "not_found");
+        if ((found.accepts_formats as string[]).includes("messages")) return fail(409, "not_ready_yet");
         const model = this.catalog.find((m) => m.id === found.model_id);
         const abilities =
           model?.kind === "embedding"

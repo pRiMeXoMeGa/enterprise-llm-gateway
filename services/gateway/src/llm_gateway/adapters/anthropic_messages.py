@@ -73,9 +73,15 @@ class AnthropicMessages:
         messages = []
         for i, message in enumerate(kept.get("messages") or []):
             if isinstance(message, dict):  # other shapes are refused when the request is made
-                for field in ("name", "refusal"):  # a speaker's name, and a refusal Claude has no place for
-                    if message.get(field) is not None:
-                        notes.append(("value_removed", f"messages[{i}].{field}", None, None))
+                if message.get("name") is not None:  # a speaker's name, which Claude has no place for
+                    notes.append(("value_removed", f"messages[{i}].name", None, None))
+                refusal = message.get("refusal")
+                if refusal is not None:  # Claude has no place for it either: it keeps its words, or goes
+                    if message.get("content") in (None, "", []):
+                        message = {**message, "content": refusal}
+                        notes.append(("value_replaced", f"messages[{i}].refusal", None, "content"))
+                    else:
+                        notes.append(("value_removed", f"messages[{i}].refusal", None, None))
                 message = {k: v for k, v in message.items() if k not in ("name", "refusal")}
             messages.append(message)
         if "messages" in kept:
@@ -256,7 +262,9 @@ class MessagesStream:
                 counts = data.get("usage") or {}
                 if not isinstance(counts, dict):
                     raise ValueError("usage of another shape")
-                # The last counts win, but one left empty keeps what the start said.
+                if counts.get("output_tokens") is None:  # the start's is a placeholder: no exact cost without it
+                    raise ValueError("no output count")
+                # The last counts win, but an input count left empty keeps what the start said.
                 usage = _usage({**self._start, **{k: v for k, v in counts.items() if v is not None}})
                 return Piece(self._body([{"index": 0, "delta": {}, "finish_reason": finish}]), usage, 0, last=False)
             if kind == "message_stop":

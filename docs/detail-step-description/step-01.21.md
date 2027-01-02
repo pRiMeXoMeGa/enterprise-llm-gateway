@@ -61,7 +61,7 @@ would make every call fail.
 
 ## What the review found
 
-The review found nothing that could send data out of its region, leak a key or crash, and 7 problems, all fixed
+The review found nothing that could send data out of its region, leak a key or crash, and 10 problems over two looks, all fixed
 or written down:
 
 - **Control could let a model list a format its account cannot speak,** next to one it can. Its ability test
@@ -74,6 +74,9 @@ or written down:
 - **A conversation Claude refuses,** such as one with an instruction in the middle, went to Claude and came back
   as a vague error. Now it is refused before it is sent, naming the message.
 - **A speaker's name** was left out without a warning. Now there is one.
+- **The website could not connect Claude.** It always asked for OpenAI's chat format. Now an Anthropic account
+  connects in Claude's format by itself, and on Microsoft Foundry the person chooses the maker.
+- **A stream that ended without its output count** was priced with a placeholder. Now it is the provider's error.
 - Written in the Anthropic guide, not changed: the newest Claude models refuse a forced tool and switching
   thinking off, and a caller cannot yet switch on Claude's prompt cache.
 

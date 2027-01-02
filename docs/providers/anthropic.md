@@ -20,8 +20,8 @@ Checked on January 2, 2027. See [What runs inside each region](../architecture/p
    - **Path:** `/v1`
    - **Sign in with:** API key, then paste the key. It goes straight into the vault and is never shown again.
 3. The account is tested with one free call that lists the models. If the key works, the account is switched on.
-4. Connect each model under the account. Use the model's own name, such as `claude-opus-5-6`, the place
-   **Anthropic, processing in the US only**, and the format **messages**.
+4. Under **Models**, add each model the account offers, such as `claude-opus-5-6`, and choose the place
+   **Anthropic, processing in the US only**. It is connected in Anthropic's format by itself.
 5. Give the model an approved price, then switch it on.
 
 ## What works
@@ -48,7 +48,8 @@ Always refused, because the answer would not mean the same: several answers at o
 conversation, and an empty answer in its history, are refused too, naming the message, because Claude refuses
 them.
 
-Left out with a warning: a speaker's `name`, and an earlier answer's `refusal`, which Claude has no place for.
+Left out with a warning: a speaker's `name`, and an earlier answer's `refusal`, which Claude has no place for. An
+earlier answer that was only a refusal keeps its words as the answer's text, also with a warning.
 
 ## Counts and cost
 

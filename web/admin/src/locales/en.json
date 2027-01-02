@@ -984,6 +984,13 @@
       "inUseText": "This model is already connected.",
       "place": "Answers from",
       "placeHint": "Only places approved for the region are listed.",
+      "format": "Maker",
+      "formatHint": "One Microsoft Foundry resource can hold models of several makers. Each is reached in its maker's own way.",
+      "formats": {
+        "openai": "OpenAI, such as GPT",
+        "anthropic": "Anthropic, such as Claude"
+      },
+      "notTestedYet": "Testing what this model can do comes in a later release. Until then, what it can do comes from the catalog.",
       "tried": "We tried what it can do. This took {{seconds}} seconds.",
       "longestFromCatalog": "From the provider's documents",
       "priceTitle": "Price of one million tokens",
