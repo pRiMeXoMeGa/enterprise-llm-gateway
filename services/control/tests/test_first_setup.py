@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from psycopg import sql
 
 from conftest import (
     GOOD,
@@ -23,7 +22,7 @@ from conftest import (
     control_env,
     login_env,
     mails,
-    migrated,
+    new_test_database,
     owner_row,
     sign_in,
     token,
@@ -36,14 +35,8 @@ SETUP = "/api/v1/setup"
 @pytest.fixture
 def database(services: Services, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
     """An empty, up-to-date database for each test, replacing the shared one."""
-    name = "test_" + secrets.token_hex(6)
-    with services.connect() as c:
-        c.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
-    try:
-        yield name, migrated(services, name, tmp_path_factory.mktemp("logins"))
-    finally:
-        with services.connect() as c:
-            c.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
+    with new_test_database(services, tmp_path_factory) as made:
+        yield made
 
 
 def new_link(services: Services, database: tuple[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> int:

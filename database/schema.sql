@@ -1227,6 +1227,10 @@ create function ops.audit_before_insert() returns trigger
 language plpgsql security definer set search_path = pg_catalog, ops as $$
 declare last_position bigint; last_hash bytea;
 begin
+  -- The organization first, then its log: the check of the reference would otherwise wait while holding the log.
+  if new.organization_id is not null then
+    perform from tenancy.organizations where id = new.organization_id for key share;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('audit:' || coalesce(new.organization_id::text,'region'), 0));
   -- "=" and "is null" find the newest entry through the index; "is not distinct from" would read the whole log.
   if new.organization_id is null then

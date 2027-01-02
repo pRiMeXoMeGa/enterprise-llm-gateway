@@ -61,6 +61,8 @@ These hold even if the application has a bug.
 
 The fingerprints reveal an edited or missing entry inside the log, but not entries cut from the end. The newest fingerprint must therefore be copied to separate storage in the same region every hour.
 
+Entries of one log are numbered one after the other, so each new entry waits for the one before. It first locks its organization and only then the log, the same order as every change to an organization. Two changes therefore never wait for each other.
+
 ## Who can read what
 
 Each part of the application signs in with its own database login.

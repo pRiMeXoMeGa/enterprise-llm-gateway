@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from psycopg import sql
 from pydantic import SecretStr
 
 from conftest import (
@@ -36,7 +35,7 @@ from conftest import (
     login_env,
     mails,
     microsoft_settings,
-    migrated,
+    new_test_database,
     owner_row,
     token,
     trial_region,
@@ -64,14 +63,8 @@ CHANGING_READS = {"finishMicrosoftSignIn", "startMicrosoftSignIn"}
 @pytest.fixture
 def database(services: Services, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
     """An empty, up-to-date copy for this test alone, so first setup can be done in it."""
-    name = "test_" + secrets.token_hex(6)
-    with services.connect() as c:
-        c.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
-    try:
-        yield name, migrated(services, name, tmp_path_factory.mktemp("logins"))
-    finally:
-        with services.connect() as c:
-            c.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
+    with new_test_database(services, tmp_path_factory) as made:
+        yield made
 
 
 class Ledger:
