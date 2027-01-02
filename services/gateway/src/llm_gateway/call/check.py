@@ -50,9 +50,11 @@ class Checker:
             raise GatewayError("invalid_request", message="The body must be a JSON object.")
         request = parse_chat(data)
         call.request = request
-        if call.run_id_header is not None:
-            if not 0 < len(call.run_id_header) <= 200:
-                raise GatewayError("invalid_request", message="A run ID has 1 to 200 letters.", param="Gateway-Run-Id")
+        if call.run_id_header:  # an empty one counts as none, as in the body
+            if len(call.run_id_header) > 200:
+                raise GatewayError(
+                    "invalid_request", message="A run ID has at most 200 letters.", param="Gateway-Run-Id"
+                )
             call.run_id = call.run_id_header
         if request.gateway and request.gateway.run_id:
             call.run_id = request.gateway.run_id
@@ -177,7 +179,7 @@ def _text_bytes(value: object) -> int:
     if isinstance(value, str):
         return len(value.encode("utf-8"))
     if isinstance(value, dict):
-        if value.get("type") in MEDIA:
+        if isinstance(value.get("type"), str) and value["type"] in MEDIA:
             return 0
         return sum(_text_bytes(v) for v in value.values())
     if isinstance(value, list):

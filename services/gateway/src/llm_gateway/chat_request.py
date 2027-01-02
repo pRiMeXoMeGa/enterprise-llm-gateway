@@ -96,7 +96,8 @@ class ChatRequest(BaseModel):
 
 
 def read_json(body: bytes) -> object:
-    """The body as JSON, refusing what a provider could not be sent: NaN and Infinity, a broken character (a lone
+    """The body as JSON, refusing what a provider could not be sent: NaN, Infinity and numbers too large to hold, a
+    broken character (a lone
     half of a pair), and nesting so deep that it cannot be read."""
 
     def constant(name: str) -> object:
@@ -104,7 +105,7 @@ def read_json(body: bytes) -> object:
 
     try:
         data = json.loads(body, parse_constant=constant)
-        json.dumps(data, ensure_ascii=False).encode("utf-8")
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")  # also 1e400, read as infinity
     except ValueError, RecursionError:
         raise GatewayError("invalid_request", message="The body is not valid JSON.") from None
     return data
@@ -119,8 +120,9 @@ def parse_chat(data: object) -> ChatRequest:
         return ChatRequest.model_validate(data, strict=True)
     except ValidationError as e:
         problem = e.errors(include_input=False, include_url=False)[0]
-        param = ".".join(str(p) for p in problem["loc"] if not _kind_of_value(p))[:200] or None
-        if problem["type"] == "extra_forbidden" or (param or "").startswith(("store", "tools.")):
+        unknown = problem["type"] == "extra_forbidden"  # its place is the caller's own keys, kept as they are
+        param = ".".join(str(p) for p in problem["loc"] if unknown or not _kind_of_value(p))[:200] or None
+        if unknown or (param or "").startswith(("store", "tools.")):
             raise GatewayError(
                 "unsupported_field", message=f"The field {param} is not supported.", param=param
             ) from None

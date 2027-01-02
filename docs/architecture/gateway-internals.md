@@ -42,7 +42,7 @@ Step 1 of a call, from step 1.18, in `call/identify.py` and `tokens.py`:
 From step 1.19, `POST /v1/chat/completions` answers, in OpenAI's format. Streaming comes in the second part of the step.
 
 - **Step 2, check:** the body must be JSON within the size limit (`MAX_BODY_BYTES`, 20 MB at the start), in the format of the API file. A field that is not listed is refused with `unsupported_field`, a wrong value with `invalid_request`, both naming the field. `store: true` and tools that run at the provider are refused.
-- **The body:** read only in step 2, after the caller is known, and only up to the limit. NaN, Infinity, a broken character and very deep nesting are refused as not valid JSON, and a value of the wrong kind is refused, as the API file says: `"0.5"` is not a number. A `Gateway-Run-Id` has 1 to 200 letters, as in the body.
+- **The body:** read only in step 2, after the caller is known, and only up to the limit. NaN, Infinity, numbers too large to hold, a broken character and very deep nesting are refused as not valid JSON, and a value of the wrong kind is refused, as the API file says: `"0.5"` is not a number. A run ID, in the `Gateway-Run-Id` header or in the body, has at most 200 letters; an empty one counts as none, and one is made.
 - **The model:** by its name, chosen as the list of models chooses it: two providers may have a model of the same name, so it is one the project and the key may use and that is served here. A name that exists for this organization but is not allowed is `model_not_allowed`; all retired, `model_retired`. A model of another organization is not found, as if it did not exist.
 - **Fitting the request:** the project, or the caller for one call with `gateway.on_mismatch`, chooses to adjust or refuse:
 

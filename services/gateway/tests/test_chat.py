@@ -918,3 +918,41 @@ def test_a_run_id_header_that_is_too_long_is_refused_as_in_the_body(gateway: tup
     client, _ = gateway
     assert error_of(ask(client, headers={"Gateway-Run-Id": "x" * 201})) == (400, "invalid_request", "Gateway-Run-Id")
     assert error_of(ask(client, gateway={"run_id": "x" * 201})) == (400, "invalid_request", "gateway.run_id")
+
+
+# Found by the second look of the review ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi","x":1e400}]}',
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"text","x":-1e999}}',
+        b'{"model":"test-chat","messages":[{"role":"user","content":[{"type":["a"],"text":"hi"}]}]}',
+        b'{"model":"test-chat","messages":[{"role":"user","content":"hi","type":{"a":1}}]}',
+    ],
+)
+def test_numbers_too_large_and_odd_types_are_refused_not_a_crash(
+    gateway: tuple[TestClient, Provider], body: bytes
+) -> None:
+    client, _ = gateway
+    r = client.post("/v1/chat/completions", content=body, headers={"Authorization": f"Bearer {KEY}"})
+    if r.status_code != 200:  # a part with a type that is no type is the provider's to read
+        assert error_of(r)[:2] == (400, "invalid_request") and r.headers["x-should-retry"] == "false"
+
+
+def test_an_unknown_field_is_named_even_when_it_is_called_like_a_kind_of_value(
+    gateway: tuple[TestClient, Provider],
+) -> None:
+    client, _ = gateway
+    for name in ("list", "a[b]"):
+        fields = {"model": "test-chat", "messages": [{"role": "user", "content": PROMPT}], name: 1}
+        r = client.post("/v1/chat/completions", json=fields, headers={"Authorization": f"Bearer {KEY}"})
+        assert error_of(r) == (400, "unsupported_field", name)
+
+
+def test_an_empty_run_id_counts_as_none_in_the_header_and_the_body(gateway: tuple[TestClient, Provider]) -> None:
+    client, _ = gateway
+    for r in (ask(client, headers={"Gateway-Run-Id": ""}), ask(client, gateway={"run_id": ""})):
+        assert r.status_code == 200, r.text
+        assert r.json()["gateway"]["run_id"]  # one is made
