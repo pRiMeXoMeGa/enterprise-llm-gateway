@@ -117,3 +117,22 @@ test("a developer makes keys only in their own project; an analyst does not see 
   await expect(page.getByRole("button", { name: en.keys.new })).toHaveCount(0);
   await expect(page.getByRole("link", { name: en.menu.keys })).toHaveCount(0);
 });
+
+test("a developer may name only a team they are in; an admin any team of the project", async ({ page }) => {
+  const teamsOffered = async () => {
+    await page.getByRole("button", { name: en.keys.new }).click();
+    const dialog = page.getByRole("dialog", { name: en.keys.new });
+    await dialog.getByLabel(en.keys.project, { exact: true }).selectOption(FAKE.help);
+    const options = dialog.getByLabel(en.keys.team, { exact: true }).locator("option");
+    await expect(options.first()).toHaveText(en.keys.noTeam);
+    await page.waitForLoadState("networkidle");
+    return options.allTextContents();
+  };
+  const api = await open(page, "member");
+  expect(await teamsOffered()).toEqual([en.keys.noTeam]); // Dana is not in the Search team
+  api.org.teamMembers.push({ team_id: FAKE.search, user_id: FAKE.dana, is_lead: false });
+  await page.reload();
+  expect(await teamsOffered()).toEqual([en.keys.noTeam, "Search team"]);
+  await open(page, "admin");
+  expect(await teamsOffered()).toEqual([en.keys.noTeam, "Search team"]);
+});

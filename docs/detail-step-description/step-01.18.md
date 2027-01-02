@@ -50,7 +50,7 @@ A separate reviewer checked the step and tried to break it. Keeping companies ap
 - **A key of a removed team** went on working and counting for that team. Now it stops.
 - **Buttons for people who may only read.** An auditor saw Replace and Revoke, which would only be refused. Now those buttons show only to people who may use them.
 
-One question is left for the owner: a developer may choose any team of their project for a key, also one they are not in.
+**Decided afterwards by the owner:** a developer may give a key only a team they are in, because the key's usage counts for that team. An admin who manages all keys of a project may still choose any of its teams. The page offers each person only the teams they may choose.
 
 ## Where to find it
 

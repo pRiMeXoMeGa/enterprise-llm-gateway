@@ -1133,7 +1133,7 @@
     "lastUsed": "Last used",
     "notUsed": "Not used yet",
     "team": "Team",
-    "teamHint": "Calls with this key count for this team.",
+    "teamHint": "Calls with this key count for this team. You can choose a team you are in, or any team of a project whose keys you manage.",
     "noTeam": "No team",
     "models": "Models",
     "modelsHint": "Optional. Choose some to limit the key to them. None chosen means every model of the project.",

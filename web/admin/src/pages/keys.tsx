@@ -8,6 +8,7 @@ import {
   type Me,
   type Organization,
   refreshOrg,
+  teamMembersOf,
   useMemberNames,
   useProjects,
   useTeams,
@@ -177,6 +178,7 @@ export function KeysPage({ me, org }: { me: NonNullable<Me>; org: Organization }
       )}
       {making && (
         <NewKey
+          me={me.user.id}
           org={org}
           projects={makeable}
           confirmed={confirmed}
@@ -228,12 +230,14 @@ export function KeysPage({ me, org }: { me: NonNullable<Me>; org: Organization }
 type Confirmed = <T>(change: () => Promise<T>) => Promise<T>;
 
 function NewKey({
+  me,
   org,
   projects,
   confirmed,
   onClose,
   onMade,
 }: {
+  me: string;
   org: Organization;
   projects: { id: string; name: string }[];
   confirmed: Confirmed;
@@ -249,7 +253,22 @@ function NewKey({
   const [addresses, setAddresses] = useState("");
   const [only, setOnly] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
-  const inProject = teams.filter((x) => x.project_id === project && x.status === "active");
+  const active = teams.filter((x) => x.project_id === project && x.status === "active");
+  // Someone who manages only their own keys may name only a team they are in; the server checks it too.
+  const onlyMine = !holds(org, project, "keys.manage");
+  const mine = useQuery({
+    queryKey: ["org", org.id, "my-teams", project, active.map((x) => x.id)],
+    enabled: onlyMine && active.length > 0,
+    queryFn: async () => {
+      const found = await Promise.all(
+        active.map(async (x) =>
+          (await teamMembersOf(org.id, x.id)).some((m) => m.user_id === me) ? x.id : null,
+        ),
+      );
+      return found.filter((id): id is string => id !== null);
+    },
+  });
+  const inProject = onlyMine ? active.filter((x) => mine.data?.includes(x.id)) : active;
   const catalog = useCatalog().data ?? [];
   const projectModels = useQuery({
     queryKey: ["org", org.id, "project-models", project],

@@ -189,6 +189,16 @@ class ApiKeys:
             )
             if team is None:
                 raise _invalid("team_id", "Choose an active team of this project.")
+            # Someone who manages only their own keys may name only a team they are in (the owner's decision of
+            # 2027-01-02): the key's usage counts for that team.
+            if not rights.manages_all(project) and (
+                tx.row(
+                    "select from tenancy.team_members where team_id = %s and user_id = %s",
+                    [fields["team_id"], rights.user_id],
+                )
+                is None
+            ):
+                raise _invalid("team_id", "Choose a team you are in.")
         wanted = fields["model_ids"]
         allowed = tx.rows(
             "select model_id from gateway.project_models where project_id = %s and model_id = any(%s)"
