@@ -136,3 +136,47 @@ test("a developer may name only a team they are in; an admin any team of the pro
   await open(page, "admin");
   expect(await teamsOffered()).toEqual([en.keys.noTeam, "Search team"]);
 });
+
+test("the team list says so when it cannot be read, and waits while it loads", async ({ page }) => {
+  await open(page, "member");
+  let refuse = true;
+  await page.route("**/teams/*/members?**", (route) => {
+    if (!refuse) return route.fallback();
+    return route.fulfill({
+      status: 403, // a refusal is not tried again by itself, so the message shows at once
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { message: "x", type: "x", param: null, code: "unknown", request_id: "r" },
+      }),
+    });
+  });
+  await page.getByRole("button", { name: en.keys.new }).click();
+  const dialog = page.getByRole("dialog", { name: en.keys.new });
+  await dialog.getByLabel(en.keys.project, { exact: true }).selectOption(FAKE.help);
+  await expect(dialog.getByRole("alert")).toContainText(en.states.errorTitle);
+  await expect(dialog.getByLabel(en.keys.team, { exact: true })).toBeDisabled();
+  refuse = false;
+  await dialog.getByRole("button", { name: en.common.tryAgain }).click();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.getByLabel(en.keys.team, { exact: true })).toBeEnabled();
+});
+
+test("replacing a key whose team one has left says what to do", async ({ page }) => {
+  const api = await open(page);
+  api.confirmed = true;
+  await page.route("**/api-keys/*/rotate", (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { message: "x", type: "x", param: null, code: "key_team_left", request_id: "r" },
+      }),
+    }),
+  );
+  const old = page.locator("tr, li").filter({ hasText: "gw_uae_Qx7m", visible: true });
+  await old.getByRole("button", { name: en.keys.rotate }).click();
+  const dialog = page.getByRole("dialog", { name: "Replace Help desk bot" });
+  await field(page, en.keys.overlap).fill("2");
+  await dialog.getByRole("button", { name: en.keys.rotate }).click();
+  await expect(dialog).toContainText(en.errors.key_team_left);
+});

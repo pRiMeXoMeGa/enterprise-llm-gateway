@@ -269,6 +269,7 @@ function NewKey({
     },
   });
   const inProject = onlyMine ? active.filter((x) => mine.data?.includes(x.id)) : active;
+  const teamsWaiting = onlyMine && active.length > 0 && !mine.isSuccess;
   const catalog = useCatalog().data ?? [];
   const projectModels = useQuery({
     queryKey: ["org", org.id, "project-models", project],
@@ -355,7 +356,12 @@ function NewKey({
         </Field>
         <Field label={t("keys.team")} hint={t("keys.teamHint")}>
           {(control) => (
-            <NativeSelect {...control} value={team} onChange={(e) => setTeam(e.target.value)}>
+            <NativeSelect
+              {...control}
+              value={team}
+              disabled={teamsWaiting}
+              onChange={(e) => setTeam(e.target.value)}
+            >
               <option value="">{t("keys.noTeam")}</option>
               {inProject.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -365,6 +371,7 @@ function NewKey({
             </NativeSelect>
           )}
         </Field>
+        {mine.isError && <Failed error={mine.error} onRetry={() => void mine.refetch()} />}
         <Field
           label={t("keys.ends")}
           hint={t("keys.endsHint")}
