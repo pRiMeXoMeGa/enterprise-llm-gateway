@@ -19,6 +19,7 @@ import urllib.request
 import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -195,15 +196,24 @@ type Client = Callable[..., TestClient]
 
 @pytest.fixture(scope="module")
 def database(services: Services, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
+    with new_test_database(services, tmp_path_factory) as made:
+        yield made
+
+
+@contextmanager
+def new_test_database(services: Services, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
+    """An empty, up-to-date database. Afterwards it is dropped, and its published settings leave the shared Valkey."""
     name = "test_" + secrets.token_hex(6)
     with services.connect() as c:
         c.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
     try:
         yield name, migrated(services, name, tmp_path_factory.mktemp("logins"))
     finally:
-        forget_published(services, name)
-        with services.connect() as c:
-            c.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
+        try:
+            forget_published(services, name)
+        finally:
+            with services.connect() as c:
+                c.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
 
 
 def forget_published(services: Services, name: str) -> None:
@@ -213,6 +223,8 @@ def forget_published(services: Services, name: str) -> None:
     from llm_shared.published_settings import INDEX, release_key
 
     with services.connect(name) as c:
+        if c.execute("select to_regclass('tenancy.organizations')").fetchone() == (None,):
+            return  # its migration failed before the tables were made
         orgs = [row[0] for row in c.execute("select id from tenancy.organizations").fetchall()]
     if not orgs:
         return

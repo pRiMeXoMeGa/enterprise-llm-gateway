@@ -127,6 +127,8 @@ def test_a_new_version_waits_for_a_change_to_the_company_instead_of_deadlocking(
                 if waiting and waiting[0]:
                     break
                 time.sleep(0.05)
+            else:
+                pytest.fail("The Worker never waited for the change, so this test proved nothing.")
             time.sleep(0.2)
             change.execute(
                 "insert into ops.audit_events (organization_id, actor_kind, action, is_write, resource_kind)"
