@@ -52,7 +52,12 @@ Part 1 was reviewed three times. The first look found 11 problems and the second
 - **Odd input and odd provider answers crashed** with an error that libraries try again, so one answer could be paid for three times.
 - **The question was read before the key was checked.**
 
-REVIEW_OF_PART_2
+Part 2 was reviewed three times too. The first look found 5 problems, the second 1 more, and the third none. The most important:
+
+- **A caller who left in the middle of a stream did not stop a real provider.** The Gateway cancelled its work twice, and the second cancel kept the connection to the provider from closing, so the model wrote on to its end and the company paid for words nobody read. Now the call is stopped once, and closing cannot be interrupted. A test with a real streaming server as the provider shows it stops at once.
+- **A caller who stopped reading escaped the time limit.** Now the call ends at the limit, and the connection is closed a few seconds later.
+- **A caller who left at the wrong moment could stop the record of the call.** Now the last two steps always run to their end.
+- **With two answers at once,** one answer's words could come out of order, and **looking up the provider's address** did not count within the time limits. Both are fixed.
 
 ## Left open
 
