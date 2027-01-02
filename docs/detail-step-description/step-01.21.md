@@ -1,6 +1,6 @@
 # Step 1.21: The other providers
 
-**Part 1 finished:** January 2, 2027 · **Pull request:** part 1 to come · **Plan:** [release 1, step 1.21](../build-plan/release-1.md#121-the-other-providers)
+**Part 1 finished:** January 2, 2027 · **Pull request:** part 1 [#122](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/122) · **Plan:** [release 1, step 1.21](../build-plan/release-1.md#121-the-other-providers)
 
 This step is large, so it comes in two parts. Part 1 connects Claude from Anthropic, and Microsoft Foundry with a
 key. Part 2 connects Amazon Bedrock and SageMaker, signing in with a cloud identity instead of a key, and a nightly
