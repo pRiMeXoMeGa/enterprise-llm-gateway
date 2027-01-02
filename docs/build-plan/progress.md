@@ -31,7 +31,7 @@ Claude Code ticks a step only after its "Done when" is true and all checks pass.
 - [x] [1.17](release-1.md#117-published-settings-and-the-gateway-frame) Published settings and the Gateway frame · January 1, 2027 · [PR 114](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/114) and [PR 115](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/115)
 - [x] [1.18](release-1.md#118-api-keys-and-tokens) API keys and tokens · January 1, 2027 · [PR 116](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/116)
 - [x] [1.19](release-1.md#119-first-answer-chat-with-streaming) First answer: chat, with streaming · January 2, 2027 · [PR 118](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/118) and [PR 119](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/119)
-- [x] [1.20](release-1.md#120-responses-format-and-embeddings) Responses format and embeddings · January 2, 2027
+- [x] [1.20](release-1.md#120-responses-format-and-embeddings) Responses format and embeddings · January 2, 2027 · [PR 120](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/120)
 - [ ] [1.21](release-1.md#121-the-other-providers) The other providers
 
 **Part D. Control**

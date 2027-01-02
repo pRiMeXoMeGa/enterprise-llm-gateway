@@ -1,6 +1,6 @@
 # Step 1.20: The Responses format and embeddings
 
-**Finished:** January 2, 2027 · **Pull request:** to follow · **Plan:** [release 1, step 1.20](../build-plan/release-1.md#120-responses-format-and-embeddings)
+**Finished:** January 2, 2027 · **Pull request:** [#120](https://github.com/pRiMeXoMeGa/enterprise-llm-gateway/pull/120) · **Plan:** [release 1, step 1.20](../build-plan/release-1.md#120-responses-format-and-embeddings)
 
 ## In one sentence
 
