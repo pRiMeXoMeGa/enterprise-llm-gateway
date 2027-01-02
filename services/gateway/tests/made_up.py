@@ -7,7 +7,7 @@ import base64
 import hashlib
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -33,8 +33,8 @@ PROMPT = "Summarise the made-up contract of Example Trading in three lines."
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def a_key() -> str:
-    return "gw_uae_" + base64.urlsafe_b64encode(uuid.uuid4().bytes * 2).decode().rstrip("=")
+def a_key(region: str = "uae") -> str:
+    return f"gw_{region}_" + base64.urlsafe_b64encode(uuid.uuid4().bytes * 2).decode().rstrip("=")
 
 
 KEY, LIMITED_KEY, OTHER_KEY = a_key(), a_key(), a_key()
@@ -191,19 +191,28 @@ def other_company(host: str) -> dict[str, Any]:
     }
 
 
-def settings(tmp_path: Path, snaps: dict[uuid.UUID, dict[str, Any]], **env: str) -> GatewaySettings:
-    """A Gateway whose disk holds these versions, with a region file that lets it reach 127.0.0.1 as our server."""
+def settings(
+    tmp_path: Path,
+    snaps: dict[uuid.UUID, dict[str, Any]],
+    region: str = "uae",
+    own_file: Callable[[str], str] = lambda text: text,
+    **env: str,
+) -> GatewaySettings:
+    """A Gateway whose disk holds these versions, with a region file that lets it reach 127.0.0.1 as our server.
+    `own_file` changes that file as the owner of a copy may, such as adding the exact address of a resource."""
     published_dir = tmp_path / "settings"
     from llm_gateway.published import PublishedSettings
 
     holding = PublishedSettings(Verifier([PUBLIC]), published_dir, "test")
     for org, snap in snaps.items():
         assert holding.offer(org, to_text(SIGNER.sign(org, 1, snap)))
-    region = tmp_path / "uae.toml"
-    region.write_text(
-        (REGIONS_DIR / "uae.toml")
-        .read_text(encoding="utf-8")
-        .replace('own_server_hosts = ["test-model"]', 'own_server_hosts = ["test-model", "127.0.0.1"]'),
+    region_file = tmp_path / f"{region}.toml"
+    region_file.write_text(
+        own_file(
+            (REGIONS_DIR / f"{region}.toml")
+            .read_text(encoding="utf-8")
+            .replace('own_server_hosts = ["test-model"]', 'own_server_hosts = ["test-model", "127.0.0.1"]')
+        ),
         encoding="utf-8",
     )
     return load(
@@ -216,7 +225,8 @@ def settings(tmp_path: Path, snaps: dict[uuid.UUID, dict[str, Any]], **env: str)
             "VALKEY_HOST": "127.0.0.1",
             "VALKEY_PORT": "1",
             "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", "made-up"),
-            "REGION_FILE": str(region),
+            "REGION": region,
+            "REGION_FILE": str(region_file),
             **env,
         },
     )

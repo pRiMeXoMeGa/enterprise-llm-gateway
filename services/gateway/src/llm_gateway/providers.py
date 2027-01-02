@@ -89,25 +89,30 @@ class Providers:
             raise GatewayError("no_healthy_route")
         return found
 
-    async def post(self, account: dict[str, Any], path: str, body: dict[str, Any], by: float) -> Sent:
-        """A normal answer, read whole by `by`, looking up the provider's address included."""
+    async def post(
+        self, account: dict[str, Any], path: str, body: dict[str, Any], by: float, headers: dict[str, str] | None = None
+    ) -> Sent:
+        """A normal answer, read whole by `by`, looking up the provider's address included. `headers` are the
+        format's own, such as the version of Anthropic's API."""
         try:
             async with asyncio.timeout_at(by):
                 route = await self._route(account)
-                async with self._connect(route, path, body) as answer:
+                async with self._connect(route, path, body, headers) as answer:
                     return Sent(answer.status_code, dict(answer.headers), await _json(answer))
         except TimeoutError:
             raise GatewayError("timeout") from None
         except httpx.HTTPError as e:
             raise _broken(e) from None
 
-    async def open(self, account: dict[str, Any], path: str, body: dict[str, Any], by: float) -> Sent | Events:
+    async def open(
+        self, account: dict[str, Any], path: str, body: dict[str, Any], by: float, headers: dict[str, str] | None = None
+    ) -> Sent | Events:
         """A streamed answer, opened by `by`: its events, or what came back instead of a stream."""
         stack = AsyncExitStack()
         try:
             async with asyncio.timeout_at(by):
                 route = await self._route(account)
-                answer = await stack.enter_async_context(self._connect(route, path, body))
+                answer = await stack.enter_async_context(self._connect(route, path, body, headers))
                 if answer.status_code != 200:
                     async with stack:
                         return Sent(answer.status_code, dict(answer.headers), await _json(answer))
@@ -122,16 +127,18 @@ class Providers:
             raise
         return Events(answer, stack)
 
-    def _connect(self, route: Route, path: str, body: dict[str, Any]) -> _Connection:
-        return _Connection(self._client, route, path, body)
+    def _connect(self, route: Route, path: str, body: dict[str, Any], headers: dict[str, str] | None) -> _Connection:
+        return _Connection(self._client, route, path, body, {**(headers or {}), **route.headers})
 
 
 class _Connection:
     """The answer from the first of the route's addresses that can be reached. Every address was checked, so each may
     be tried in turn, as a name often leads to IPv6 first."""
 
-    def __init__(self, client: httpx.AsyncClient, route: Route, path: str, body: dict[str, Any]) -> None:
-        self._client, self._route, self._path, self._body = client, route, path, body
+    def __init__(
+        self, client: httpx.AsyncClient, route: Route, path: str, body: dict[str, Any], headers: dict[str, str]
+    ) -> None:
+        self._client, self._route, self._path, self._body, self._headers = client, route, path, body, headers
         self._stack = AsyncExitStack()
 
     async def __aenter__(self) -> httpx.Response:
@@ -141,7 +148,7 @@ class _Connection:
                     self._client.stream(
                         "POST",
                         base + self._path,
-                        headers=self._route.headers,
+                        headers=self._headers,
                         extensions=self._route.extensions,
                         json=self._body,
                     )

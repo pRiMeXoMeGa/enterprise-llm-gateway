@@ -14,15 +14,21 @@ from typing import Any
 import httpx
 from pydantic import SecretStr
 
-from llm_shared.provider_route import LookUp, Route, Target, look_up, route_to, sendable
+from llm_shared.provider_route import OPENAI_PATHS, SPOKEN, LookUp, Route, Target, look_up, route_to, sendable
 from llm_shared.region import Region
 
 __all__ = ["READY", "Answer", "LookUp", "ProviderCalls", "Reply", "Target", "sendable"]
 
 log = logging.getLogger(__name__)
 
-# Connections this release can test. The others come with their own formats in step 1.21.
-READY = frozenset({"test_model", "openai", "openai_compatible"})
+# Connections this release can test. Amazon Bedrock and SageMaker come in part 2 of step 1.21.
+READY = frozenset(SPOKEN)
+# The list of models, which costs nothing. Anthropic gives 20 to a page unless asked for more; it has fewer.
+MODELS = {"anthropic": "/models?limit=1000"}
+
+
+def _models_path(connection_type: str) -> str:
+    return OPENAI_PATHS.get(connection_type, "") + MODELS.get(connection_type, "/models")
 
 
 @dataclass(frozen=True)
@@ -90,12 +96,13 @@ class ProviderCalls:
         return self._unreachable(target)
 
     async def test(self, target: Target, secret: SecretStr | None) -> Answer:
-        answer = await self._call(target, secret, "GET", "/models")
+        answer = await self._call(target, secret, "GET", _models_path(target.connection_type))
         return answer if isinstance(answer, Answer) else self._meaning(answer)
 
     async def models(self, target: Target, secret: SecretStr | None) -> list[str] | Answer:
-        """The names of the models the account offers now, as the provider lists them."""
-        answer = await self._call(target, secret, "GET", "/models")
+        """The names of the models the account offers now, as the provider lists them. Microsoft Foundry lists the
+        models it has, not the deployments made from them, so a deployment keeps the model's own name."""
+        answer = await self._call(target, secret, "GET", _models_path(target.connection_type))
         if isinstance(answer, Answer):
             return answer
         if answer.status_code != 200:
@@ -109,7 +116,7 @@ class ProviderCalls:
     async def ask(self, target: Target, secret: SecretStr | None, path: str, body: dict[str, Any]) -> Reply | Answer:
         """One small call, such as a short chat. Returns what came back, and how long it took."""
         started = time.monotonic()
-        answer = await self._call(target, secret, "POST", path, body)
+        answer = await self._call(target, secret, "POST", OPENAI_PATHS.get(target.connection_type, "") + path, body)
         if isinstance(answer, Answer):
             return answer
         took = int((time.monotonic() - started) * 1000)
@@ -130,7 +137,7 @@ class ProviderCalls:
                 try:
                     async with client.stream(
                         "POST",
-                        base + "/chat/completions",
+                        base + OPENAI_PATHS.get(target.connection_type, "") + "/chat/completions",
                         headers=route.headers,
                         extensions=route.extensions,
                         json={**body, "stream": True},

@@ -123,7 +123,8 @@ def test_our_own_server_on_the_private_network_is_called_without_tls_and_without
 def test_a_provider_whose_connection_comes_later_is_not_called() -> None:
     seen, transport = calls(lambda _: httpx.Response(200))
     provider = ProviderCalls(UAE, transport=transport, look_up=names({}))
-    answer = run(provider, Target("anthropic", "api.anthropic.com", "", is_self_hosted=False, plain_http=False))
+    target = Target("bedrock", "bedrock-runtime.us-east-1.amazonaws.com", "", is_self_hosted=False, plain_http=False)
+    answer = run(provider, target)
     assert answer == Answer(False, "Connections to this provider come in a later step.")
     assert seen == []
 
@@ -164,3 +165,48 @@ def test_a_name_the_system_cannot_look_up_is_not_found() -> None:
     _, transport = calls(lambda _: httpx.Response(200))
     provider = ProviderCalls(UAE, transport=transport, look_up=too_long)
     assert run(provider, openai()) == Answer(False, "The name of the server could not be found.")
+
+
+# Anthropic and Microsoft Foundry (step 1.21) --------------------------------------------------------------------
+
+US = load_region("us")
+ANTHROPIC = Target("anthropic", "api.anthropic.com", "/v1", is_self_hosted=False, plain_http=False)
+FOUNDRY_HOST = "example-trading-uae.services.ai.azure.com"  # made up; a copy's owner lists each one exactly
+FOUNDRY = Target("azure_foundry", FOUNDRY_HOST, "", is_self_hosted=False, plain_http=False)
+
+
+def test_anthropic_takes_its_key_in_its_own_header_with_the_api_version() -> None:
+    listed = {"data": [{"type": "model", "id": "claude-opus-5-6"}, {"type": "model", "id": "claude-haiku-5-5"}]}
+    seen, transport = calls(lambda _: httpx.Response(200, json={**listed, "has_more": False}))
+    provider = ProviderCalls(US, transport=transport, look_up=names({"api.anthropic.com": ["160.79.104.10"]}))
+    assert run(provider, ANTHROPIC) == Answer(True, "The provider answered.")
+    assert asyncio.run(provider.models(ANTHROPIC, SECRET)) == ["claude-haiku-5-5", "claude-opus-5-6"]
+    for request in seen:
+        assert request.url.path == "/v1/models" and request.url.params["limit"] == "1000"  # one page of all
+        assert request.headers["x-api-key"] == SECRET.get_secret_value() and "authorization" not in request.headers
+        assert request.headers["anthropic-version"] == "2026-10-21"
+
+
+def test_anthropic_is_not_called_from_a_region_that_does_not_list_it() -> None:
+    seen, transport = calls(lambda _: httpx.Response(200))
+    provider = ProviderCalls(UAE, transport=transport, look_up=names({"api.anthropic.com": ["160.79.104.10"]}))
+    assert run(provider, ANTHROPIC) == Answer(False, "The region does not list this address, so no call goes there.")
+    assert seen == []
+
+
+def test_a_foundry_resource_is_tested_at_its_own_address_with_the_key_in_azures_header() -> None:
+    region = UAE.model_copy(update={"provider_hosts": [*UAE.provider_hosts, FOUNDRY_HOST]})
+    seen, transport = calls(lambda _: httpx.Response(200, json={"object": "list", "data": [{"id": "gpt-5.6"}]}))
+    provider = ProviderCalls(region, transport=transport, look_up=names({FOUNDRY_HOST: [PUBLIC]}))
+    assert run(provider, FOUNDRY) == Answer(True, "The provider answered.")
+    (request,) = seen
+    assert request.url.path == "/openai/v1/models" and "api-version" not in request.url.params
+    assert request.headers["api-key"] == SECRET.get_secret_value() and "authorization" not in request.headers
+    assert request.headers["host"] == FOUNDRY_HOST
+
+
+def test_a_foundry_resource_the_region_does_not_list_exactly_is_never_called() -> None:
+    seen, transport = calls(lambda _: httpx.Response(200))
+    provider = ProviderCalls(UAE, transport=transport, look_up=names({FOUNDRY_HOST: [PUBLIC]}))
+    assert not run(provider, FOUNDRY).is_working
+    assert seen == []

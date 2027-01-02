@@ -9,14 +9,24 @@ it with provider_error, without the provider's words.
 from collections.abc import Mapping
 from typing import Any
 
-from llm_gateway.adapters import UNREADABLE, Answer, Piece, Usage, count, details, error_for, sendable
+from llm_gateway.adapters import UNREADABLE, Answer, Note, Piece, Usage, count, details, error_for, sendable
 from llm_gateway.errors import GatewayError
 
 ENDS = ("response.completed", "response.incomplete")
 
 
 class OpenAIResponses:
-    path = "/responses"
+    wire = "responses"
+
+    def __init__(self, path: str = "/responses") -> None:
+        self.path = path  # after the account's base path
+        self.headers: dict[str, str] = {}
+
+    def fit(self, sent: dict[str, Any], adjust: bool) -> tuple[dict[str, Any], list[Note]]:
+        return sent, []  # the caller's own format: nothing to change
+
+    def reader(self) -> OpenAIResponses:
+        return self  # each part stands on its own
 
     def request(self, given: dict[str, Any], provider_model: str) -> dict[str, Any]:
         return {**given, "model": provider_model, "store": False}

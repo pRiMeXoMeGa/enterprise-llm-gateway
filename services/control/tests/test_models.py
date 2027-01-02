@@ -258,6 +258,17 @@ def test_a_model_in_use_stays_in_the_customers_list(lab: Lab) -> None:
     assert (r.status_code, r.json()["error"]["code"]) == (409, "in_use")
 
 
+@pytest.mark.parametrize("formats", [["messages"], ["converse"]])
+def test_a_connected_model_takes_only_formats_its_account_can_speak(lab: Lab, formats: list[str]) -> None:
+    """Otherwise the Gateway would find no way to call it, and every call would fail."""
+    lab.allow("test-chat")
+    r = lab.deploy(lab.account(), accepts_formats=formats)
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_failed"), r.text
+    assert r.json()["error"]["param"] == "accepts_formats"
+    made = lab.deploy(lab.account(), accepts_formats=["responses", "messages"])  # one it speaks is enough
+    assert made.status_code == 201, made.text
+
+
 # What a model can do --------------------------------------------------------------------------------------------------
 
 
@@ -277,6 +288,23 @@ def test_every_ability_is_tested_with_small_real_calls(lab: Lab) -> None:
     listed = lab.admin.get(lab.path + f"/deployments/{made['id']}/ability-tests").json()["items"]
     assert {x["ability"] for x in listed} == set(results)
     assert all(x["started_by"] == lab.admin_id for x in listed)
+
+
+def test_a_model_that_speaks_only_anthropics_format_is_not_tested_yet(
+    lab: Lab, services: Services, database: tuple[str, Path]
+) -> None:
+    """Claude on Microsoft Foundry, for example. Its tests come with the other formats in part 2 of step 1.21."""
+    lab.allow("test-chat")
+    made = lab.deploy(lab.account()).json()
+    owner_row(  # as a Foundry account would allow: the test model's own account cannot
+        services,
+        database,
+        "update gateway.deployments set accepts_formats = '{messages}' where id = %s returning id",
+        [made["id"]],
+    )
+    r = lab.admin.post(lab.path + f"/deployments/{made['id']}/ability-tests")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "not_ready_yet"), r.text
+    assert lab.admin.get(lab.path + f"/deployments/{made['id']}/ability-tests").json()["items"] == []
 
 
 def test_an_embedding_model_is_tested_as_one(lab: Lab) -> None:

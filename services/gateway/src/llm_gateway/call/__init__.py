@@ -18,7 +18,7 @@ from opentelemetry.trace import NoOpTracer, Tracer
 if TYPE_CHECKING:
     from starlette.responses import Response
 
-    from llm_gateway.adapters import Answer, Piece
+    from llm_gateway.adapters import Adapter, Answer, Piece, Reader
     from llm_gateway.chat_request import Request
     from llm_gateway.pricing import Priced
     from llm_gateway.providers import Events
@@ -61,7 +61,9 @@ class Call:
     model: dict[str, Any] | None = None  # the model asked for, from the published settings
     deployment: dict[str, Any] | None = None  # the connected model chosen in step 3, with its account
     account: dict[str, Any] | None = None
-    speaks: str | None = None  # the format the provider is sent: the caller's own, or the other chat format
+    speaks: str | None = None  # our format the request is in for the adapter: the caller's own, or the other chat
+    adapter: Adapter | None = field(default=None, repr=False)  # what speaks to the provider, chosen in step 3
+    adjust: bool = False  # the project, or the request, allows changes that do not alter the answer's meaning
     warnings: list[dict[str, str | None]] = field(default_factory=list)  # every change made, for the caller
     answer: Answer | None = field(default=None, repr=False)
     cost: Priced | None = None
@@ -72,6 +74,7 @@ class Call:
     # A streamed reply: the provider's parts, opened in step 6 with the first one read, and passed on in step 7.
     events: Events | None = field(default=None, repr=False)
     first_piece: Piece | None = field(default=None, repr=False)
+    reader: Reader | None = field(default=None, repr=False)  # reads the stream's parts, in order
     streaming: asyncio.Event = field(default_factory=asyncio.Event, repr=False)  # the stream can start
     delivered: bool = False  # the caller got the whole reply, so leaving now stops nothing
     stop: Callable[[], None] = field(default=lambda: None, repr=False)  # ends the call when the caller leaves

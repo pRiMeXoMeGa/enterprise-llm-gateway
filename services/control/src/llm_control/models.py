@@ -39,6 +39,7 @@ from llm_shared.cost import money_text
 from llm_shared.errors import ApiError
 from llm_shared.etag import etag_of, require_match
 from llm_shared.pages import Page, cursor_id, decode_cursor, page
+from llm_shared.provider_route import OPENAI_FORMATS, SPOKEN
 from llm_shared.region import TRIAL_LOCATION, Region
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,13 @@ ABILITIES_PASSED = _invalid(
 MODEL_NOT_ALLOWED = _invalid("model_id", "This organization may not use this model. The platform owner chooses them.")
 NO_MODEL = _invalid("model_id", "There is no such model in the catalog.")
 OTHER_PROVIDER = _invalid("model_id", "This model comes from another provider than the account's.")
+NOT_SPOKEN = _invalid("accepts_formats", "The account cannot speak any of these formats. Choose one it speaks.")
+NOT_TESTABLE_YET = ApiError(
+    409,
+    "not_ready_yet",
+    "Testing a model that speaks only Anthropic's format comes in a later release. Its abilities come from the"
+    " catalog until then.",
+)
 NO_PLACE = _invalid(
     "processing_location", "This place is not approved for the region. The platform owner approves places."
 )
@@ -558,6 +566,8 @@ class Models:
         # Only the model the catalog names, so a call never goes to a model that was not allowed or priced.
         if new["provider_model_name"] != model["name"]:
             raise NOT_THIS_MODEL
+        if not set(new["accepts_formats"]) & SPOKEN.get(link.target.connection_type, frozenset()):
+            raise NOT_SPOKEN  # the Gateway would have no way to call it
         place = tx.row(PLACE_QUERY + " and code = %s", [new["processing_location"]])
         if place is None or (
             new["processing_location"] not in self._region.location_codes()
@@ -692,6 +702,8 @@ class Models:
         assert model is not None
         if row["status"] == "retired":
             raise RETIRED
+        if not set(row["accepts_formats"]) & OPENAI_FORMATS:  # the tests speak OpenAI's formats, for now
+            raise NOT_TESTABLE_YET
         link = self._providers.connection(org, actor, row["account_id"])
         self._usable(link)
         return row, model["kind"], link

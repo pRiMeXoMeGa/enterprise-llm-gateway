@@ -183,8 +183,12 @@ def test_an_address_the_region_does_not_list_is_saved_but_switched_off_and_stays
         ({"endpoint_host": "metadata.google.internal"}, "validation_failed"),
         ({"endpoint_host": "ollama/v1"}, "validation_failed"),
         (
-            {"connection_type": "anthropic", "endpoint_host": "api.anthropic.com", "is_self_hosted": False},
-            "not_ready_yet",
+            {
+                "connection_type": "bedrock",
+                "endpoint_host": "bedrock-runtime.us-east-1.amazonaws.com",
+                "is_self_hosted": False,
+            },
+            "not_ready_yet",  # in part 2 of step 1.21
         ),
         (
             {"sign_in_method": "private_network", "is_self_hosted": False, "endpoint_host": "ollama"},
