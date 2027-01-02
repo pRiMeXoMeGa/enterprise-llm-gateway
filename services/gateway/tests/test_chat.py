@@ -1,9 +1,12 @@
-"""Step 1.19, part 1: the first answer. POST /v1/chat/completions in OpenAI's format, through the nine steps.
+"""Step 1.19: the first answers. POST /v1/chat/completions in OpenAI's format, through the nine steps, normal and
+streamed, within the time limits.
 
-A made-up provider (httpx's mock transport) shows exactly what the Gateway sends and how it reads each answer. The
-built-in test model, running for real, shows that the official OpenAI library gets a real answer and its cost.
+A made-up provider (httpx's mock transport) shows exactly what the Gateway sends and how it reads each answer; one
+that streams also pauses as told, and notes when the Gateway hangs up on it. The built-in test model, running for
+real, shows that the official OpenAI library gets a real answer and its cost.
 """
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -11,7 +14,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -25,9 +28,11 @@ import yaml
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from conftest import TestModelServer, write_secret
+from conftest import TestModelServer, _free_port, write_secret
 from llm_gateway.app import create_app
+from llm_gateway.call import Call
 from llm_gateway.chat_request import ChatRequest
+from llm_gateway.limits import TimeLimits
 from llm_gateway.settings import GatewaySettings
 from llm_shared.published_settings import Signer, Verifier, new_key_pair, to_text
 from llm_shared.region import REGIONS_DIR
@@ -601,12 +606,6 @@ def test_an_input_clearly_longer_than_the_model_takes_is_refused(gateway: tuple[
     assert provider.sent == []
 
 
-def test_streaming_is_refused_until_the_second_part_of_this_step(gateway: tuple[TestClient, Provider]) -> None:
-    client, provider = gateway
-    assert error_of(ask(client, stream=True)) == (400, "unsupported_field", "stream")
-    assert provider.sent == []
-
-
 # The provider's answer: its errors become ours, and its words are never passed on ------------------------------
 
 
@@ -680,8 +679,6 @@ def test_the_request_fields_are_those_of_the_api_file() -> None:
 @pytest.fixture
 def real(tmp_path: Path, test_model: TestModelServer) -> Iterator[Callable[..., openai.OpenAI]]:
     """A real Gateway in front of the real test model, as the product runs them."""
-    from conftest import _free_port
-
     port = _free_port()
     s = settings(tmp_path, {ORG: snapshot(f"127.0.0.1:{test_model.port}")})
     server = uvicorn.Server(uvicorn.Config(create_app(s), host="127.0.0.1", port=port, log_level="warning"))
@@ -956,3 +953,381 @@ def test_an_empty_run_id_counts_as_none_in_the_header_and_the_body(gateway: tupl
     for r in (ask(client, headers={"Gateway-Run-Id": ""}), ask(client, gateway={"run_id": ""})):
         assert r.status_code == 200, r.text
         assert r.json()["gateway"]["run_id"]  # one is made
+
+
+# Streamed answers, the time limits, and a caller who leaves (part 2 of step 1.19) -------------------------------
+
+SHORT = TimeLimits(first_part=0.5, silence=0.3, whole=3.0)
+COUNTS = {
+    "prompt_tokens": 1000,
+    "completion_tokens": 300,
+    "total_tokens": 1300,
+    "prompt_tokens_details": {"cached_tokens": 0},
+    "completion_tokens_details": {"reasoning_tokens": 0},
+}
+COST = Decimal(1000) * Decimal("1.00") / 10**6 + Decimal(300) * Decimal("2.00") / 10**6  # test-chat: $1 in, $2 out
+DONE = b"data: [DONE]\n\n"
+
+
+def part(delta: dict[str, Any] | None = None, finish: str | None = None, usage: dict[str, Any] | None = None) -> bytes:
+    body: dict[str, Any] = {
+        "id": "chatcmpl-made-up",
+        "object": "chat.completion.chunk",
+        "created": 1798470000,
+        "model": "name-at-the-provider",
+        "choices": []
+        if delta is None and finish is None
+        else [{"index": 0, "delta": delta or {}, "finish_reason": finish}],
+    }
+    if usage is not None:
+        body["usage"] = usage
+    return b"data: " + json.dumps(body).encode() + b"\n\n"
+
+
+WORDS: list[bytes | float] = [
+    part({"role": "assistant", "content": "Made"}),
+    part({"content": "-up"}),
+    part({"content": " answer."}),
+]
+WHOLE: list[bytes | float] = [*WORDS, part(finish="stop"), part(usage=COUNTS), DONE]
+
+
+class Streamer(Provider):
+    """A made-up provider that also streams. A number in its parts is a pause in seconds."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[bytes | float] = list(WHOLE)
+        self.wait = 0.0  # before the answer starts, also a normal one
+        self.stopped = threading.Event()  # the Gateway hung up before the end
+        self.ended = threading.Event()  # the provider's side of the call is over, one way or the other
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:  # type: ignore[override]
+        try:
+            await asyncio.sleep(self.wait)
+        except asyncio.CancelledError:
+            self.stopped.set()
+            self.ended.set()
+            raise
+        if not json.loads(request.content).get("stream") or self.status != 200:
+            self.ended.set()
+            return super().__call__(request)
+        self.sent.append(request)
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=_Parts(self))
+
+
+class _Parts(httpx.AsyncByteStream):
+    def __init__(self, streamer: Streamer) -> None:
+        self.streamer, self.finished = streamer, False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for p in self.streamer.parts:
+            if isinstance(p, float):
+                await asyncio.sleep(p)
+            else:
+                yield p
+        self.finished = True
+
+    async def aclose(self) -> None:
+        if not self.finished:
+            self.streamer.stopped.set()
+        self.streamer.ended.set()
+
+
+@pytest.fixture
+def streaming(tmp_path: Path) -> Iterator[tuple[TestClient, Streamer]]:
+    streamer = Streamer()
+    streamer.answer = {
+        "id": "chatcmpl-made-up",
+        "object": "chat.completion",
+        "created": 1798470000,
+        "choices": [
+            {"index": 0, "message": {"role": "assistant", "content": "Made-up answer."}, "finish_reason": "stop"}
+        ],
+        "usage": COUNTS,
+    }
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(streamer),
+        look_up=inside,
+        limits=SHORT,
+    )
+    with TestClient(app) as client:
+        yield client, streamer
+
+
+def events(r: Any) -> list[Any]:
+    """What the Gateway streamed: each part as JSON, and "[DONE]" as itself."""
+    assert r.headers["content-type"].startswith("text/event-stream")
+    found: list[Any] = []
+    for event in r.text.split("\n\n"):
+        if event.strip():
+            assert event.startswith("data: "), event
+            data = event.removeprefix("data: ")
+            found.append(data if data == "[DONE]" else json.loads(data))
+    return found
+
+
+# A stream that works -------------------------------------------------------------------------------------------
+
+
+def test_a_stream_is_passed_on_part_by_part_and_its_last_part_carries_the_gateway_part(
+    streaming: tuple[TestClient, Streamer],
+) -> None:
+    client, streamer = streaming
+    r = ask(client, stream=True)
+    assert r.status_code == 200, r.text
+    got = events(r)
+    assert got[-1] == "[DONE]"
+    parts = got[:-1]
+    assert "".join(c["choices"][0]["delta"].get("content", "") for c in parts if c["choices"]) == "Made-up answer."
+    assert all(c["model"] == "test-chat" and c["object"] == "chat.completion.chunk" for c in parts)
+    # Without include_usage, no usage part is sent: the gateway part rides on the last part, with the finish reason.
+    assert all("usage" not in c for c in parts)
+    last = parts[-1]
+    assert last["choices"][0]["finish_reason"] == "stop"
+    g = last["gateway"]
+    assert g["request_id"] == r.headers["x-request-id"] and g["attempts"] == 1 and g["model"] == "test-chat"
+    assert Decimal(g["cost"]["total_usd"]) == COST and g["cost"]["is_complete"] is True
+    assert all("gateway" not in c for c in parts[:-1])
+    assert r.headers["gateway-model"] == "test-chat"
+    sent = streamer.body()
+    assert sent["stream"] is True and sent["stream_options"] == {"include_usage": True} and sent["store"] is False
+
+
+def test_with_include_usage_the_last_part_has_the_priced_counts_and_the_gateway_part(
+    streaming: tuple[TestClient, Streamer],
+) -> None:
+    client, _ = streaming
+    parts = events(ask(client, stream=True, stream_options={"include_usage": True}))[:-1]
+    last = parts[-1]
+    assert last["choices"] == [] and last["usage"]["prompt_tokens"] == 1000 and last["usage"]["total_tokens"] == 1300
+    assert Decimal(last["gateway"]["cost"]["total_usd"]) == COST
+    assert parts[-2]["choices"][0]["finish_reason"] == "stop" and "gateway" not in parts[-2]
+
+
+def test_a_stream_from_a_model_that_cannot_stream_is_always_refused(tmp_path: Path) -> None:
+    snap = snapshot("test-model:8010")
+    snap["models"][0]["supports_streaming"] = False
+    provider = Provider()
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=inside)
+    with TestClient(app) as client:
+        assert error_of(ask(client, stream=True)) == (400, "model_mismatch", "stream")
+        assert provider.sent == []
+        assert ask(client).status_code == 200  # the same model answers normally
+
+
+def test_stream_options_without_a_stream_are_refused(streaming: tuple[TestClient, Streamer]) -> None:
+    client, streamer = streaming
+    assert error_of(ask(client, stream_options={"include_usage": True})) == (400, "invalid_request", "stream_options")
+    assert streamer.sent == []
+
+
+def test_a_providers_refusal_before_the_stream_is_a_normal_error(streaming: tuple[TestClient, Streamer]) -> None:
+    client, streamer = streaming
+    streamer.status, streamer.headers = 429, {"retry-after": "3"}
+    streamer.answer = {"error": {"message": f"Your prompt was: {PROMPT}"}}
+    r = ask(client, stream=True)
+    assert error_of(r)[:2] == (429, "provider_busy") and r.headers["retry-after"] == "3" and PROMPT not in r.text
+
+
+# Streams that go wrong end with the right code -----------------------------------------------------------------
+
+
+def ended_with(r: Any) -> str:
+    """The code of the error part that ends a broken stream. Nothing may follow it, not even [DONE]."""
+    assert r.status_code == 200
+    got = events(r)
+    assert "[DONE]" not in got, got
+    error = got[-1]["error"]
+    assert error["gateway"]["request_id"] == r.headers["x-request-id"] and error["gateway"]["should_retry"] is False
+    assert PROMPT not in r.text
+    code: str = error["code"]
+    return code
+
+
+def test_a_model_that_does_not_start_in_time_is_a_timeout_before_anything_is_sent(
+    streaming: tuple[TestClient, Streamer],
+) -> None:
+    client, streamer = streaming
+    streamer.wait = 2.0
+    assert error_of(ask(client, stream=True))[:2] == (504, "timeout")
+    assert streamer.stopped.wait(2)
+    streamer.stopped.clear()
+    assert error_of(ask(client))[:2] == (504, "timeout")  # a normal answer too: it is its own first part
+    assert streamer.stopped.wait(2)
+
+
+def test_a_stream_that_falls_silent_ends_with_timeout(streaming: tuple[TestClient, Streamer]) -> None:
+    client, streamer = streaming
+    streamer.parts = [*WORDS[:2], 1.5, *WHOLE[2:]]
+    assert ended_with(ask(client, stream=True)) == "timeout"
+    assert streamer.stopped.wait(2)
+
+
+def test_a_stream_that_never_ends_stops_at_the_limit_for_the_whole_request(
+    streaming: tuple[TestClient, Streamer],
+) -> None:
+    client, streamer = streaming
+    streamer.parts = [WORDS[0], *[p for _ in range(40) for p in (0.2, part({"content": "."}))]]  # never done
+    started = time.monotonic()
+    assert ended_with(ask(client, stream=True)) == "timeout"
+    assert time.monotonic() - started < SHORT.whole + 1
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        b"data: this is not JSON\n\n",
+        b'data: {"choices": "not a list"}\n\n',
+        b'data: {"error": {"message": "Your prompt was: ' + PROMPT.encode() + b'"}}\n\n',
+    ],
+)
+def test_a_stream_that_breaks_ends_with_provider_error(streaming: tuple[TestClient, Streamer], broken: bytes) -> None:
+    client, streamer = streaming
+    streamer.parts = [*WORDS, broken, *WHOLE[3:]]
+    assert ended_with(ask(client, stream=True)) == "provider_error"
+
+
+def test_a_stream_that_is_cut_off_ends_with_provider_error(streaming: tuple[TestClient, Streamer]) -> None:
+    client, streamer = streaming
+    streamer.parts = WORDS[:2]  # no finish, no counts, no [DONE]
+    assert ended_with(ask(client, stream=True)) == "provider_error"
+
+
+def test_a_stream_without_token_counts_ends_with_provider_error(streaming: tuple[TestClient, Streamer]) -> None:
+    client, streamer = streaming
+    streamer.parts = [*WORDS, part(finish="stop"), DONE]
+    assert ended_with(ask(client, stream=True)) == "provider_error"
+
+
+# A caller who leaves -------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[str, Streamer, list[Call], threading.Event]]:
+    """A real Gateway server, whose step 9 keeps each call it records."""
+    recorded: list[Call] = []
+    done = threading.Event()
+
+    async def record(call: Call) -> None:
+        recorded.append(call)
+        done.set()
+
+    monkeypatch.setattr("llm_gateway.call.record.run", record)
+    streamer = Streamer()
+    port = _free_port()
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(streamer),
+        look_up=inside,
+        limits=TimeLimits(first_part=5, silence=5, whole=10),
+    )
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    started = time.monotonic()
+    while not server.started:
+        assert time.monotonic() - started < 10
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}/v1/chat/completions", streamer, recorded, done
+    server.should_exit = True
+    thread.join(10)
+
+
+def body(**fields: Any) -> dict[str, Any]:
+    return {"model": "test-chat", "messages": [{"role": "user", "content": PROMPT}], **fields}
+
+
+def test_a_caller_who_leaves_a_stream_stops_the_model_and_what_was_used_is_counted(
+    served: tuple[str, Streamer, list[Call], threading.Event],
+) -> None:
+    url, streamer, recorded, done = served
+    streamer.parts = [*WORDS[:2], 3.0, *WHOLE[2:]]
+    with httpx.stream("POST", url, json=body(stream=True), headers={"Authorization": f"Bearer {KEY}"}) as r:
+        assert r.status_code == 200
+        next(r.iter_bytes())  # the first part arrived; then the caller goes away
+    assert streamer.stopped.wait(2), "the Gateway must hang up on the provider"
+    assert done.wait(5)
+    call = recorded[0]
+    assert call.answer is not None and call.answer.usage.estimated
+    # What was sent on is counted from its text, about 4 bytes a token, as the provider gives no counts then.
+    assert call.answer.usage.output_tokens == 2 and call.answer.usage.input_tokens > 0
+    assert call.cost is not None and call.cost.is_complete is False and call.error is None
+
+
+def test_a_caller_who_leaves_while_waiting_stops_the_model_call(
+    served: tuple[str, Streamer, list[Call], threading.Event],
+) -> None:
+    url, streamer, recorded, done = served
+    streamer.wait = 3.0
+    with pytest.raises(httpx.ReadTimeout):
+        httpx.post(url, json=body(), headers={"Authorization": f"Bearer {KEY}"}, timeout=0.5)
+    assert streamer.stopped.wait(2), "the Gateway must stop waiting for the provider"
+    assert done.wait(5) and recorded[0].error is None and recorded[0].answer is None
+
+
+def test_after_a_stream_ends_the_call_is_recorded_with_its_exact_counts(
+    served: tuple[str, Streamer, list[Call], threading.Event],
+) -> None:
+    url, _, recorded, done = served
+    r = httpx.post(url, json=body(stream=True), headers={"Authorization": f"Bearer {KEY}"})
+    assert r.status_code == 200 and r.text.endswith("data: [DONE]\n\n")
+    assert done.wait(5)
+    call = recorded[0]
+    assert call.answer is not None and not call.answer.usage.estimated and call.answer.usage.output_tokens == 300
+    assert call.cost is not None and call.cost.total_usd == COST
+
+
+# The official library, against the real test model -------------------------------------------------------------
+
+
+def test_the_official_library_streams_an_answer_with_its_exact_cost(real: Callable[..., openai.OpenAI]) -> None:
+    chunks = list(
+        real().chat.completions.create(
+            model="test-small",
+            messages=[{"role": "user", "content": "Hello, test model."}],
+            max_completion_tokens=40,
+            stream=True,
+            stream_options={"include_usage": True},
+        )
+    )
+    text = "".join(c.choices[0].delta.content or "" for c in chunks if c.choices)
+    last = chunks[-1]
+    assert text and last.usage is not None and last.usage.completion_tokens > 0
+    gateway: dict[str, Any] = last.to_dict()["gateway"]  # type: ignore[assignment]
+    expected = (
+        Decimal(last.usage.prompt_tokens) * Decimal("0.10") + Decimal(last.usage.completion_tokens) * Decimal("0.40")
+    ) / 10**6
+    assert Decimal(gateway["cost"]["total_usd"]) == expected and gateway["model"] == "test-small"
+
+
+def test_the_official_library_raises_the_error_that_ends_a_cut_off_stream(real: Callable[..., openai.OpenAI]) -> None:
+    stream = real().chat.completions.create(
+        model="test-chat", messages=[{"role": "user", "content": "Tell me a story [test:cut-off]"}], stream=True
+    )
+    with pytest.raises(openai.APIError) as ended:
+        list(stream)
+    assert ended.value.code == "provider_error"
+
+
+# Time the Gateway adds -----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_the_gateway_adds_under_30_ms_for_95_of_100_calls(streaming: tuple[TestClient, Streamer], stream: bool) -> None:
+    """The made-up provider answers at once, so the whole time of a call is time the Gateway added."""
+    client, _ = streaming
+    for _ in range(20):  # warm up
+        ask(client, stream=stream)
+    took = []
+    for _ in range(100):
+        started = time.perf_counter()
+        r = ask(client, stream=stream)
+        took.append(time.perf_counter() - started)
+        assert r.status_code == 200
+    took.sort()
+    print(f"95% of calls took up to {took[94] * 1000:.1f} ms")
+    assert took[94] < 0.030, f"95% of calls took up to {took[94] * 1000:.1f} ms"

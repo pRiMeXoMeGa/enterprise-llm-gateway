@@ -7,6 +7,7 @@ The body, the request and the answer are kept here for the steps that need them,
 in a trace or logged: a trace gets names, numbers and error codes only.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -17,9 +18,10 @@ from opentelemetry.trace import NoOpTracer, Tracer
 if TYPE_CHECKING:
     from starlette.responses import Response
 
-    from llm_gateway.adapters import Answer
+    from llm_gateway.adapters import Answer, Piece
     from llm_gateway.chat_request import ChatRequest
     from llm_gateway.pricing import Priced
+    from llm_gateway.providers import Events
 
 
 @dataclass(frozen=True)
@@ -64,3 +66,11 @@ class Call:
     cost: Priced | None = None
     response: Response | None = field(default=None, repr=False)  # the reply, made in step 7
     tracer: Tracer = field(default_factory=NoOpTracer, repr=False)  # set by the frame
+    deadline: float = float("inf")  # when the whole request must be over, on the event loop's clock
+    input_estimate: int = 0  # about how many tokens the input has, from step 2
+    # A streamed reply: the provider's parts, opened in step 6 with the first one read, and passed on in step 7.
+    events: Events | None = field(default=None, repr=False)
+    first_piece: Piece | None = field(default=None, repr=False)
+    streaming: asyncio.Event = field(default_factory=asyncio.Event, repr=False)  # the stream can start
+    delivered: bool = False  # the caller got the whole reply, so leaving now stops nothing
+    stop: Callable[[], None] = field(default=lambda: None, repr=False)  # ends the call when the caller leaves

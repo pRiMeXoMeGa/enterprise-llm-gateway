@@ -146,9 +146,10 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q "<title>LLM Gateway</title>"
           code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/stand-ins)"
           [ "$code" = 401 ] || { echo "The list of stand-ins is only for administrators, got $code"; exit 1; }
-      - name: A person without any account gets a made-up answer from the test model
+      # The journey below gets made-up answers from the test model through the Gateway, with a key.
+      - name: The test model has no door of its own on this computer
         run: |
-          curl -fsS http://127.0.0.1:8010/v1/chat/completions -H "Content-Type: application/json" -d '{"model": "test-chat", "messages": [{"role": "user", "content": "Hello"}]}' | grep -q "made-up"
+          if curl -s --max-time 3 http://127.0.0.1:8010/health/ready; then echo "The test model must be reached only through the Gateway"; exit 1; fi
       - name: A person can sign up, confirm the address in the local mailbox, sign in, renew and sign out
         run: |
           site=http://localhost:8080; api=$site/api/v1/auth; email="made-up-ci@northwind.example"; password="quiet-mountain-lakes-at-dawn"

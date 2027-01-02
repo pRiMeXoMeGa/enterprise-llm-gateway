@@ -49,7 +49,7 @@ paths:
                 tags: {platform: legal-portal, api_operation: summarise}
       responses:
         '200':
-          description: The reply. With `stream` set to true, a series of `chat.completion.chunk` events that ends with `[DONE]`.
+          description: The reply. With `stream` set to true, a series of `chat.completion.chunk` events that ends with `[DONE]`. The last one before `[DONE]` carries the `gateway` object. A stream that breaks off after it started ends instead with one event holding an `error` object, in the shape of an error answer.
           headers: &reply_headers
             x-request-id: {$ref: '#/components/headers/RequestId'}
             Gateway-Model: {$ref: '#/components/headers/Model'}
@@ -365,7 +365,7 @@ components:
         stream_options:
           type: object
           properties:
-            include_usage: {type: boolean, description: 'Adds a last chunk with usage and the `gateway` object.'}
+            include_usage: {type: boolean, description: 'Adds a last chunk, with no choices, with usage and the `gateway` object. Without it, the `gateway` object rides on the last chunk with a finish reason.'}
         temperature: &temperature {type: number, minimum: 0, maximum: 2}
         top_p: &top_p {type: number, minimum: 0, maximum: 1}
         max_completion_tokens: {type: integer, minimum: 1}

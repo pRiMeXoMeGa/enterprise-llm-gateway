@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
+import OpenAI from "openai";
 import { codeFor } from "../e2e/totp";
 import en from "../src/locales/en.json" with { type: "json" };
 
@@ -434,11 +435,51 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
     cost: { total_usd: string; is_complete: boolean };
     model: string;
   };
+  const costOf = (input: number, output: number) => {
+    const tenths = BigInt(input) * 1000n + BigInt(output) * 4000n;
+    const rest = (tenths % 10_000_000_000n).toString().padStart(10, "0");
+    return { total_usd: `${tenths / 10_000_000_000n}.${rest}`, is_complete: true };
+  };
   expect(asked.answered && asked.model === "test-small").toBe(true);
-  const tenths = BigInt(asked.prompt_tokens) * 1000n + BigInt(asked.completion_tokens) * 4000n;
-  const whole = tenths / 10_000_000_000n;
-  const rest = (tenths % 10_000_000_000n).toString().padStart(10, "0");
-  expect(asked.cost).toEqual({ total_usd: `${whole}.${rest}`, is_complete: true });
+  expect(asked.cost).toEqual(costOf(asked.prompt_tokens, asked.completion_tokens));
+
+  // The official JavaScript library, as an application would use it, gets the same: normally and streamed.
+  type WithGateway = { gateway?: { cost: unknown; model: string } };
+  const js = new OpenAI({ baseURL: "http://127.0.0.1:8000/v1", apiKey, maxRetries: 0 });
+  const question = {
+    model: "test-small",
+    messages: [{ role: "user" as const, content: "Hello, test model." }],
+  };
+  const reply = await js.chat.completions.create({ ...question, max_completion_tokens: 40 });
+  expect(reply.choices[0]?.message.content).toBeTruthy();
+  expect((reply as WithGateway).gateway?.cost).toEqual(
+    costOf(reply.usage?.prompt_tokens ?? 0, reply.usage?.completion_tokens ?? 0),
+  );
+  const parts = [];
+  for await (const part of await js.chat.completions.create({
+    ...question,
+    max_completion_tokens: 40,
+    stream: true,
+    stream_options: { include_usage: true },
+  })) {
+    parts.push(part);
+  }
+  const last = parts.at(-1);
+  expect(parts.map((p) => p.choices[0]?.delta.content ?? "").join("")).toBeTruthy();
+  expect((last as WithGateway | undefined)?.gateway?.cost).toEqual(
+    costOf(last?.usage?.prompt_tokens ?? 0, last?.usage?.completion_tokens ?? 0),
+  );
+  // A stream that breaks off ends with our error, which the library raises.
+  const cut = await js.chat.completions.create({
+    model: "test-small",
+    messages: [{ role: "user", content: "Tell me a story [test:cut-off]" }],
+    stream: true,
+  });
+  await expect(async () => {
+    for await (const _ of cut) {
+      // read to the end
+    }
+  }).rejects.toMatchObject({ code: "provider_error" });
 
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);

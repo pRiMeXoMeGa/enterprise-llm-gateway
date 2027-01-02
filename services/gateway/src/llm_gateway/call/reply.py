@@ -1,46 +1,143 @@
-"""Step 7 of a call: send the reply, part by part when streaming (streaming from the second part of step 1.19).
+"""Step 7 of a call: send the reply, part by part when streaming.
 
 The reply is the provider's answer in our format, named by the model that was asked for, with the `gateway` part:
 request ID, run ID, model, provider, region, attempts, fallback, the exact cost and every warning.
+
+A stream is passed on part by part as it comes. Its parts with a finish reason wait until the provider's counts
+arrive, so the last part can carry the `gateway` part with the exact cost: the usage part when the caller asked for
+it with include_usage, otherwise the last part with a finish reason. A stream that falls silent, breaks or is cut
+off ends with an error part, the way OpenAI's libraries read one, and no [DONE]. A caller who leaves stops it. When
+a stream ends before the provider's counts, what was used is counted from the text passed on, and the cost is then
+not complete.
 """
 
+import asyncio
+import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Any
 
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
+from llm_gateway.adapters import Answer, Piece, Usage
+from llm_gateway.adapters.registry import ADAPTERS
 from llm_gateway.call import Call
+from llm_gateway.call.check import tokens_in
+from llm_gateway.errors import GatewayError, body_of
+from llm_gateway.limits import START, TimeLimits
 from llm_gateway.pricing import price_in_force, priced
 from llm_gateway.published import PublishedSettings
 
+WAITING = 64  # parts waiting for a slow caller, after which the provider's parts wait too
+NO_COUNTS = "The provider's answer had no token counts, so its cost is unknown."
+
 
 class Replier:
-    def __init__(self, published: PublishedSettings, region: str) -> None:
-        self._published, self._region = published, region
+    def __init__(self, published: PublishedSettings, region: str, limits: TimeLimits = START) -> None:
+        self._published, self._region, self._silence = published, region, limits.silence
 
     async def run(self, call: Call) -> None:
-        if call.answer is None or call.model is None or call.deployment is None or call.caller is None:
+        if call.model is None or call.deployment is None or call.caller is None:
             return
+        if call.events is not None:
+            await self._stream(call)
+        elif call.answer is not None:
+            self._price(call, call.answer.usage)
+            name = call.model["name"]
+            body = {**call.answer.body, "model": name, "gateway": self._gateway(call)}
+            call.response = JSONResponse(body, headers={"Gateway-Model": call.model["name"]})
+
+    def _price(self, call: Call, usage: Usage) -> None:
+        assert call.model is not None and call.deployment is not None and call.caller is not None
         release = self._published.get(call.caller.organization_id)
         snapshot = release.snapshot if release else {}
         lines = price_in_force(snapshot, call.model["id"], call.deployment["service_tier"], datetime.now(UTC))
-        call.cost = priced(lines, call.answer.usage)
-        name = call.model["name"]
-        body = {
-            **call.answer.body,
-            "model": name,
-            "gateway": {
-                "request_id": call.request_id,
-                "run_id": call.run_id,
-                "model": name,
-                "provider": call.model["provider"],
-                "region": self._region,
-                "attempts": call.attempts,
-                "used_fallback": False,
-                "cost": call.cost.shown(),
-                "warnings": call.warnings,
-            },
+        call.cost = priced(lines, usage)
+
+    def _gateway(self, call: Call) -> dict[str, Any]:
+        assert call.model is not None and call.cost is not None
+        return {
+            "request_id": call.request_id,
+            "run_id": call.run_id,
+            "model": call.model["name"],
+            "provider": call.model["provider"],
+            "region": self._region,
+            "attempts": call.attempts,
+            "used_fallback": False,
+            "cost": call.cost.shown(),
+            "warnings": call.warnings,
         }
-        call.response = JSONResponse(body, headers={"Gateway-Model": name})
+
+    async def _stream(self, call: Call) -> None:
+        assert call.events is not None and call.first_piece is not None and call.model is not None
+        assert call.account is not None and call.sent is not None
+        events, adapter, name = call.events, ADAPTERS[call.account["connection_type"]], call.model["name"]
+        with_usage = bool((call.sent.get("stream_options") or {}).get("include_usage"))
+        parts: asyncio.Queue[bytes | None] = asyncio.Queue(WAITING)
+        call.response = StreamingResponse(
+            _send(parts, call),
+            media_type="text/event-stream",
+            headers={"Gateway-Model": name, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+        call.streaming.set()
+        loop = asyncio.get_running_loop()
+        held: list[dict[str, Any]] = []  # parts with a finish reason, until the counts come
+        usage: Usage | None = None
+        text = 0
+        piece: Piece | None = call.first_piece
+        try:
+            while piece is not None:
+                text += piece.text_bytes
+                usage = piece.usage or usage
+                if piece.body["choices"]:
+                    part = {**piece.body, "model": name}
+                    if piece.finished:
+                        held.append(part)
+                    else:
+                        await parts.put(_event(part))
+                data = await events.next(min(loop.time() + self._silence, call.deadline))
+                piece = None if data is None else adapter.piece(data)
+            if usage is None:
+                raise GatewayError("provider_error", message=NO_COUNTS)
+            call.answer = Answer({}, usage, tuple(str(c.get("finish_reason")) for p in held for c in p["choices"]))
+            self._price(call, usage)
+            gateway = self._gateway(call)
+            if with_usage:
+                first = held[0] if held else {**call.first_piece.body, "model": name}
+                held.append({**first, "choices": [], "usage": usage.shown()})
+            elif not held:
+                held.append({**call.first_piece.body, "model": name, "choices": []})
+            held[-1] = {**held[-1], "gateway": gateway}
+            for part in held:
+                await parts.put(_event(part))
+            await parts.put(b"data: [DONE]\n\n")
+            await parts.put(None)
+        except Exception as e:
+            error = e if isinstance(e, GatewayError) else GatewayError("gateway_error")
+            await parts.put(_event(body_of(error, call.request_id)))
+            await parts.put(None)
+            raise
+        finally:
+            await events.aclose()  # before the end, this tells the provider to stop
+            if call.answer is None:
+                counted = usage or Usage(call.input_estimate, 0, tokens_in(text), 0, estimated=True)
+                call.answer = Answer({}, counted, ())
+                self._price(call, counted)
+
+
+def _event(data: dict[str, Any]) -> bytes:
+    return b"data: " + json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n\n"
+
+
+async def _send(parts: asyncio.Queue[bytes | None], call: Call) -> AsyncIterator[bytes]:
+    """What the caller reads. If they leave before the end, the call is stopped, and with it the model."""
+    try:
+        while (part := await parts.get()) is not None:
+            yield part
+        call.delivered = True
+    finally:
+        if not call.delivered:
+            call.stop()
 
 
 async def skip(call: Call) -> None:

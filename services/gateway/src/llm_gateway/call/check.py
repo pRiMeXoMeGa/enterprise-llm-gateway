@@ -58,9 +58,9 @@ class Checker:
             call.run_id = call.run_id_header
         if request.gateway and request.gateway.run_id:
             call.run_id = request.gateway.run_id
-        if request.stream:
+        if request.stream_options is not None and not request.stream:
             raise GatewayError(
-                "unsupported_field", message="Streaming comes in the next part of this step.", param="stream"
+                "invalid_request", message="stream_options is only for a streamed reply.", param="stream_options"
             )
         assert call.caller is not None
         release = self._published.get(call.caller.organization_id)
@@ -123,6 +123,8 @@ def _fitted(
     def mismatch(field: str) -> GatewayError:
         return GatewayError("model_mismatch", param=field)
 
+    if request.stream and not model["supports_streaming"]:
+        raise mismatch("stream")  # never adjusted: a caller who asked for parts cannot read one answer
     if request.tools and not model["supports_tools"]:
         raise mismatch("tools")
     media = set(model["input_media"])
@@ -136,7 +138,8 @@ def _fitted(
         size = _text_bytes(data["messages"])
     except RecursionError:
         raise GatewayError("invalid_request", message="The messages are nested too deeply.", param="messages") from None
-    if model["context_tokens"] and math.ceil(size / BYTES_PER_TOKEN) > model["context_tokens"]:
+    call.input_estimate = tokens_in(size)
+    if model["context_tokens"] and call.input_estimate > model["context_tokens"]:
         raise GatewayError("context_too_long", param="messages")
 
     # Reasoning: lowered to the nearest level the model has, or removed, never raised.
@@ -171,6 +174,11 @@ def _fitted(
         sent["max_completion_tokens"] = used
         call.warnings.append(warning("value_replaced", "max_completion_tokens", None, used))
     return sent
+
+
+def tokens_in(text_bytes: int) -> int:
+    """About how many tokens a text of this many UTF-8 bytes has: a low estimate, of about 4 bytes a token."""
+    return math.ceil(text_bytes / BYTES_PER_TOKEN)
 
 
 def _text_bytes(value: object) -> int:

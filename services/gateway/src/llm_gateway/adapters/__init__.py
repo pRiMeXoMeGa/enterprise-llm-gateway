@@ -2,6 +2,8 @@
 counts and the finish reason, following the rules in docs/architecture/providers.md: same meaning or a clear
 refusal, same token counts, same finish reasons and error codes.
 
+A streamed reply always asks the provider for its token counts, so its cost is exact as well.
+
 The first adapter speaks OpenAI's Chat Completions format: the test model, OpenAI, vLLM and Ollama. The others come
 in step 1.21. An adapter never logs or passes on what a provider wrote: its words could repeat the prompt.
 """
@@ -22,6 +24,8 @@ class Usage:
     cached_input_tokens: int
     output_tokens: int
     reasoning_tokens: int
+    # Counted by the Gateway from the text it passed on, when a stream ended before the provider gave its counts.
+    estimated: bool = False
 
     def quantities(self, priced_units: set[str]) -> dict[str, Decimal]:
         """The units to price. Reasoning has a line of its own only where the price has one."""
@@ -54,6 +58,16 @@ class Answer:
     finish_reasons: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Piece:
+    """One part of a streamed reply in our format, without its usage. Its content is never logged or traced."""
+
+    body: dict[str, Any]  # a chat.completion.chunk, with no choices when the part only had counts
+    usage: Usage | None  # the provider's counts, in the part that has them
+    finished: bool  # a choice ended in this part
+    text_bytes: int  # the UTF-8 bytes of the text it added, to count what was used if the stream ends early
+
+
 class Adapter(Protocol):
     path: str  # after the account's base path, for example /chat/completions
 
@@ -63,6 +77,10 @@ class Adapter(Protocol):
 
     def reply(self, data: object) -> Answer:
         """The provider's answer in our format. Raises provider_error when it cannot be read."""
+        ...
+
+    def piece(self, data: object) -> Piece:
+        """One part of a streamed reply in our format. Raises provider_error when it cannot be read."""
         ...
 
     def error(self, status: int, headers: Mapping[str, str]) -> GatewayError:

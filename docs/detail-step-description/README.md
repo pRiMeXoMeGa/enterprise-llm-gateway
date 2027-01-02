@@ -24,6 +24,7 @@ The [build plan](../build-plan/README.md) says what a step **should** build. The
 | 1.16 | Prices over time, the cost calculator, price files, exchange rates and the cost of our own servers | [step-01.16.md](step-01.16.md) |
 | 1.17 | Settings sent to every copy of the Gateway, signed and checked, and the frame of the Gateway | [step-01.17.md](step-01.17.md) |
 | 1.18 | Keys and tokens for applications, and the list of models a key may use | [step-01.18.md](step-01.18.md) |
+| 1.19 | The first answers from a model, normal and streamed, with their exact cost | [step-01.19.md](step-01.19.md) |
 
 A new file is added at the end of every step, named after the step: `step-01.09.md`, `step-01.10.md` and so on.
 
