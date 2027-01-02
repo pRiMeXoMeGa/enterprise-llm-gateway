@@ -48,7 +48,7 @@ class Attempter:
         by = min(started + self._limits.first_part, call.deadline)
         with attempt(call, call.deployment["id"]) as span:
             if call.sent.get("stream"):
-                opened = await self._providers.open(call.account, adapter.path, body, by, adapter.headers)
+                opened = await self._providers.open(call.account, adapter.path, body, by, adapter)
                 if not isinstance(opened, Events):
                     raise adapter.error(opened.status, opened.headers)
                 try:
@@ -62,7 +62,7 @@ class Attempter:
                     raise
                 call.events = opened
             else:
-                sent = await self._providers.post(call.account, adapter.path, body, by, adapter.headers)
+                sent = await self._providers.post(call.account, adapter.path, body, by, adapter)
                 if sent.status != 200:
                     raise adapter.error(sent.status, sent.headers)
                 call.answer = adapter.reply(sent.data, body)

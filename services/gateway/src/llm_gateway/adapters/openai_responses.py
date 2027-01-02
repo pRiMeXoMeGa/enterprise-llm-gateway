@@ -21,6 +21,7 @@ class OpenAIResponses:
     def __init__(self, path: str = "/responses") -> None:
         self.path = path  # after the account's base path
         self.headers: dict[str, str] = {}
+        self.key_header: str | None = None
 
     def fit(self, sent: dict[str, Any], adjust: bool) -> tuple[dict[str, Any], list[Note]]:
         return sent, []  # the caller's own format: nothing to change

@@ -88,6 +88,7 @@ class Adapter(Protocol):
     wire: str  # the provider's format, as a connected model lists it in accepts_formats
     path: str  # after the account's base path, for example /chat/completions
     headers: dict[str, str]  # sent on every call, besides the key
+    key_header: str | None  # where this format reads the key, when not where its connection does
 
     def fit(self, sent: dict[str, Any], adjust: bool) -> tuple[dict[str, Any], list[Note]]:
         """The request without what the provider cannot take, with a warning for each; or a refusal, when the

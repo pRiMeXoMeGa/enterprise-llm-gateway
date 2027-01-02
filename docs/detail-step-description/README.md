@@ -26,6 +26,7 @@ The [build plan](../build-plan/README.md) says what a step **should** build. The
 | 1.18 | Keys and tokens for applications, and the list of models a key may use | [step-01.18.md](step-01.18.md) |
 | 1.19 | The first answers from a model, normal and streamed, with their exact cost | [step-01.19.md](step-01.19.md) |
 | 1.20 | Answers in OpenAI's newer Responses format, and embeddings, with translation between the two formats | [step-01.20.md](step-01.20.md) |
+| 1.21 | Claude, from Anthropic and from Microsoft Foundry (part 1); Amazon comes in part 2 | [step-01.21.md](step-01.21.md) |
 
 A new file is added at the end of every step, named after the step: `step-01.09.md`, `step-01.10.md` and so on.
 

@@ -41,7 +41,7 @@ source_url = "https://developers.openai.com/api/docs/guides/data-residency"
 code = "anthropic-us"
 description = "Anthropic, processing in the US only (inference_geo us)"
 checked_at = 2027-01-02
-source_url = "https://platform.claude.com/docs/en/build-with-claude/data-residency"
+source_url = "https://platform.claude.com/docs/en/manage-claude/data-residency"
 
 [[approved_locations]]
 code = "aws-us-east-1"

@@ -186,7 +186,8 @@ def test_claude_on_the_same_resource_speaks_anthropics_format(foundry: tuple[Tes
     assert r.status_code == 200, r.text
     sent = provider.sent[-1]
     assert sent.url.path == "/anthropic/v1/messages" and sent.headers["host"] == HOST
-    assert sent.headers["api-key"] == SECRET and "x-api-key" not in sent.headers
+    # Claude reads the key where Anthropic does, GPT where Azure does: the same key, in the header each expects.
+    assert sent.headers["x-api-key"] == SECRET and "api-key" not in sent.headers and "authorization" not in sent.headers
     assert sent.headers["anthropic-version"] == "2026-10-21"
     body = provider.body()
     assert body["model"] == "claude-deployment" and body["max_tokens"] == 500

@@ -55,6 +55,7 @@ class AnthropicMessages:
     def __init__(self, path: str, *, inference_geo: str | None = None) -> None:
         self.path = path  # after the account's base path
         self.headers = {"anthropic-version": ANTHROPIC_VERSION}
+        self.key_header: str | None = "x-api-key"  # at Anthropic, and for Claude on Microsoft Foundry too
         self._geo = inference_geo
 
     def fit(self, sent: dict[str, Any], adjust: bool) -> tuple[dict[str, Any], list[Note]]:
