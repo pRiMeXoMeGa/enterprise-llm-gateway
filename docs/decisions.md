@@ -64,7 +64,7 @@ What has been decided, and what is still open. All decisions below are from Dece
 | Private reports of weaknesses | Switched on in GitHub | [Security](../SECURITY.md) |
 | Local mailbox | Mailpit, in Compose. All mail goes through one SMTP interface | [Contributing](../CONTRIBUTING.md#trying-it-without-any-account) |
 | Local secret store | An encrypted file (AES-256-GCM, with the `cryptography` library). Control writes it, the Gateway only reads it | [Tech stack](architecture/tech-stack.md) |
-| Test model | Its own small service, reachable at port 8010 on the same computer until the Gateway answers in step 1.19 | [Contributing](../CONTRIBUTING.md#trying-it-without-any-account) |
+| Test model | Its own small service, reached only through the Gateway, with a key, since step 1.19 | [Contributing](../CONTRIBUTING.md#trying-it-without-any-account) |
 | Trial notice | Only for administrators: platform owners and people who manage an organization. It shows only the names of the stand-ins, on every page of the frame | [Build plan](build-plan/release-1.md#112-website-foundation-sign-in-and-own-account) |
 | Right-to-left test language | `ar-XB`, made from English when the page loads, with every text wrapped in right-to-left marks. Open any page with `?lang=ar-XB` | [Languages](architecture/languages.md) |
 | What a project admin sees of the organization's people | Names and email addresses of active people, to choose team members. No roles, projects or activity: those stay on the People page, for roles over the whole organization | [Build plan](build-plan/release-1.md#113-pages-for-people-projects-and-settings) |

@@ -14,7 +14,7 @@ You need only Docker. No outside account, and no password to choose: each copy c
 docker compose up --build --wait
 ```
 
-Then open <http://localhost:8080>. A built-in test model gives made-up answers at <http://localhost:8010>, and a local mailbox shows every mail at <http://localhost:8025>. To add the made-up example data: `docker compose run --rm example-data`. To stop: `docker compose down`. To help build it, read [Contributing](CONTRIBUTING.md). To report a weakness, read [Security](SECURITY.md).
+Then open <http://localhost:8080>. A built-in test model gives made-up answers through the Gateway at <http://localhost:8000>, with a key made in the website, and a local mailbox shows every mail at <http://localhost:8025>. To add the made-up example data: `docker compose run --rm example-data`. To stop: `docker compose down`. To help build it, read [Contributing](CONTRIBUTING.md). To report a weakness, read [Security](SECURITY.md).
 
 ## Documents
 

@@ -21,7 +21,6 @@ docker compose down --volumes      # stop, and delete the data and the secrets
 | --- | --- |
 | <http://localhost:8080> | Admin website |
 | <http://localhost:8000> | Gateway, for applications |
-| <http://localhost:8010> | Test model, with made-up answers |
 | <http://localhost:8025> | Local mailbox: every mail the product sends |
 
 All are open only to your own computer. To change a setting, copy `.env.example` to `.env`.
@@ -51,10 +50,11 @@ Three built-in stand-ins replace outside services, so nothing outside this compu
 | Local mailbox | Any mail service, with `MAIL_SERVICE=smtp` |
 | Local secret store: an encrypted file | Azure Key Vault, with `SECRET_STORE=azure_key_vault` (see below) |
 
-Ask the test model directly:
+The test model is reached through the Gateway, like any provider. In the website, let a project use one of its
+models, give that model a price, and make a key for the project. Then ask it, normally or streamed:
 
 ```bash
-curl http://localhost:8010/v1/chat/completions -H "Content-Type: application/json"   -d '{"model": "test-chat", "messages": [{"role": "user", "content": "Hello"}]}'
+curl http://localhost:8000/v1/chat/completions -H "Authorization: Bearer $GATEWAY_KEY" -H "Content-Type: application/json" -d '{"model": "test-small", "messages": [{"role": "user", "content": "Hello"}], "stream": true}'
 ```
 
 The models `test-slow`, `test-busy`, `test-broken`, `test-cut-off` and `test-withdrawn` fail on purpose. So does

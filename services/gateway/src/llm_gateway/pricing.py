@@ -48,4 +48,5 @@ def priced(lines: list[Line] | None, usage: Usage) -> Priced:
     if lines is None:
         return Priced(None, False)
     cost = cost_of(lines, usage.quantities({line.unit for line in lines}))
-    return Priced(cost.total_usd, cost.total_usd is not None)
+    # Counts the Gateway estimated, as a stream ended early, make a cost that is not complete.
+    return Priced(cost.total_usd, cost.total_usd is not None and not usage.estimated)

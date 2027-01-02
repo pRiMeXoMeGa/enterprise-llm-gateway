@@ -10,6 +10,7 @@ happened, but not its words.
 import logging
 import traceback
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -108,7 +109,12 @@ def answer(error: GatewayError, request: Request | None = None, status: int | No
         headers["x-request-id"] = rid  # the middleware did not see this answer, so it cannot add the ID
     if error.retry_after is not None:
         headers["Retry-After"] = str(error.retry_after)
-    body = {
+    return JSONResponse(body_of(error, rid), status_code=status or error.known.status, headers=headers)
+
+
+def body_of(error: GatewayError, rid: str) -> dict[str, Any]:
+    """The error as OpenAI's libraries read it: as an answer, or as the last part of a stream that broke off."""
+    return {
         "error": {
             "message": error.message,
             "type": error.known.type,
@@ -117,7 +123,6 @@ def answer(error: GatewayError, request: Request | None = None, status: int | No
             "gateway": {"request_id": rid, "should_retry": error.known.retry},
         }
     }
-    return JSONResponse(body, status_code=status or error.known.status, headers=headers)
 
 
 def log_crash(what: str, error: BaseException) -> None:

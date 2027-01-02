@@ -191,6 +191,7 @@ services:
       valkey: { condition: service_healthy }
 
   # The built-in test model: made-up answers in OpenAI's formats, for trying the product without an account.
+  # It has no port on this computer: like any provider, it is reached through the Gateway, with a key.
   test-model:
     <<: *service
     build: { context: ., dockerfile: services/test-model/Dockerfile }
@@ -199,7 +200,6 @@ services:
     environment:
       <<: *settings
       ALLOW_TRIAL_PARTS_IN_PRODUCTION: ${ALLOW_TRIAL_PARTS_IN_PRODUCTION:-false}
-    ports: ["127.0.0.1:${TEST_MODEL_PORT:-8010}:8010"]
     healthcheck:
       <<: *ready
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health/ready', timeout=3)"]
