@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from starlette.responses import Response
 
     from llm_gateway.adapters import Answer, Piece
-    from llm_gateway.chat_request import ChatRequest
+    from llm_gateway.chat_request import Request
     from llm_gateway.pricing import Priced
     from llm_gateway.providers import Events
 
@@ -56,11 +56,12 @@ class Call:
     too_large: bool = False  # the body passed the size limit, so it was not read to its end
     run_id: str = ""  # from the Gateway-Run-Id header, the request, or made here
     run_id_header: str | None = None  # as sent, checked in step 2
-    request: ChatRequest | None = field(default=None, repr=False)  # checked in step 2
+    request: Request | None = field(default=None, repr=False)  # checked in step 2
     sent: dict[str, Any] | None = field(default=None, repr=False)  # what goes to the model, after the checks
     model: dict[str, Any] | None = None  # the model asked for, from the published settings
     deployment: dict[str, Any] | None = None  # the connected model chosen in step 3, with its account
     account: dict[str, Any] | None = None
+    speaks: str | None = None  # the format the provider is sent: the caller's own, or the other chat format
     warnings: list[dict[str, str | None]] = field(default_factory=list)  # every change made, for the caller
     answer: Answer | None = field(default=None, repr=False)
     cost: Priced | None = None

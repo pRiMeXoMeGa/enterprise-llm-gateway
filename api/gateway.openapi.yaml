@@ -114,7 +114,7 @@ paths:
                 tags: {platform: legal-portal, api_operation: summarise}
       responses:
         '200':
-          description: The reply. With `stream` set to true, a series of `response.*` events. The final event carries the `gateway` object.
+          description: The reply. With `stream` set to true, a series of `response.*` events. The final event carries the `gateway` object. A stream that goes wrong ends with an `error` event that also holds the usual `error` object.
           headers: *reply_headers
           content:
             application/json:
@@ -339,7 +339,7 @@ components:
             type: object
             required: [code]
             properties:
-              code: {type: string, enum: [value_reduced, value_removed, value_replaced, format_converted, model_retiring, tag_missing, tag_unreviewed, budget_near_limit]}
+              code: {type: string, enum: [value_reduced, value_removed, value_replaced, format_converted, model_retiring, tag_missing, tag_unreviewed, budget_near_limit], description: 'format_converted: the provider speaks only the other chat format, so the request and the reply were translated; asked_for and used name the two formats.'}
               field: {type: [string, 'null']}
               asked_for: {type: [string, 'null']}
               used: {type: [string, 'null']}
@@ -455,7 +455,7 @@ components:
       required: [model, input]
       properties:
         model: *model_name
-        input: {type: [string, array], description: 'One text, a list of texts, or token lists.'}
+        input: {type: [string, array], description: 'One text, a list of texts, one list of tokens, or lists of tokens.'}
         dimensions: {type: integer, minimum: 1}
         encoding_format: {type: string, enum: [float, base64], default: float}
         user: *not_sent
