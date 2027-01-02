@@ -7,18 +7,21 @@ A stream is passed on part by part as it comes. The choices that end in a part w
 arrive, so the last part can carry the `gateway` part with the exact cost: the usage part when the caller asked for
 it with include_usage, otherwise the last part with a finish reason. A stream that falls silent, breaks or is cut
 off ends with an error part, the way OpenAI's libraries read one, and no [DONE]; so does one whose caller stops
-reading until the end of the whole request. A caller who leaves stops it. When
+reading until the end of the whole request, and a few seconds later its connection is closed. A caller who leaves
+stops it. When
 a stream ends before the provider's counts, what was used is counted from the text passed on, and the cost is then
 not complete.
 """
 
 import asyncio
+import contextlib
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from llm_gateway.adapters import Answer, Piece, Usage
 from llm_gateway.adapters.registry import ADAPTERS
@@ -30,6 +33,7 @@ from llm_gateway.pricing import price_in_force, priced
 from llm_gateway.published import PublishedSettings
 
 WAITING = 64  # parts waiting for a slow caller, after which the provider's parts wait too
+STREAM_GRACE = 5.0  # seconds after the whole request's end, for the last part to reach the caller
 NO_COUNTS = "The provider's answer had no token counts, so its cost is unknown."
 
 
@@ -75,7 +79,8 @@ class Replier:
         events, adapter, name = call.events, ADAPTERS[call.account["connection_type"]], call.model["name"]
         with_usage = bool((call.sent.get("stream_options") or {}).get("include_usage"))
         pipe = Pipe(call.deadline)
-        call.response = StreamingResponse(
+        call.response = Timed(
+            call.deadline + STREAM_GRACE,
             _send(pipe, call),
             media_type="text/event-stream",
             headers={"Gateway-Model": name, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -123,6 +128,20 @@ class Replier:
                 call.answer = Answer({}, counted, ())
                 self._price(call, counted)
             await events.aclose()  # before the end, this tells the provider to stop
+
+
+class Timed(StreamingResponse):
+    """A stream that ends by `until`, also when its caller keeps the connection open without reading: the server then
+    closes the connection, so nothing stays held for them."""
+
+    def __init__(self, until: float, content: AsyncIterator[bytes], **given: Any) -> None:
+        super().__init__(content, **given)
+        self._until = until
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout_at(self._until):
+                await super().__call__(scope, receive, send)
 
 
 class Pipe:

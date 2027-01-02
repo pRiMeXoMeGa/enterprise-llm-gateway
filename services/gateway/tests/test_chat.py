@@ -32,6 +32,7 @@ from pydantic import SecretStr
 from conftest import TestModelServer, _free_port, write_secret
 from llm_gateway.app import create_app
 from llm_gateway.call import Call
+from llm_gateway.call.reply import STREAM_GRACE
 from llm_gateway.chat_request import ChatRequest
 from llm_gateway.limits import TimeLimits
 from llm_gateway.settings import GatewaySettings
@@ -1410,11 +1411,17 @@ def test_a_caller_who_stops_reading_still_ends_at_the_limit_for_the_whole_reques
     )
     with running(app) as url:
         headers = {"Authorization": f"Bearer {KEY}"}
+        asked = time.monotonic()
         with httpx.stream("POST", f"{url}/v1/chat/completions", json=body(stream=True), headers=headers) as r:
             reading = r.iter_bytes()  # kept, as a reader thrown away closes the connection
             next(reading)  # and then no more reading, while the connection stays open
             assert done.wait(6), "the call must end at its limit, also for a caller who does not read"
             assert streamer.stopped.is_set() and recorded[0].error == "timeout"
+            # Soon after, the connection itself is closed, so a caller who never reads holds nothing.
+            time.sleep(2 + STREAM_GRACE + 1 - (time.monotonic() - asked))
+            with pytest.raises(httpx.HTTPError):
+                for _ in reading:
+                    pass
 
 
 def test_a_caller_who_leaves_while_the_call_is_recorded_does_not_stop_the_record(
