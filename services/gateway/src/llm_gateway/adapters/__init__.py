@@ -1,0 +1,83 @@
+"""Adapters: one for each format a provider speaks. Each translates the request, the reply, the errors, the token
+counts and the finish reason, following the rules in docs/architecture/providers.md: same meaning or a clear
+refusal, same token counts, same finish reasons and error codes.
+
+The first adapter speaks OpenAI's Chat Completions format: the test model, OpenAI, vLLM and Ollama. The others come
+in step 1.21. An adapter never logs or passes on what a provider wrote: its words could repeat the prompt.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Protocol
+
+from llm_gateway.errors import GatewayError
+
+FINISH_REASONS = ("stop", "length", "tool_calls", "content_filter")
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Token counts as the Gateway keeps them: input includes cached input, output includes reasoning."""
+
+    input_tokens: int
+    cached_input_tokens: int
+    output_tokens: int
+    reasoning_tokens: int
+
+    def quantities(self, priced_units: set[str]) -> dict[str, Decimal]:
+        """The units to price. Reasoning has a line of its own only where the price has one."""
+        fresh = self.input_tokens - self.cached_input_tokens
+        separate = self.reasoning_tokens if "reasoning_token" in priced_units else 0
+        return {
+            "input_token": Decimal(fresh),
+            "cached_input_token": Decimal(self.cached_input_tokens),
+            "output_token": Decimal(self.output_tokens - separate),
+            "reasoning_token": Decimal(separate),
+        }
+
+
+@dataclass(frozen=True)
+class Answer:
+    """A provider's reply in our format, without the gateway part. Its content is never logged or traced."""
+
+    body: dict[str, Any]
+    usage: Usage | None
+    finish_reasons: tuple[str, ...]
+
+
+class Adapter(Protocol):
+    path: str  # after the account's base path, for example /chat/completions
+
+    def request(self, chat: dict[str, Any], provider_model: str) -> dict[str, Any]:
+        """The body to send, in the provider's format, with provider-side storage switched off."""
+        ...
+
+    def reply(self, data: object) -> Answer:
+        """The provider's answer in our format. Raises provider_error when it cannot be read."""
+        ...
+
+    def error(self, status: int, headers: Mapping[str, str]) -> GatewayError:
+        """One of our errors for a refusal of the provider. Never its words."""
+        ...
+
+
+def error_for(status: int, headers: Mapping[str, str]) -> GatewayError:
+    """The usual meaning of a provider's status code, as docs/architecture/gateway-internals.md lists it."""
+    if status == 429:
+        return GatewayError("provider_busy", retry_after=_wait(headers.get("retry-after")))
+    if status == 404:
+        return GatewayError("model_retired")
+    if status in (400, 413, 422):
+        return GatewayError("invalid_request", message="The provider refused the request as not valid.")
+    if status == 408 or status == 504:
+        return GatewayError("timeout")
+    return GatewayError("provider_error")
+
+
+def _wait(given: str | None) -> int:
+    """Seconds to wait, as the provider said, between 1 and 60. A date or anything else means 1."""
+    try:
+        return min(max(int(given or "1"), 1), 60)
+    except ValueError:
+        return 1

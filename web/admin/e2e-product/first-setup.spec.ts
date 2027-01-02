@@ -7,6 +7,7 @@ import en from "../src/locales/en.json" with { type: "json" };
 // Done when (1.13): that owner sets up a customer completely, without touching the server: an organization, its
 // first administrator, a project, a team, an invited person, a changed role, and that change in the audit log.
 // Done when (1.15): a new model of the test provider is found, tested, priced and allowed for one project.
+// Done when (1.19): the first real answer travels through the whole product, with its exact cost.
 // SETUP_LINK is printed by `docker compose exec control python -m llm_control.setup_link`.
 declare const process: { env: Record<string, string | undefined> }; // Node's, without its type package
 const SETUP_LINK = process.env.SETUP_LINK ?? "";
@@ -415,6 +416,29 @@ test("an empty copy gets its first platform owner, who sets up a customer, throu
     }
   };
   await expect.poll(listModels, { timeout: 15_000 }).toEqual(["test-small"]);
+
+  // Step 1.19 is done when the first real answer travels through the whole product and its cost is correct.
+  // The finance admins priced test-small at $0.10 and $0.40 for a million input and output tokens. In units of
+  // $0.0000000001, the ten decimals every cost keeps, that is 1,000 for each input token and 4,000 for each output
+  // token: whole numbers, so nothing is rounded here either.
+  const asked = JSON.parse(
+    execFileSync("uv", ["run", "--no-sync", "python", "infrastructure/ci/ask-model.py", "test-small"], {
+      cwd: "../..",
+      env: { ...process.env, GATEWAY_KEY: apiKey },
+      encoding: "utf8",
+    }),
+  ) as {
+    answered: boolean;
+    prompt_tokens: number;
+    completion_tokens: number;
+    cost: { total_usd: string; is_complete: boolean };
+    model: string;
+  };
+  expect(asked.answered && asked.model === "test-small").toBe(true);
+  const tenths = BigInt(asked.prompt_tokens) * 1000n + BigInt(asked.completion_tokens) * 4000n;
+  const whole = tenths / 10_000_000_000n;
+  const rest = (tenths % 10_000_000_000n).toString().padStart(10, "0");
+  expect(asked.cost).toEqual({ total_usd: `${whole}.${rest}`, is_complete: true });
 
   await page.goto("/sign-in?lang=ar-XB"); // the Arabic font too
   await page.evaluate(() => document.fonts.ready);

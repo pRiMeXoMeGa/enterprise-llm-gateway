@@ -10,9 +10,10 @@ from opentelemetry.trace import Tracer
 from llm_gateway.call import Call
 from llm_gateway.call.identify import Identifier
 from llm_gateway.errors import GatewayError
-from llm_gateway.frame import handle, stages
+from llm_gateway.frame import Stage, handle
 from llm_gateway.models import usable
 from llm_gateway.published import PublishedSettings
+from llm_shared.ids import new_id
 from llm_shared.logs import request_id
 
 OPERATIONS = {"/v1/chat/completions": "chat", "/v1/responses": "responses", "/v1/embeddings": "embeddings"}
@@ -25,9 +26,27 @@ def client_ip(request: Request, trust_proxy: bool) -> str:
     return request.client.host if request.client else ""
 
 
-def calls_router(tracer: Tracer, identifier: Identifier, published: PublishedSettings, trust_proxy: bool) -> APIRouter:
+async def read_body(request: Request, call: Call, largest: int) -> None:
+    """The body, read only up to the size limit, so a huge body costs no memory. Step 2 refuses one that passed it,
+    once the caller is known."""
+    kept = bytearray()
+    async for chunk in request.stream():
+        kept += chunk
+        if len(kept) > largest:
+            call.too_large = True
+            return
+    call.body = bytes(kept)
+
+
+def calls_router(
+    tracer: Tracer,
+    identifier: Identifier,
+    published: PublishedSettings,
+    trust_proxy: bool,
+    steps: tuple[Stage, ...],
+    largest_body: int,
+) -> APIRouter:
     router = APIRouter()
-    steps = stages(identifier)
 
     def call_of(request: Request, operation: str) -> Call:
         return Call(
@@ -37,12 +56,16 @@ def calls_router(tracer: Tracer, identifier: Identifier, published: PublishedSet
             client_ip=client_ip(request, trust_proxy),
             asked_project=request.headers.get("gateway-project"),
             asked_team=request.headers.get("gateway-team"),
+            run_id=(request.headers.get("gateway-run-id") or "")[:200] or str(new_id()),
         )
 
     def endpoint(operation: str) -> Callable[[Request], Awaitable[Response]]:
         async def call(request: Request) -> Response:
-            await handle(call_of(request, operation), steps, tracer)
-            return Response(status_code=204)  # no step answers yet; step 1.19 sends the first reply
+            made = call_of(request, operation)
+            await read_body(request, made, largest_body)
+            await handle(made, steps, tracer)
+            # Chat answers from step 1.19; the responses format and embeddings come in step 1.20.
+            return made.response or Response(status_code=204)
 
         return call
 

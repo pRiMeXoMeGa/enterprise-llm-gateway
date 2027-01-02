@@ -320,3 +320,18 @@ def test_an_older_version_never_replaces_a_newer_one_in_valkey(services: Service
     listed, text = asyncio.run(run())
     assert listed is not None and int(listed) == 6
     assert text is not None and Verifier([SIGNING_PUBLIC_KEY]).verify(text, org).version == 6
+
+
+def test_a_model_is_published_with_what_the_gateway_checks_a_request_against(lab: Lab) -> None:
+    lab.allow("test-chat")
+    before = newest(lab)
+    lab.admin.post(lab.path + "/projects", json={"name": "Nudge", "owner_id": str(lab.admin_id)})
+    (chat,) = [m for m in newest(lab, before["version"])["snapshot"]["models"] if m["name"] == "test-chat"]
+    # The abilities of the catalog file, with the reasoning levels and streaming the Gateway needs from step 1.19.
+    assert {k: chat[k] for k in ("context_tokens", "max_output_tokens", "input_media", "supports_tools")} == {
+        "context_tokens": 32000,
+        "max_output_tokens": 4000,
+        "input_media": ["text"],
+        "supports_tools": False,
+    }
+    assert chat["reasoning_levels"] == [] and chat["supports_streaming"] is True

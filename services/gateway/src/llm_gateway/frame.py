@@ -24,14 +24,28 @@ class Stage:
     run: Callable[[Call], Awaitable[None]]
 
 
-def stages(identifier: identify.Identifier) -> tuple[Stage, ...]:
-    """The nine steps in order. The first one needs the published settings, so it is made with them."""
+type Step = Callable[[Call], Awaitable[None]]
+
+
+def stages(
+    identifier: identify.Identifier,
+    *,
+    check_step: Step = check.skip,
+    route_step: Step = route.skip,
+    attempt_step: Step = attempt.skip,
+    reply_step: Step = reply.skip,
+) -> tuple[Stage, ...]:
+    """The nine steps in order. Those that need the published settings or the providers are made with them."""
     return (
         Stage("identify", identifier.run),
-        *(
-            Stage(m.__name__.rsplit(".", 1)[1], m.run)
-            for m in (check, route, estimate, reserve, attempt, reply, settle, record)
-        ),
+        Stage("check", check_step),
+        Stage("route", route_step),
+        Stage("estimate", estimate.run),
+        Stage("reserve", reserve.run),
+        Stage("attempt", attempt_step),
+        Stage("reply", reply_step),
+        Stage("settle", settle.run),
+        Stage("record", record.run),
     )
 
 

@@ -1,0 +1,736 @@
+"""Step 1.19, part 1: the first answer. POST /v1/chat/completions in OpenAI's format, through the nine steps.
+
+A made-up provider (httpx's mock transport) shows exactly what the Gateway sends and how it reads each answer. The
+built-in test model, running for real, shows that the official OpenAI library gets a real answer and its cost.
+"""
+
+import base64
+import hashlib
+import json
+import logging
+import threading
+import time
+import uuid
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import httpx
+import openai
+import pytest
+import uvicorn
+import yaml
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from conftest import TestModelServer, write_secret
+from llm_gateway.app import create_app
+from llm_gateway.chat_request import ChatRequest
+from llm_gateway.settings import GatewaySettings
+from llm_shared.published_settings import Signer, Verifier, new_key_pair, to_text
+from llm_shared.region import REGIONS_DIR
+from llm_shared.secret_store import new_key, open_store
+from llm_shared.settings import load
+
+PRIVATE, PUBLIC = new_key_pair()
+SIGNER = Signer(PRIVATE)
+ORG, OTHER_ORG, PROJECT, OTHER_PROJECT, TEAM = (uuid.uuid4() for _ in range(5))
+CHAT, SMALL, EMBED, RETIRED, TOOLS, REASONS, FOREIGN = (uuid.uuid4() for _ in range(7))
+ACCOUNT, OTHER_ACCOUNT = uuid.uuid4(), uuid.uuid4()
+PROMPT = "Summarise the made-up contract of Example Trading in three lines."
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def a_key() -> str:
+    return "gw_uae_" + base64.urlsafe_b64encode(uuid.uuid4().bytes * 2).decode().rstrip("=")
+
+
+KEY, LIMITED_KEY, OTHER_KEY = a_key(), a_key(), a_key()
+
+
+def model(id: uuid.UUID, name: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": str(id),
+        "name": name,
+        "kind": "chat",
+        "lifecycle": "available",
+        "vector_space": None,
+        "provider": "test-model",
+        "retires_on": None,
+        "created": 1798470000,
+        "context_tokens": 32000,
+        "max_output_tokens": 4000,
+        "input_media": ["text"],
+        "supports_tools": False,
+        "supports_streaming": True,
+        "reasoning_levels": [],
+        **fields,
+    }
+
+
+def key_row(key: str, project: uuid.UUID = PROJECT, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": str(uuid.uuid4()),
+        "fingerprint": hashlib.sha256(key.encode()).hexdigest(),
+        "project_id": str(project),
+        "team_id": None,
+        "user_id": str(uuid.uuid4()),
+        "service_account_id": None,
+        "allowed_ips": [],
+        "expires_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        "model_ids": [],
+        **fields,
+    }
+
+
+def price(
+    model_id: uuid.UUID, input_usd: str, output_usd: str, kind: str = "public", more: dict[str, str] | None = None
+) -> dict[str, Any]:
+    lines = [
+        {"unit": "input_token", "from_input_tokens": 0, "usd_per_million": input_usd},
+        {"unit": "output_token", "from_input_tokens": 0, "usd_per_million": output_usd},
+        *({"unit": u, "from_input_tokens": 0, "usd_per_million": v} for u, v in (more or {}).items()),
+    ]
+    return {
+        "id": str(uuid.uuid4()),
+        "model_id": str(model_id),
+        "service_tier": "standard",
+        "basis": "provider_price",
+        "valid_during": {"from": (datetime.now(UTC) - timedelta(days=1)).isoformat(), "until": None},
+        "kind": kind,
+        "lines": lines,
+    }
+
+
+def deployment(model_id: uuid.UUID, name: str, account: uuid.UUID = ACCOUNT, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": str(uuid.uuid4()),
+        "account_id": str(account),
+        "model_id": str(model_id),
+        "provider_model_name": name,
+        "service_tier": "standard",
+        "accepts_formats": ["chat_completions", "responses"],
+        "processing_location": "this-computer",
+        "status": "enabled",
+        **fields,
+    }
+
+
+def account(host: str, id: uuid.UUID = ACCOUNT, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": str(id),
+        "connection_type": "test_model",
+        "sign_in_method": "private_network",
+        "is_self_hosted": True,
+        "endpoint_host": host,
+        "base_path": "/v1",
+        "plain_http": True,
+        "requests_per_minute": None,
+        "tokens_per_minute": None,
+        "vault_ref": None,
+        **fields,
+    }
+
+
+def snapshot(host: str, **changes: Any) -> dict[str, Any]:
+    snap: dict[str, Any] = {
+        "organization": {"status": "active", "display_currency": "AED", "time_zone": "Asia/Dubai"},
+        "models": [
+            model(CHAT, "test-chat"),
+            model(SMALL, "test-small", max_output_tokens=50),
+            model(EMBED, "test-embed", kind="embedding"),
+            model(RETIRED, "old-chat", lifecycle="retired"),
+            model(TOOLS, "tool-chat", supports_tools=True, input_media=["text", "image"]),
+            model(REASONS, "thinking-chat", reasoning_levels=["low", "medium"]),
+        ],
+        "accounts": [account(host)],
+        "deployments": [
+            deployment(CHAT, "test-chat"),
+            deployment(SMALL, "test-small"),
+            deployment(EMBED, "test-embed", accepts_formats=["embeddings"]),
+            deployment(RETIRED, "test-chat"),
+            deployment(TOOLS, "test-chat"),
+            deployment(REASONS, "test-chat"),
+        ],
+        "project_models": [
+            {"project_id": str(p), "model_id": str(m), "expires_at": None}
+            for p in (PROJECT, OTHER_PROJECT)
+            for m in (CHAT, SMALL, EMBED, RETIRED, TOOLS, REASONS)
+        ],
+        "projects": [project(PROJECT, "adjust"), project(OTHER_PROJECT, "reject")],
+        "teams": [{"id": str(TEAM), "project_id": str(PROJECT), "name": "Blue"}],
+        "prices": [price(CHAT, "1.00", "2.00"), price(SMALL, "0.10", "0.40")],
+        "api_keys": [
+            key_row(KEY),
+            key_row(LIMITED_KEY, model_ids=[str(SMALL)]),
+            key_row(OTHER_KEY, OTHER_PROJECT),
+        ],
+        "workloads": [],
+        "budgets": [],
+    }
+    snap.update(changes)
+    return snap
+
+
+def project(id: uuid.UUID, on_mismatch: str) -> dict[str, Any]:
+    return {
+        "id": str(id),
+        "name": "Made-up project",
+        "environment": "production",
+        "data_level": "internal",
+        "content_logging": "off",
+        "content_retention_days": None,
+        "on_mismatch": on_mismatch,
+        "default_max_output_tokens": 8000,
+    }
+
+
+def other_company(host: str) -> dict[str, Any]:
+    """Another customer, with a model name of its own and its own account."""
+    key = key_row(a_key())
+    return {
+        **snapshot(host),
+        "models": [model(FOREIGN, "their-private-chat")],
+        "accounts": [account(host, OTHER_ACCOUNT)],
+        "deployments": [deployment(FOREIGN, "test-chat", OTHER_ACCOUNT)],
+        "project_models": [{"project_id": key["project_id"], "model_id": str(FOREIGN), "expires_at": None}],
+        "projects": [project(uuid.UUID(key["project_id"]), "adjust")],
+        "api_keys": [key],
+    }
+
+
+def settings(tmp_path: Path, snaps: dict[uuid.UUID, dict[str, Any]], **env: str) -> GatewaySettings:
+    """A Gateway whose disk holds these versions, with a region file that lets it reach 127.0.0.1 as our server."""
+    published_dir = tmp_path / "settings"
+    from llm_gateway.published import PublishedSettings
+
+    holding = PublishedSettings(Verifier([PUBLIC]), published_dir, "test")
+    for org, snap in snaps.items():
+        assert holding.offer(org, to_text(SIGNER.sign(org, 1, snap)))
+    region = tmp_path / "uae.toml"
+    region.write_text(
+        (REGIONS_DIR / "uae.toml")
+        .read_text(encoding="utf-8")
+        .replace('own_server_hosts = ["test-model"]', 'own_server_hosts = ["test-model", "127.0.0.1"]'),
+        encoding="utf-8",
+    )
+    return load(
+        GatewaySettings,
+        {
+            "SECRET_STORE_KEY_FILE": vault_key(tmp_path),
+            "SECRET_STORE_PATH": str(tmp_path / "secrets.json"),
+            "SETTINGS_PUBLIC_KEY_FILE": write_secret(tmp_path, "settings_public_key", PUBLIC),
+            "SETTINGS_FOLDER": str(published_dir),
+            "VALKEY_HOST": "127.0.0.1",
+            "VALKEY_PORT": "1",
+            "VALKEY_PASSWORD_FILE": write_secret(tmp_path, "valkey", "made-up"),
+            "REGION_FILE": str(region),
+            **env,
+        },
+    )
+
+
+def vault_key(tmp_path: Path) -> str:
+    """The store's key, made once for the test, so secrets saved with it can be read again."""
+    path = tmp_path / "vault_key"
+    if not path.exists():
+        write_secret(tmp_path, "vault_key", base64.urlsafe_b64encode(new_key()).decode())
+    return str(path)
+
+
+class Provider:
+    """A made-up provider: it keeps what the Gateway sent and answers as told."""
+
+    def __init__(self) -> None:
+        self.sent: list[httpx.Request] = []
+        self.status = 200
+        self.answer: dict[str, Any] | None = None
+        self.headers: dict[str, str] = {}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append(request)
+        body = json.loads(request.content)
+        answer = self.answer or {
+            "id": "chatcmpl-made-up",
+            "object": "chat.completion",
+            "created": 1798470000,
+            "model": body["model"],
+            "choices": [
+                {"index": 0, "message": {"role": "assistant", "content": "Made-up answer."}, "finish_reason": "stop"}
+            ],
+            "usage": {
+                "prompt_tokens": 1200,
+                "completion_tokens": 300,
+                "total_tokens": 1500,
+                "prompt_tokens_details": {"cached_tokens": 200},
+                "completion_tokens_details": {"reasoning_tokens": 0},
+            },
+        }
+        return httpx.Response(self.status, json=answer, headers=self.headers)
+
+    def body(self, n: int = -1) -> dict[str, Any]:
+        found: dict[str, Any] = json.loads(self.sent[n].content)
+        return found
+
+
+async def inside(host: str, port: int) -> list[str]:
+    return ["10.0.0.9"]  # our own server in the private network, as the name "test-model" would lead
+
+
+@pytest.fixture
+def gateway(tmp_path: Path) -> Iterator[tuple[TestClient, Provider]]:
+    provider = Provider()
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010"), OTHER_ORG: other_company("test-model:8010")}),
+        provider_transport=httpx.MockTransport(provider),
+        look_up=inside,
+    )
+    with TestClient(app) as client:
+        yield client, provider
+
+
+def ask(client: TestClient, key: str = KEY, headers: dict[str, str] | None = None, **body: Any) -> Any:
+    fields = {"model": "test-chat", "messages": [{"role": "user", "content": PROMPT}], **body}
+    return client.post(
+        "/v1/chat/completions", json=fields, headers={"Authorization": f"Bearer {key}", **(headers or {})}
+    )
+
+
+def error_of(r: Any) -> tuple[int, str, str | None]:
+    e = r.json()["error"]
+    return r.status_code, e["code"], e["param"]
+
+
+# The answer ------------------------------------------------------------------------------------------------------
+
+
+def test_an_answer_comes_back_with_its_gateway_part_and_exact_cost(gateway: tuple[TestClient, Provider]) -> None:
+    client, _ = gateway
+    r = ask(client, headers={"Gateway-Run-Id": "nightly-report-7"})
+    assert r.status_code == 200, r.text
+    reply = r.json()
+    assert reply["object"] == "chat.completion" and reply["model"] == "test-chat"
+    assert reply["choices"][0]["message"]["content"] == "Made-up answer."
+    assert reply["usage"]["prompt_tokens"] == 1200 and reply["usage"]["completion_tokens"] == 300
+    g = reply["gateway"]
+    assert g["request_id"] == r.headers["x-request-id"] and g["run_id"] == "nightly-report-7"
+    assert (g["model"], g["provider"], g["region"], g["attempts"], g["used_fallback"]) == (
+        "test-chat",
+        "test-model",
+        "uae",
+        1,
+        False,
+    )
+    # 1,000 new input tokens at $1, 200 cached with no price of their own, 300 output at $2, per million.
+    # The cached ones have no price line, so the total is unknown: never $0, never a guess.
+    assert g["cost"] == {"total_usd": None, "is_complete": False}
+    assert r.headers["gateway-model"] == "test-chat"
+
+
+def test_the_cost_is_exact_decimal_text_from_the_price_in_force(tmp_path: Path) -> None:
+    provider = Provider()
+    snap = snapshot("test-model:8010", prices=[price(CHAT, "1.25", "10.00", more={"cached_input_token": "0.125"})])
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=inside)
+    with TestClient(app) as client:
+        r = ask(client)
+    # 1,000 x 1.25 + 200 x 0.125 + 300 x 10.00, per million: 0.00125 + 0.000025 + 0.003
+    assert r.json()["gateway"]["cost"] == {"total_usd": "0.0042750000", "is_complete": True}
+    assert Decimal(r.json()["gateway"]["cost"]["total_usd"]) == Decimal("0.004275")
+
+
+def test_a_contract_price_wins_over_the_public_price(tmp_path: Path) -> None:
+    provider = Provider()
+    prices = [
+        price(CHAT, "9.00", "9.00", more={"cached_input_token": "9.00"}),
+        price(CHAT, "1.00", "1.00", "contract", more={"cached_input_token": "1.00"}),
+    ]
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010", prices=prices)}),
+        provider_transport=httpx.MockTransport(provider),
+        look_up=inside,
+    )
+    with TestClient(app) as client:
+        assert ask(client).json()["gateway"]["cost"]["total_usd"] == "0.0015000000"  # 1,500 tokens at $1
+
+
+def test_the_provider_gets_store_off_the_model_name_of_the_account_and_nothing_of_ours(
+    gateway: tuple[TestClient, Provider],
+) -> None:
+    client, provider = gateway
+    r = ask(
+        client,
+        model="tool-chat",
+        metadata={"ticket": "made-up-1"},
+        user="made-up-person",
+        gateway={"tags": {"platform": "help-desk"}, "run_id": "r-1"},
+        max_completion_tokens=100,
+    )
+    assert r.status_code == 200, r.text
+    sent = provider.body()
+    assert sent["store"] is False and sent["model"] == "test-chat"  # the account's own name for it
+    assert "gateway" not in sent and "metadata" not in sent and "user" not in sent
+    assert sent["messages"] == [{"role": "user", "content": PROMPT}] and sent["max_completion_tokens"] == 100
+    assert {(w["code"], w["field"]) for w in r.json()["gateway"]["warnings"]} == {
+        ("value_removed", "metadata"),
+        ("value_removed", "user"),
+    }
+    assert r.json()["gateway"]["run_id"] == "r-1"
+    request = provider.sent[-1]
+    assert (
+        request.url.host == "10.0.0.9" and request.url.scheme == "http" and request.headers["host"] == "test-model:8010"
+    )
+    assert "authorization" not in request.headers  # our own server in the private network, without a key
+
+
+def test_a_key_of_the_account_is_read_from_the_store_and_sent_only_over_https(tmp_path: Path) -> None:
+    provider = Provider()
+    s = settings(tmp_path, {})
+    ref = open_store(s, writable=True).put("provider-account-made-up", SecretStr("sk-made-up-secret-1234"))
+    openai_account = account(
+        "ae.api.openai.com",
+        connection_type="openai",
+        sign_in_method="api_key",
+        is_self_hosted=False,
+        plain_http=False,
+        vault_ref=str(ref),
+    )
+    snap = snapshot(
+        "x",
+        accounts=[openai_account],
+        deployments=[deployment(CHAT, "gpt-made-up", processing_location="openai-uae")],
+    )
+
+    async def public(host: str, port: int) -> list[str]:
+        return ["20.74.0.9"] if host == "ae.api.openai.com" else []  # a public address; nothing connects to it
+
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=public)
+    with TestClient(app) as client:
+        r = ask(client)
+    assert r.status_code == 200, r.text
+    sent = provider.sent[-1]
+    assert sent.url.scheme == "https" and sent.headers["authorization"] == "Bearer sk-made-up-secret-1234"
+    assert sent.extensions["sni_hostname"] == "ae.api.openai.com" and sent.url.path == "/v1/chat/completions"
+    assert "sk-made-up" not in r.text
+
+
+# Refused before any provider is asked --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "code", "param"),
+    [
+        ({"colour": "blue"}, "unsupported_field", "colour"),
+        ({"store": True}, "unsupported_field", "store"),
+        ({"tools": [{"type": "web_search"}]}, "unsupported_field", "tools.0.type"),
+        ({"gateway": {"favourite": 1}}, "unsupported_field", "gateway.favourite"),
+        ({"temperature": 3}, "invalid_request", "temperature"),
+        ({"messages": []}, "invalid_request", "messages"),
+        ({"messages": [{"role": "robot", "content": "x"}]}, "invalid_request", "messages.0.role"),
+        ({"model": 7}, "invalid_request", "model"),
+    ],
+)
+def test_a_field_that_is_unknown_or_wrong_is_refused_by_name(
+    gateway: tuple[TestClient, Provider], body: dict[str, Any], code: str, param: str
+) -> None:
+    client, provider = gateway
+    assert error_of(ask(client, **body)) == (400, code, param)
+    assert provider.sent == []
+
+
+def test_a_body_that_is_not_json_or_too_large_is_refused(tmp_path: Path) -> None:
+    provider = Provider()
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}, MAX_BODY_BYTES="2000"),
+        provider_transport=httpx.MockTransport(provider),
+        look_up=inside,
+    )
+    with TestClient(app) as client:
+        auth = {"Authorization": f"Bearer {KEY}"}
+        broken = client.post("/v1/chat/completions", content=b"{not json", headers=auth)
+        assert error_of(broken) == (400, "invalid_request", None)
+        assert error_of(ask(client, messages=[{"role": "user", "content": "x" * 3000}])) == (
+            413,
+            "request_too_large",
+            None,
+        )
+        nobody = client.post("/v1/chat/completions", content=b"x" * 3000, headers={"Authorization": "Bearer no"})
+        assert error_of(nobody)[:2] == (401, "invalid_key")  # who calls is known before anything else is read
+    assert provider.sent == []
+
+
+def test_which_models_a_caller_may_ask_for(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    assert error_of(ask(client, model="no-such-model")) == (404, "model_not_found", "model")
+    assert error_of(ask(client, model="old-chat")) == (404, "model_retired", "model")
+    assert error_of(ask(client, model="test-embed")) == (400, "invalid_request", "model")
+    # A key limited to test-small may use only test-small.
+    assert error_of(ask(client, LIMITED_KEY, model="test-chat")) == (403, "model_not_allowed", "model")
+    assert ask(client, LIMITED_KEY, model="test-small").status_code == 200
+    assert len(provider.sent) == 1
+
+
+def test_a_customer_never_reaches_a_model_of_another_customer(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    # The other customer's model name is unknown here, exactly as a name that does not exist.
+    assert error_of(ask(client, model="their-private-chat")) == (404, "model_not_found", "model")
+    assert provider.sent == []
+
+
+def test_a_model_of_the_project_that_is_not_allowed_is_refused(tmp_path: Path) -> None:
+    provider = Provider()
+    snap = snapshot("test-model:8010")
+    snap["project_models"] = [m for m in snap["project_models"] if m["model_id"] != str(CHAT)]
+    expired = {"project_id": str(PROJECT), "model_id": str(CHAT), "expires_at": "2026-01-01T00:00:00+00:00"}
+    snap["project_models"].append(expired)
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=inside)
+    with TestClient(app) as client:
+        assert error_of(ask(client)) == (403, "model_not_allowed", "model")
+    assert provider.sent == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"processing_location": "somewhere-else"},  # a place the region does not approve
+        {"status": "disabled"},
+        {"accepts_formats": ["responses"]},
+    ],
+)
+def test_no_call_goes_to_a_connected_model_that_may_not_answer_here(tmp_path: Path, change: dict[str, Any]) -> None:
+    provider = Provider()
+    snap = snapshot("test-model:8010", deployments=[deployment(CHAT, "test-chat", **change)])
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=inside)
+    with TestClient(app) as client:
+        assert error_of(ask(client))[:2] == (503, "no_healthy_route")
+    assert provider.sent == []
+
+
+@pytest.mark.parametrize(
+    ("host", "found"),
+    [
+        ("api.openai.com", ["203.0.113.7"]),  # OpenAI, but not its UAE address
+        ("ae.api.openai.com", ["10.0.0.9"]),  # a listed name that leads into a private network
+        ("ae.api.openai.com", ["169.254.169.254"]),  # or to the cloud machine's own key service
+    ],
+)
+def test_nothing_leaves_the_region(tmp_path: Path, host: str, found: list[str]) -> None:
+    provider = Provider()
+    outside = account(host, connection_type="openai", is_self_hosted=False, plain_http=False)
+    snap = snapshot("x", accounts=[outside], deployments=[deployment(CHAT, "gpt", processing_location="openai-uae")])
+
+    async def look_up(name: str, port: int) -> list[str]:
+        return found
+
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=look_up)
+    with TestClient(app) as client:
+        assert error_of(ask(client))[:2] == (503, "no_healthy_route")
+    assert provider.sent == []
+
+
+# Checks before sending: the project adjusts or refuses, and every change is a warning ---------------------------
+
+
+def test_an_output_limit_above_the_models_is_reduced_or_refused_as_the_project_says(
+    gateway: tuple[TestClient, Provider],
+) -> None:
+    client, provider = gateway
+    r = ask(client, model="test-small", max_completion_tokens=900)  # test-small writes at most 50
+    assert r.status_code == 200, r.text
+    assert provider.body()["max_completion_tokens"] == 50
+    assert r.json()["gateway"]["warnings"] == [
+        {"code": "value_reduced", "field": "max_completion_tokens", "asked_for": "900", "used": "50"}
+    ]
+    refused = ask(client, OTHER_KEY, model="test-small", max_tokens=900)  # a project that refuses changes
+    assert error_of(refused) == (400, "model_mismatch", "max_tokens")
+    # The caller may choose for one call.
+    mine = ask(client, model="test-small", max_completion_tokens=900, gateway={"on_mismatch": "reject"})
+    assert error_of(mine) == (400, "model_mismatch", "max_completion_tokens")
+    assert len(provider.sent) == 1
+
+
+def test_without_an_output_limit_the_projects_own_is_used_and_said(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    r = ask(client)
+    assert provider.body()["max_completion_tokens"] == 4000  # the project's 8,000, within the model's 4,000
+    assert r.json()["gateway"]["warnings"] == [
+        {"code": "value_replaced", "field": "max_completion_tokens", "asked_for": None, "used": "4000"}
+    ]
+
+
+def test_tools_and_images_the_model_cannot_take_are_always_refused(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    tool = {"type": "function", "function": {"name": "find_order", "parameters": {"type": "object"}}}
+    image = [{"type": "text", "text": "What is this?"}, {"type": "image_url", "image_url": {"url": "data:,"}}]
+    # Removing them would change what was asked, so even a project that adjusts refuses.
+    assert error_of(ask(client, tools=[tool])) == (400, "model_mismatch", "tools")
+    assert error_of(ask(client, messages=[{"role": "user", "content": image}])) == (400, "model_mismatch", "messages")
+    assert (
+        ask(client, model="tool-chat", tools=[tool], messages=[{"role": "user", "content": image}]).status_code == 200
+    )
+    assert len(provider.sent) == 1
+
+
+def test_a_reasoning_level_is_lowered_or_removed_never_raised(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    high = ask(client, model="thinking-chat", reasoning_effort="high")  # it knows low and medium
+    assert provider.body()["reasoning_effort"] == "medium"
+    assert high.json()["gateway"]["warnings"][0] == {
+        "code": "value_replaced",
+        "field": "reasoning_effort",
+        "asked_for": "high",
+        "used": "medium",
+    }
+    minimal = ask(client, model="thinking-chat", reasoning_effort="minimal")  # nothing lower to choose
+    assert error_of(minimal) == (400, "model_mismatch", "reasoning_effort")
+    plain = ask(client, reasoning_effort="low")  # a model without reasoning levels
+    assert "reasoning_effort" not in provider.body()
+    assert plain.json()["gateway"]["warnings"][0]["code"] == "value_removed"
+    assert error_of(ask(client, OTHER_KEY, model="thinking-chat", reasoning_effort="high")) == (
+        400,
+        "model_mismatch",
+        "reasoning_effort",
+    )
+
+
+def test_an_input_clearly_longer_than_the_model_takes_is_refused(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    long = "word " * 40_000  # 200,000 characters: far more than 32,000 tokens
+    assert error_of(ask(client, messages=[{"role": "user", "content": long}])) == (400, "context_too_long", "messages")
+    assert provider.sent == []
+
+
+def test_streaming_is_refused_until_the_second_part_of_this_step(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    assert error_of(ask(client, stream=True)) == (400, "unsupported_field", "stream")
+    assert provider.sent == []
+
+
+# The provider's answer: its errors become ours, and its words are never passed on ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "expected"),
+    [
+        (429, {"retry-after": "7"}, (429, "provider_busy", "7")),
+        (500, {}, (502, "provider_error", None)),
+        (503, {}, (502, "provider_error", None)),
+        (401, {}, (502, "provider_error", None)),
+        (404, {}, (404, "model_retired", None)),
+        (400, {}, (400, "invalid_request", None)),
+    ],
+)
+def test_a_providers_error_becomes_one_of_ours_without_its_words(
+    gateway: tuple[TestClient, Provider], status: int, headers: dict[str, str], expected: tuple[Any, ...]
+) -> None:
+    client, provider = gateway
+    provider.status, provider.headers = status, headers
+    provider.answer = {"error": {"message": f"Your prompt was: {PROMPT}", "code": "made_up"}}
+    r = ask(client)
+    assert (r.status_code, r.json()["error"]["code"], r.headers.get("retry-after")) == expected
+    assert PROMPT not in r.text and "made_up" not in r.text
+
+
+def test_an_answer_the_gateway_cannot_read_is_a_provider_error(gateway: tuple[TestClient, Provider]) -> None:
+    client, provider = gateway
+    provider.answer = {"choices": "not a list"}
+    assert error_of(ask(client))[:2] == (502, "provider_error")
+
+
+def test_a_provider_that_cannot_be_reached_is_a_provider_error(tmp_path: Path) -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("made-up: nobody is there")
+
+    app = create_app(
+        settings(tmp_path, {ORG: snapshot("test-model:8010")}),
+        provider_transport=httpx.MockTransport(down),
+        look_up=inside,
+    )
+    with TestClient(app) as client:
+        assert error_of(ask(client))[:2] == (502, "provider_error")
+
+
+def test_no_prompt_answer_or_secret_reaches_the_log(
+    gateway: tuple[TestClient, Provider], caplog: pytest.LogCaptureFixture
+) -> None:
+    client, provider = gateway
+    with caplog.at_level(logging.DEBUG):
+        ask(client)
+        provider.status, provider.answer = 500, {"error": {"message": PROMPT}}
+        ask(client)
+    logged = "\n".join(f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
+    assert PROMPT not in logged and "Made-up answer" not in logged and KEY not in logged
+
+
+# The API file and the official library ------------------------------------------------------------------------
+
+
+def test_the_request_fields_are_those_of_the_api_file() -> None:
+    api = yaml.safe_load((ROOT / "api" / "gateway.openapi.yaml").read_text(encoding="utf-8"))
+    listed = api["components"]["schemas"]["ChatRequest"]["properties"]
+    assert set(ChatRequest.model_fields) == set(listed)
+    options = api["components"]["schemas"]["GatewayOptions"]["properties"]
+    from llm_gateway.chat_request import GatewayOptions, Tags
+
+    assert set(GatewayOptions.model_fields) == set(options)
+    assert set(Tags.model_fields) == set(api["components"]["schemas"]["Tags"]["properties"])
+
+
+@pytest.fixture
+def real(tmp_path: Path, test_model: TestModelServer) -> Iterator[Callable[..., openai.OpenAI]]:
+    """A real Gateway in front of the real test model, as the product runs them."""
+    from conftest import _free_port
+
+    port = _free_port()
+    s = settings(tmp_path, {ORG: snapshot(f"127.0.0.1:{test_model.port}")})
+    server = uvicorn.Server(uvicorn.Config(create_app(s), host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    started = time.monotonic()
+    while not server.started:
+        assert time.monotonic() - started < 10
+        time.sleep(0.05)
+
+    def client(key: str = KEY) -> openai.OpenAI:
+        return openai.OpenAI(base_url=f"http://127.0.0.1:{port}/v1", api_key=key, max_retries=0)
+
+    yield client
+    server.should_exit = True
+    thread.join(10)
+
+
+def test_the_official_openai_library_gets_an_answer_and_its_exact_cost(real: Callable[..., openai.OpenAI]) -> None:
+    raw = real().chat.completions.with_raw_response.create(
+        model="test-small", messages=[{"role": "user", "content": "Hello, test model."}], max_completion_tokens=40
+    )
+    reply = raw.parse()
+    assert reply.choices[0].message.content and reply.choices[0].finish_reason in ("stop", "length")
+    assert reply.usage is not None and reply.usage.prompt_tokens > 0 and reply.usage.completion_tokens > 0
+    gateway = json.loads(raw.text)["gateway"]
+    expected = (
+        Decimal(reply.usage.prompt_tokens) * Decimal("0.10") + Decimal(reply.usage.completion_tokens) * Decimal("0.40")
+    ) / Decimal(1_000_000)
+    assert Decimal(gateway["cost"]["total_usd"]) == expected and gateway["cost"]["is_complete"] is True
+    assert gateway["attempts"] == 1 and raw.headers["gateway-model"] == "test-small"
+
+
+def test_the_official_library_reads_our_errors(real: Callable[..., openai.OpenAI]) -> None:
+    with pytest.raises(openai.NotFoundError) as missing:
+        real().chat.completions.create(model="no-such-model", messages=[{"role": "user", "content": "Hi"}])
+    assert missing.value.code == "model_not_found"
+    with pytest.raises(openai.AuthenticationError):
+        real("gw_uae_made-up").chat.completions.create(model="test-chat", messages=[{"role": "user", "content": "x"}])
+
+
+def test_a_secret_the_store_cannot_give_stops_the_call_without_a_crash(tmp_path: Path) -> None:
+    provider = Provider()
+    missing = account("test-model:8010", vault_ref=f"provider-account-made-up/{uuid.uuid4().hex}")
+    snap = snapshot("x", accounts=[missing])
+    app = create_app(settings(tmp_path, {ORG: snap}), provider_transport=httpx.MockTransport(provider), look_up=inside)
+    with TestClient(app) as client:
+        assert error_of(ask(client))[:2] == (503, "no_healthy_route")
+    (tmp_path / "secrets.json").write_text("damaged", encoding="utf-8")
+    with TestClient(app) as client:
+        assert error_of(ask(client))[:2] == (503, "no_healthy_route")
+    assert provider.sent == []
