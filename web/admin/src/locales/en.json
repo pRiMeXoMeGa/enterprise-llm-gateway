@@ -111,7 +111,8 @@
     "cost_added": "This model already has a hosting cost for part of this time.",
     "not_csv": "Choose a CSV file.",
     "file_too_large": "A price file may be up to 1 MB.",
-    "key_not_active": "This key is revoked, replaced or past its end already."
+    "key_not_active": "This key is revoked, replaced or past its end already.",
+    "key_team_left": "You are no longer in this key's team, so it cannot be replaced. Make a new key instead, then revoke this one."
   },
   "states": {
     "emptyTitle": "Nothing here yet",
@@ -1133,7 +1134,7 @@
     "lastUsed": "Last used",
     "notUsed": "Not used yet",
     "team": "Team",
-    "teamHint": "Calls with this key count for this team.",
+    "teamHint": "Calls with this key count for this team. You can choose a team you are in, or any team of a project whose keys you manage.",
     "noTeam": "No team",
     "models": "Models",
     "modelsHint": "Optional. Choose some to limit the key to them. None chosen means every model of the project.",

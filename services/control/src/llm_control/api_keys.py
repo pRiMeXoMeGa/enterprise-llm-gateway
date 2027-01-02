@@ -47,6 +47,9 @@ KEY_COLUMNS = (
     "last_used_at",
 )
 KEY_STOPPED = ApiError(409, "key_not_active", "This key is revoked, replaced or past its end.")
+TEAM_LEFT = ApiError(
+    409, "key_team_left", "You are no longer in this key's team, so it cannot be replaced. Make a new key instead."
+)
 
 
 def _invalid(field: str, message: str) -> ApiError:
@@ -165,7 +168,7 @@ class ApiKeys:
             items = [_record(r, self._models(tx, r["id"])) for r in shown.items]
         return Page(items, shown.next_cursor)
 
-    def _check(self, tx: Transaction, rights: Rights, fields: dict[str, Any], *, new_end: bool = True) -> None:
+    def _check(self, tx: Transaction, rights: Rights, fields: dict[str, Any], *, replacing: bool = False) -> None:
         """What a key needs, when it is made and when it is replaced. A replacement keeps the old end."""
         project = fields["project_id"]
         found = tx.row("select status from tenancy.projects where id = %s for share", [project])
@@ -184,11 +187,22 @@ class ApiKeys:
                 raise _invalid("service_account_id", "Choose an active service account of this project.")
         if fields.get("team_id") is not None:
             team = tx.row(
-                "select from tenancy.teams where id = %s and project_id = %s and status = 'active'",
+                # Shared lock: waits for a change of the team or its members that is going on (they lock it).
+                "select from tenancy.teams where id = %s and project_id = %s and status = 'active' for share",
                 [fields["team_id"], project],
             )
             if team is None:
                 raise _invalid("team_id", "Choose an active team of this project.")
+            # Someone who manages only their own keys may name only a team they are in (the owner's decision of
+            # 2027-01-02): the key's usage counts for that team.
+            if not rights.manages_all(project) and (
+                tx.row(
+                    "select from tenancy.team_members where team_id = %s and user_id = %s",
+                    [fields["team_id"], rights.user_id],
+                )
+                is None
+            ):
+                raise TEAM_LEFT if replacing else _invalid("team_id", "Choose a team you are in.")
         wanted = fields["model_ids"]
         allowed = tx.rows(
             "select model_id from gateway.project_models where project_id = %s and model_id = any(%s)"
@@ -198,7 +212,7 @@ class ApiKeys:
         if len(allowed) != len(wanted):
             raise _invalid("model_ids", "Choose models that this project may use.")
         now = datetime.now(UTC)
-        if new_end and not now + timedelta(minutes=5) <= fields["expires_at"] <= now + LONGEST:
+        if not replacing and not now + timedelta(minutes=5) <= fields["expires_at"] <= now + LONGEST:
             raise _invalid("expires_at", "Choose an end between five minutes and one year from now.")
 
     def _insert(self, tx: Transaction, org: UUID, actor: Actor, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -269,7 +283,7 @@ class ApiKeys:
                 "allowed_ips": [str(n) for n in old["allowed_ips"]],
                 "model_ids": self._models(tx, key_id),
             }
-            self._check(tx, rights, fields, new_end=False)  # the project, team and models must still be usable
+            self._check(tx, rights, fields, replacing=True)  # the project, team and models must still be usable
             key, record = self._insert(tx, org, actor, fields)
             ends = tx.row(
                 "update gateway.api_keys set replaced_by = %s, expires_at = least(expires_at, now() + %s)"

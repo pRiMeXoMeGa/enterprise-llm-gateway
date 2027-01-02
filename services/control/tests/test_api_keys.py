@@ -227,3 +227,37 @@ def test_a_key_of_a_removed_team_leaves_the_published_settings(lab: Lab) -> None
     wait_for_keys(lab, lambda ks: {k["id"] for k in ks} == {with_team["id"], plain["id"]})
     assert lab.admin.delete(lab.path + f"/teams/{team['id']}").status_code in (200, 204)
     wait_for_keys(lab, lambda ks: [k["id"] for k in ks] == [plain["id"]])
+
+
+def test_a_developer_names_only_a_team_they_are_in_and_an_admin_any_team(lab: Lab) -> None:
+    project, _ = setup(lab)
+    developer, email = project_member(lab.control, lab.services, lab.database, lab.id, "developer", project["id"])
+    (me,) = owner_row(
+        lab.services, lab.database, "select user_id from identity.password_logins where login_email = %s", [email]
+    )
+    theirs = lab.admin.post(lab.path + "/teams", json={"project_id": project["id"], "name": "Red"}).json()
+    mine = lab.admin.post(lab.path + "/teams", json={"project_id": project["id"], "name": "Blue"}).json()
+    put = lab.admin.put(lab.path + f"/teams/{mine['id']}/members", json=[{"user_id": str(me), "is_lead": False}])
+    assert put.status_code in (200, 204), put.text
+    r = create(developer, lab, project, team_id=theirs["id"])
+    assert (r.status_code, r.json()["error"]["param"]) == (422, "team_id"), r.text
+    assert create(developer, lab, project, team_id=mine["id"]).status_code == 201
+    assert create(developer, lab, project).status_code == 201  # no team at all
+    assert create(lab.admin, lab, project, team_id=theirs["id"]).status_code == 201  # manages all keys here
+
+
+def test_a_developer_out_of_the_key_team_cannot_replace_it_but_an_admin_can(lab: Lab) -> None:
+    project, _ = setup(lab)
+    developer, email = project_member(lab.control, lab.services, lab.database, lab.id, "developer", project["id"])
+    (me,) = owner_row(
+        lab.services, lab.database, "select user_id from identity.password_logins where login_email = %s", [email]
+    )
+    team = lab.admin.post(lab.path + "/teams", json={"project_id": project["id"], "name": "Blue"}).json()
+    put = lab.admin.put(lab.path + f"/teams/{team['id']}/members", json=[{"user_id": str(me), "is_lead": False}])
+    assert put.status_code in (200, 204), put.text
+    key = create(developer, lab, project, team_id=team["id"]).json()["record"]
+    assert lab.admin.put(lab.path + f"/teams/{team['id']}/members", json=[]).status_code in (200, 204)
+    r = developer.post(lab.path + f"/api-keys/{key['id']}/rotate", json={"overlap_hours": 1})
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "key_team_left"), r.text
+    r = lab.admin.post(lab.path + f"/api-keys/{key['id']}/rotate", json={"overlap_hours": 1})
+    assert r.status_code == 201, r.text  # an admin manages every key of the project
